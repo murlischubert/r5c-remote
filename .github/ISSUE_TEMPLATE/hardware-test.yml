@@ -1,0 +1,34 @@
+name: Camera or capture card test
+description: Tell us what works with your equipment. This helps the most right now.
+labels: [hardware test]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove serial numbers and names from logs and screenshots. Never use USB control while the switch is on VIDEO.
+  - type: input
+    id: equipment
+    attributes:
+      label: Equipment
+      description: Camera and firmware, lens, capture card, Mac, macOS version
+    validations: { required: true }
+  - type: dropdown
+    id: part
+    attributes:
+      label: What did you test?
+      multiple: true
+      options:
+        - Picture from an HDMI capture card
+        - USB webcam mode
+        - Recording on the Mac
+        - Settings and release over USB
+        - Copying photos
+        - Live view over USB
+        - Focus moves or stacking
+        - N3 wired remote with the switch on VIDEO
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What worked, what did not?
+      description: Please include the exact text of any error message.
+    validations: { required: true }

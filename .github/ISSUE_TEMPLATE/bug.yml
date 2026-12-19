@@ -1,0 +1,16 @@
+name: Bug
+description: Something in the app, the help or the website is wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did the app show? Please remove serial numbers and names from screenshots.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: App version (R5C Remote › About), macOS version and Mac model
+    validations: { required: true }

@@ -1,0 +1,24 @@
+R5C Remote: monitor and remote for the Canon EOS R5 C
+Mac with Apple silicon, macOS 26 or later
+
+INSTALL
+1. Drag R5C Remote into the Applications folder and open it.
+2. macOS says that it cannot check the app, because it is not
+   registered with Apple. Close the message.
+3. Open System Settings > Privacy & Security, scroll down and click
+   "Open Anyway" next to R5C Remote. You only need to do this once.
+
+No camera at hand? Choose the simulator on the start screen.
+
+BEFORE YOU CONNECT A CAMERA
+Use USB control only while the camera's switch is on PHOTO. In VIDEO
+mode it can freeze the R5 C until you remove the battery.
+
+This is an early version. It has been tested with the built-in
+simulator, not yet with a real camera or capture card.
+
+Help, news and source code:
+https://murlischubert.github.io/r5c-remote/
+
+Unofficial project, not affiliated with or endorsed by Canon.
+Canon and EOS are trademarks of Canon Inc.

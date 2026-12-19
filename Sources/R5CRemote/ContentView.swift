@@ -1,0 +1,193 @@
+import CameraCore
+import Monitoring
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar(model: model)
+            Hairline()
+            HStack(spacing: 0) {
+                ToolSidebar(model: model)
+                Rectangle().fill(Theme.line).frame(width: 1)
+                VStack(spacing: 0) {
+                    ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Hairline()
+                    TransportBar(model: model)
+                    if model.bottomPanel != .hidden { BottomPanelView(model: model) }
+                }
+            }
+            Hairline()
+            StatusBar(model: model)
+        }
+        .frame(minWidth: 1180, minHeight: 700)
+        .ignoresSafeArea(edges: .top)
+        .preferredColorScheme(.dark)
+        .tint(Theme.accent)
+        .alert("Something went wrong", isPresented: Binding(get: { model.errorText != nil }, set: { if !$0 { model.errorText = nil } })) {
+            Button("OK") {}
+            if let topic = model.errorTopic {
+                Button("Show Help") {
+                    model.helpTopic = topic
+                    openWindow(id: "help")
+                }
+            }
+        } message: {
+            Text(model.errorText ?? "")
+        }
+        .alert("Is the switch on PHOTO?", isPresented: $model.isConfirmingUSB) {
+            Button("It's on PHOTO, Connect") { model.connectConfirmedUSB() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Check the power switch on the camera. In VIDEO mode, USB control can freeze the EOS R5 C until you remove the battery.")
+        }
+        .fileImporter(isPresented: $model.isImportingLUT, allowedContentTypes: [.init(filenameExtension: "cube") ?? .data], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): model.importLUTs(urls)
+            case .failure(let error): model.report(error)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { $0.pathExtension.lowercased() == "cube" }
+            model.importLUTs(files)
+            return !files.isEmpty
+        }
+        .onAppear { model.begin() }
+    }
+}
+
+/// Connections on the left, exposure read-outs in the middle, power and time on the right.
+private struct TopBar: View {
+    let model: AppModel
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 22) {
+                readout("ISO", .iso)
+                readout("SHUTTER", .shutterSpeed)
+                readout("IRIS", .aperture)
+                readout("WB", .whiteBalance)
+            }
+            HStack(spacing: 8) {
+                source("Camera", symbol: "camera", value: model.connection.label) {
+                    ForEach(ConnectionChoice.allCases) { choice in Button(choice.label) { model.select(connection: choice) } }
+                }
+                source("Picture", symbol: "display", value: videoLabel) {
+                    Button("No picture") { model.select(video: .none) }
+                    if model.has(.liveView) { Button("Camera live view") { model.select(video: .backend) } }
+                    ForEach(model.devices) { device in Button(device.name) { model.select(video: .device(device)) } }
+                    Divider()
+                    Picker("Sound", selection: Binding(get: { model.audio }, set: { model.select(audio: $0) })) {
+                        Text("Off").tag(CaptureDeviceSource.Device?.none)
+                        ForEach(model.audioDevices) { Text($0.name).tag(CaptureDeviceSource.Device?.some($0)) }
+                    }
+                }
+                Spacer()
+                if let start = model.recordingStart ?? model.macRecordingStart {
+                    TimelineView(.periodic(from: start, by: 1)) { timeline in
+                        Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(start))), format: .time(pattern: .hourMinuteSecond(padHourToLength: 2)))
+                            .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.record)
+                    }
+                }
+                if let battery = model.setting(.battery) {
+                    Label(battery.value, systemImage: batterySymbol(battery.value)).font(Theme.value).padding(.leading, 8)
+                        .foregroundStyle(level(battery.value).map { $0 <= 20 } == true ? Theme.record : Theme.dim)
+                }
+            }
+        }
+        .padding(.leading, 84)
+        .padding(.trailing, 16)
+        .frame(height: 54)
+        .background { Theme.panel.gesture(WindowDragGesture()) }
+    }
+
+    /// Percent, if the camera reports a number and not just “Low”.
+    private func level(_ text: String) -> Int? { Int(text.prefix { $0.isNumber }) }
+
+    private func batterySymbol(_ text: String) -> String {
+        switch level(text) ?? 100 {
+        case ...10: "battery.0percent"
+        case ...35: "battery.25percent"
+        case ...60: "battery.50percent"
+        case ...85: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+
+    private var videoLabel: String {
+        switch model.video {
+        case .none: "No picture"
+        case .backend: "Camera live view"
+        case .device(let device): device.name
+        }
+    }
+
+    private func source(_ title: String, symbol: String, value: String, @ViewBuilder items: () -> some View) -> some View {
+        Menu(content: items) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 11))
+                Text(value).font(Theme.label).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 9).frame(height: 26)
+            .background(Theme.raised, in: .rect(cornerRadius: 4))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("\(title): \(value)")
+    }
+
+    private func readout(_ title: String, _ key: SettingKey) -> some View {
+        let setting = model.setting(key)
+        let face = VStack(spacing: 1) {
+            Text(title).font(Theme.caption).foregroundStyle(Theme.dim)
+            Text(setting?.displayValue ?? "–").font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(setting == nil ? Theme.dim : Theme.text)
+        }
+        .frame(minWidth: 64).contentShape(.rect)
+        return Group {
+            if let setting, !setting.isReadOnly {
+                Menu {
+                    Picker(title, selection: Binding(get: { setting.value }, set: { model.set(setting, to: $0) })) {
+                        ForEach(setting.choices, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                } label: { face }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().disabled(!model.isIdle)
+            } else {
+                face
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct StatusBar: View {
+    let model: AppModel
+
+    private var signal: String {
+        guard let size = model.imageSize else { return "No signal" }
+        guard model.viewing == .live else { return "\(Int(size.width)) × \(Int(size.height)) · still" }
+        let rate = model.framesPerSecond.map { String(format: " · %.1f fps", $0) } ?? ""
+        return "\(Int(size.width)) × \(Int(size.height))\(rate)"
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Circle().fill(model.info == nil ? Theme.dim : Theme.good).frame(width: 6, height: 6)
+                Text(model.status).lineLimit(1)
+            }
+            Spacer()
+            if let scopes = model.scopes {
+                Text(String(format: "Clipped %.1f%%", scopes.clippedPercent)).foregroundStyle(scopes.clippedPercent >= 1 ? Theme.accent : Theme.dim)
+            }
+            Text(signal)
+        }
+        .font(Theme.value).foregroundStyle(Theme.dim)
+        .padding(.horizontal, 12).frame(height: 24)
+        .background(Theme.panel)
+    }
+}

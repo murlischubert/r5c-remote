@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R5C Remote Help</title>
+<meta name="description" content="Manual for R5C Remote: setting up the Canon EOS R5 C, HDMI and USB, scopes, LUTs, focus stacking and troubleshooting.">
+<link rel="canonical" href="https://murlischubert.github.io/r5c-remote/help/">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="button main small" href="../index.html#download">Download</a></div></header>
+<div class="wrap help">
+<nav aria-label="Contents">
+  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
+  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#video">Control in VIDEO</a>
+  <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
+  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#recording">Recording on the Mac</a><a href="#stack">Focus stacking</a><a href="#bracket">Exposure bracket</a><a href="#interval">Interval</a>
+  <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
+</nav>
+<main>
+<section id="start">
+  <h1>First steps</h1>
+  <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
+  <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
+  <div class="notice"><p>The app has not been tested with a real R5 C yet. Try it before you rely on it for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+</section>
+<section id="install">
+  <h2>Install and update</h2>
+  <ol>
+    <li>Download the <a href="https://github.com/murlischubert/r5c-remote/releases/latest">latest release</a>, open the disk image and drag R5C Remote into the Applications folder.</li>
+    <li>Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.</li>
+    <li>Open System Settings › Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>.</li>
+  </ol>
+  <p>The app needs Apple silicon and macOS 26 or later. It never looks for updates by itself; choose Help › Releases to see if there is a new one. After an update, macOS may ask you to allow the app and its camera access again.</p>
+</section>
+<section id="window">
+  <h2>The window</h2>
+  <div class="scroll"><table><tbody>
+    <tr><th>Top bar</th><td>Camera, picture and sound source on the left. ISO, shutter, iris and white balance in the middle: click a value to change it. Recording time and battery on the right.</td></tr>
+    <tr><th>Tools</th><td>The icons on the left edge: Camera, Exposure &amp; Focus Aids, Look, Framing, Automation and Session.</td></tr>
+    <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. Release or record button and recording on the Mac in the middle. Focus moves and zoom on the right.</td></tr>
+    <tr><th>Scopes and browser</th><td>Switch between the two at the bottom, drag the upper edge to change the height, or click the highlighted icon to hide the area.</td></tr>
+    <tr><th>Status bar</th><td>Last action on the left. Clipped share, picture size and frame rate on the right.</td></tr>
+  </tbody></table></div>
+</section>
+<section id="setup">
+  <h2>Set up the camera</h2>
+  <p>These steps come from Canon's manual for VIDEO mode. A firmware update resets all menu settings, so go through the list again afterwards.</p>
+  <h3>For monitoring over HDMI</h3>
+  <ol>
+    <li>Set <strong>Linked to HDMI Monitor</strong> to On. If it is off and the capture card does not support the chosen signal, the camera sends no picture at all.</li>
+    <li>Set <strong>OSD Output: HDMI</strong> to Off, and turn off peaking, zebra and false color for HDMI. Otherwise the camera's own displays end up in the picture and in your measurements.</li>
+    <li>Set <strong>View Assist: HDMI</strong> to Off if you use a LUT in the app. Otherwise the picture is converted twice.</li>
+    <li>Do not choose <strong>HDMI RAW</strong> as the recording format. Ordinary capture cards cannot show it.</li>
+  </ol>
+  <h3>For USB webcam mode</h3>
+  <ol>
+    <li>Turn off <strong>Power Saving Mode</strong>. It blocks webcam mode.</li>
+    <li>Choose System Setup › <strong>USB Mode › Video Output (UVC)</strong>.</li>
+    <li>Set USB Mode back to <strong>Canon App(s)/GP-E2</strong> when you are done. Older firmware calls it PTP Connection/GP-E2. One user found recording settings greyed out until it was set back.</li>
+  </ol>
+  <h3>For long sessions</h3>
+  <ul>
+    <li>USB power does not replace the battery and does not charge it in VIDEO mode. Use a DC coupler, or bring batteries.</li>
+    <li>Set Fan Mode to Always On and keep the vents clear.</li>
+    <li>Secure the micro HDMI plug with the cable protector. Users report worn-out sockets.</li>
+  </ul>
+</section>
+<section id="picture">
+  <h2>Getting a picture</h2>
+  <h3>HDMI capture card</h3>
+  <p>Connect the card, then choose it on the start screen or in the picture menu. This works with the switch on PHOTO or VIDEO. In PHOTO, users report that the camera's own screen goes dark while HDMI is connected.</p>
+  <p>Size and frame rate follow the recording settings of the camera. 8K, 5.9K and 4K recordings arrive as 4K at most, HD recordings as HD. Slow and fast motion arrives at normal speed.</p>
+  <p>To hear and record sound, choose the card again under <strong>Sound</strong> in the picture menu. Meters appear next to the scopes.</p>
+  <h3>USB webcam mode</h3>
+  <p>Set up the camera as described above, connect it over USB, and choose it in the picture menu. Canon limits this mode to 1024 × 576 or 1088 × 576 at up to 30 frames per second, without sound.</p>
+  <p>macOS asks for camera access the first time, and for microphone access if you choose a sound input. The app only lists external video devices and never turns on the Mac's own camera.</p>
+</section>
+<section id="usb">
+  <h2>Control over USB</h2>
+  <div class="notice warning"><p><strong>Only with the switch on PHOTO.</strong> In VIDEO mode, USB control can freeze the R5 C until you remove the battery. The camera looks the same to the Mac in both modes, so the app has to ask you each time.</p></div>
+  <ol>
+    <li>Set the switch to PHOTO, switch off Wi-Fi in the camera, and enter the PIN if the camera asks for it.</li>
+    <li>Connect the camera with a USB data cable. Quit Photos, Image Capture, Preview and EOS Utility.</li>
+    <li>Choose <strong>USB: Photo</strong> and confirm the switch position.</li>
+  </ol>
+  <p>The Camera tool shows every setting your camera offers. Step through values with the arrows or click a value for the full list. Text such as the copyright line is sent when you press Return. Changes you make on the camera itself appear within a few seconds; choose Camera › Reload Settings to see them at once.</p>
+  <p>Disconnect before you unplug the cable. The app does this by itself when you quit it or when the Mac goes to sleep. A session that is cut off in the middle can leave the camera blocked.</p>
+  <p class="dim">Live view and focus moves over USB may or may not work with the R5 C. Canon's EOS Utility does not offer live view for it, while other makers list it as supported. If it fails, use an HDMI capture card for the picture.</p>
+</section>
+<section id="video">
+  <h2>Control in VIDEO</h2>
+  <p>In VIDEO mode, Canon documents remote control only through Browser Remote, and only with the WFT-R10 transmitter. It covers recording, white balance, ISO, shutter, aperture, focus and zoom. The app does not support it yet; <strong>Simulator: Video</strong> shows what it will look like.</p>
+  <p>The recording format, resolution and frame rate, including Cinema RAW Light, can only be set on the camera. The app shows and records whatever the camera sends over HDMI.</p>
+</section>
+<section id="aids">
+  <h2>Exposure and focus aids</h2>
+  <p>All levels are percent of the incoming signal. With Canon Log, middle grey and skin sit lower than in a standard picture, so treat the false color names as a guide for standard footage.</p>
+  <h3>Input signal</h3><p>Some capture cards deliver black at level 16 and white at 235. Black then looks grey and the waveform never gets below about 6%. Choose 16–235 to correct it before anything is measured.</p>
+  <h3>Zebra</h3><p>Black stripes on everything at or above the threshold.</p>
+  <h3>Focus peaking</h3><p>Red lines on strong edges. Raise the sensitivity for soft light or low contrast, and lower it if everything lights up.</p>
+  <h3>False color</h3>
+  <div class="scroll"><table><tbody>
+    <tr><th><span class="swatch" style="background:#6e00a0"></span>Crushed</th><td>0–3%</td></tr>
+    <tr><th><span class="swatch" style="background:#0046dc"></span>Near black</th><td>3–10%</td></tr>
+    <tr><th><span class="swatch" style="background:#00b43c"></span>Middle grey</th><td>38–43%</td></tr>
+    <tr><th><span class="swatch" style="background:#ff8caa"></span>Skin</th><td>52–57%</td></tr>
+    <tr><th><span class="swatch" style="background:#ffdc00"></span>Near clip</th><td>90–97%</td></tr>
+    <tr><th><span class="swatch" style="background:#e60000"></span>Clipped</th><td>97–100%</td></tr>
+  </tbody></table></div>
+  <p>Everything in between stays grey. Double-click a slider's label to reset it.</p>
+</section>
+<section id="scopes">
+  <h2>Reading the scopes</h2>
+  <h3>Waveform and parade</h3><p>Left to right matches the picture, bottom to top is 0 to 100%. The parade shows red, green and blue side by side. On a neutral surface, all three should sit at the same height. Switch between Luma, RGB and Parade above the scopes.</p>
+  <h3>Vectorscope</h3><p>The center is neutral. Distance from the center is saturation, direction is hue, with boxes at 75% of the primary and secondary colors. Skin tones should fall close to the orange line, whatever the complexion.</p>
+  <h3>Histogram</h3><p>Dark on the left, bright on the right: the white line for brightness, filled areas for the colors. The status bar shows how much of the picture is clipped.</p>
+  <h3>Audio</h3><p>Peak level per channel in dBFS. Speech usually sits between -20 and -10; red starts at -6.</p>
+</section>
+<section id="luts">
+  <h2>LUTs</h2>
+  <p>Open the Look tool and import 3D LUTs in <code>.cube</code> format with up to 128 steps per side, or drop the files onto the window. Canon offers LUTs for Canon Log on its support pages. Click a name to apply it, set the strength below, and right-click a name to remove it from the list.</p>
+  <p>The LUT only changes the picture on your screens. Zebra, false color, scopes and recordings ignore it. The list keeps the location of the files, so import them again if you move them.</p>
+</section>
+<section id="framing">
+  <h2>Framing and zoom</h2>
+  <p>The area outside a frame guide is dimmed. Safe areas mark 93% and 90% of the active frame. With anamorphic lenses, choose the squeeze factor of the lens, unless the camera already corrects its HDMI output. Mirror or turn the picture for teleprompters and cameras mounted upside down.</p>
+  <p>1:1 shows one picture pixel per screen pixel, 2:1 doubles that. Photos are loaded in full resolution for this, which takes a moment. Double-click the picture to switch between fit and 1:1, and drag it to move around.</p>
+</section>
+<section id="stills">
+  <h2>Freeze and compare</h2>
+  <p><strong>Freeze Picture</strong> holds the current frame. All aids and scopes keep working on it. Recording and the clean output continue with the live picture.</p>
+  <p><strong>Grab Still</strong> saves the picture as a PNG file with the LUT but without aids, and makes it the reference. Turn on <strong>Compare</strong> and drag the edge to wipe between reference and live picture. In the browser, right-click any photo and choose Compare with Live Picture to use it instead.</p>
+  <p>A red notice appears if the source is connected but has stopped sending pictures.</p>
+</section>
+<section id="output">
+  <h2>Clean output</h2>
+  <p>Monitor › Clean Output Window opens a second window with the picture and LUT only. Move it to another display and make it full screen. Desqueeze, mirroring and turning follow the main viewer.</p>
+</section>
+<section id="photos">
+  <h2>Photos and RAW</h2>
+  <p>Choose RAW, cRAW, JPEG or a combination under Image in the Camera tool. With <strong>Copy new photos to this Mac</strong> in the Session tool, every new file is copied unchanged, RAW files included. The original stays on the card. During fast sequences, copying continues in the background, and the app asks before you quit too early.</p>
+  <p>Click a photo in the browser to open it in the viewer with all aids and scopes. RAW files are developed by macOS for this view; the file itself is not changed. An SD card symbol marks photos that are only on the card, and a warning triangle marks failed copies. Right-click to copy them again.</p>
+  <p>Files go to a folder per day, by default in Pictures › R5C Remote. Existing files are never overwritten, and the app never deletes files.</p>
+</section>
+<section id="recording">
+  <h2>Recording on the Mac</h2>
+  <p>The <strong>Mac</strong> button next to the release records the incoming picture as a QuickTime movie, without LUT and aids. It works with every picture source and does not touch the camera. Choose HEVC for small files or ProRes 422 LT for editing in the Session tool.</p>
+  <p>Use it as a proxy or backup. The camera's own recording has more resolution and color depth: the app records 8 bit. The movie is written in fragments, so a crash costs a few seconds at most. Recording stops by itself when the disk is almost full, when the picture format changes, or when you change the picture or sound source. What has been recorded is kept.</p>
+</section>
+<section id="stack">
+  <h2>Focus stacking</h2>
+  <ol>
+    <li>Use a tripod, manual exposure and manual focus. With autofocus on, the camera may refocus before every photo.</li>
+    <li>Drive focus to the nearest point that should be sharp.</li>
+    <li>In the Automation tool, set the number of frames, direction and step size.</li>
+    <li>Start with few frames and check how far one step moves. This depends on the lens.</li>
+    <li>Choose <strong>Start Focus Stack</strong>, and merge the photos later in software of your choice.</li>
+  </ol>
+  <p>Settle time is the pause before each photo so vibrations can die down. When the stack ends or you cancel it, focus returns to the start; choose Skip to leave it where it is. The return is close but not exact, because lenses have some play.</p>
+  <p>If focus moves over USB do not work with your camera, try Focus Bracketing in the Camera tool. The camera then does the stack by itself.</p>
+</section>
+<section id="bracket">
+  <h2>Exposure bracket</h2>
+  <p>Set the camera to manual exposure with a fixed shutter speed. The bracket changes only the shutter, centered on the current value. The step counts entries in the camera's list: with third stops, 3 equals one stop. The original shutter speed is restored at the end, also if you cancel.</p>
+</section>
+<section id="interval">
+  <h2>Interval</h2>
+  <p>Set the number of frames and the time between them. If an exposure takes longer than the interval, the app skips to the next regular time. A single failed photo does not end the sequence, three in a row do. The Mac stays awake until the sequence is done. Use external power, and turn off Auto Power Off on the camera.</p>
+</section>
+<section id="keys">
+  <h2>Keyboard shortcuts</h2>
+  <div class="scroll"><table><tbody>
+    <tr><th>Take photo</th><td><kbd>⌘ Return</kbd></td></tr>
+    <tr><th>Record in the camera</th><td><kbd>⌘ R</kbd></td></tr>
+    <tr><th>Record on this Mac</th><td><kbd>⌥ ⌘ R</kbd></td></tr>
+    <tr><th>Focus nearer, farther</th><td><kbd>⌥ ⌘ ←</kbd> <kbd>⌥ ⌘ →</kbd></td></tr>
+    <tr><th>Cancel sequence</th><td><kbd>⌘ .</kbd></td></tr>
+    <tr><th>Reload settings</th><td><kbd>⇧ ⌘ R</kbd></td></tr>
+    <tr><th>Freeze, back to live</th><td><kbd>⌘ L</kbd></td></tr>
+    <tr><th>Newer, older photo</th><td><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd></td></tr>
+    <tr><th>Grab still</th><td><kbd>⌘ G</kbd></td></tr>
+    <tr><th>Compare with reference</th><td><kbd>⌥ ⌘ C</kbd></td></tr>
+    <tr><th>Zebra</th><td><kbd>⌥ ⌘ Z</kbd></td></tr>
+    <tr><th>Focus peaking</th><td><kbd>⌥ ⌘ P</kbd></td></tr>
+    <tr><th>False color</th><td><kbd>⌥ ⌘ F</kbd></td></tr>
+    <tr><th>LUT on or off, import LUTs</th><td><kbd>⌥ ⌘ L</kbd> <kbd>⇧ ⌘ I</kbd></td></tr>
+    <tr><th>Scopes, browser</th><td><kbd>⌥ ⌘ S</kbd> <kbd>⌥ ⌘ B</kbd></td></tr>
+    <tr><th>Clean output window</th><td><kbd>⌥ ⌘ O</kbd></td></tr>
+    <tr><th>Zoom to fit, 1:1, 2:1</th><td><kbd>⌘ 0</kbd> <kbd>⌘ 1</kbd> <kbd>⌘ 2</kbd></td></tr>
+    <tr><th>Help</th><td><kbd>⌘ ?</kbd></td></tr>
+  </tbody></table></div>
+</section>
+<section id="trouble">
+  <h2>Troubleshooting</h2>
+  <h3 id="in-use">macOS or another app is using the camera</h3>
+  <p>macOS looks for photos on every camera you connect, and only one program can use the camera at a time. Quit Photos, Image Capture, Preview, EOS Utility, EOS Webcam Utility, Capture One and Lightroom, then connect again. If that does not help, run <code>killall ptpcamerad</code> in Terminal and connect right away. This ends the macOS service that holds the camera; macOS starts it again by itself.</p>
+  <h3 id="not-found">No Canon EOS camera found</h3>
+  <ul>
+    <li>Enter the camera's PIN. USB does not work while the PIN screen is showing.</li>
+    <li>Use a cable that carries data, without a hub. If one cable fails, try another.</li>
+    <li>Turn off Wi-Fi in the camera.</li>
+    <li>If you used webcam mode before, set USB Mode back to Canon App(s)/GP-E2 with the switch on VIDEO, then return to PHOTO. Whether this setting matters in PHOTO has not been tested yet.</li>
+  </ul>
+  <h3 id="stopped">The camera stopped responding</h3>
+  <p>The app has ended the USB connection to protect itself. Switch the camera off and on. If it does not react, remove the battery for a moment, and check that the switch is on PHOTO before you connect again.</p>
+  <h3 id="access">No access to video devices or sound</h3>
+  <p>Open System Settings › Privacy &amp; Security and allow R5C Remote under Camera, and under Microphone if you record sound. Then start the app again.</p>
+  <h3>The capture card is there, but the picture stays black</h3>
+  <p>Set Linked to HDMI Monitor to On, or choose 1920x1080P under HDMI Output Signal. Reconnect the HDMI cable, restart the camera, and try another cable. Close other apps that use the card.</p>
+  <h3>The picture is distorted or has wrong colors</h3>
+  <p>Check that Main Rec Format is not set to HDMI RAW. If the picture looks flat or too contrasty, check View Assist: HDMI and the LUT.</p>
+  <h3>The scopes look wrong</h3>
+  <p>Film a black lens cap: the waveform should sit close to 0%. If it sits at about 6%, choose 16–235 under Input Signal. Make sure the camera sends no on-screen displays over HDMI.</p>
+  <h3>The photo was taken, but the app reports an error</h3>
+  <p>The photo is on the card. Check there before you repeat the shot.</p>
+  <p>More about the camera itself: <a href="r5c.html">Known R5 C issues</a>.</p>
+</section>
+</main>
+</div>
+<footer><div class="wrap"><p>Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.</p></div></footer>
+</body>
+</html>
