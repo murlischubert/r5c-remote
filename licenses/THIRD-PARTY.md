@@ -12,7 +12,7 @@ The complete lists of authors are in the source archives.
 
 ## Source code
 
-Every [release](https://github.com/murlischubert/r5c-remote/releases) offers the exact source archives next to the app. `scripts/build-libs.sh` contains the checksums and all build options.
+Every [release](https://github.com/murlischubert/r5c-remote/releases) offers the exact source archives next to the app, in `Third-Party-Sources.zip`. `scripts/build-libs.sh` contains the checksums and all build options.
 
 ## Using your own version of a library
 

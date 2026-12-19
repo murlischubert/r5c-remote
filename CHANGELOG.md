@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 – 2026-12-19
+
+- The disk image has its own icon and a window that shows what to do
+- The app is also available as a ZIP file
+- The library sources are in one file, so the app is easier to find in the release
+
+The app itself has not changed.
+
 ## 0.1.0 – 2026-12-19
 
 First public version. Tested with the built-in simulator, not yet with a real camera or capture card.

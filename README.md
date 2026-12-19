@@ -25,7 +25,7 @@ Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cin
 
 ## Install
 
-1. Download [R5C-Remote.dmg](https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg), open it and drag R5C Remote into the Applications folder.
+1. Download [R5C-Remote.dmg](https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg), open it and drag R5C Remote into the Applications folder. Or take [R5C-Remote.zip](https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip) and move the app there yourself.
 2. Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.
 3. Open System Settings › Privacy & Security, scroll down and click **Open Anyway**. You only need to do this once per version.
 
