@@ -35,6 +35,7 @@ struct ToolSidebar: View {
                     VStack(spacing: 0) {
                         switch model.tool {
                         case .camera: CameraPanel(model: model)
+                        case .cinema: CinemaPanel(model: model)
                         case .exposure: ExposurePanel(model: model)
                         case .look: LookPanel(model: model)
                         case .framing: FramingPanel(model: model)
@@ -50,7 +51,7 @@ struct ToolSidebar: View {
     }
 }
 
-private struct Note: View {
+struct Note: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -73,7 +74,7 @@ private struct CameraPanel: View {
         }
         ForEach(groups, id: \.name) { group in
             ToolSection(title: group.name) {
-                ForEach(group.items) { SettingRow(setting: $0) { setting, value in model.set(setting, to: value) } }
+                ForEach(group.items) { SettingRow(setting: $0, step: { model.step($0, up: $1) }) { setting, value in model.set(setting, to: value) } }
             }
         }
         .disabled(!model.isIdle)
@@ -83,6 +84,7 @@ private struct CameraPanel: View {
 /// Value menu with step buttons on both sides, like a dial on the camera.
 private struct SettingRow: View {
     let setting: CameraSetting
+    let step: (CameraSetting, Bool) -> Void
     let select: (CameraSetting, String) -> Void
 
     private func neighbor(_ offset: Int) -> String? {
@@ -90,13 +92,15 @@ private struct SettingRow: View {
         return setting.choices[index + offset]
     }
 
-    private func step(_ symbol: String, _ name: String, _ offset: Int) -> some View {
-        Button { neighbor(offset).map { select(setting, $0) } } label: {
+    private func canMove(_ offset: Int) -> Bool { setting.isStepped || neighbor(offset) != nil }
+
+    private func arrow(_ symbol: String, _ name: String, _ offset: Int) -> some View {
+        Button { if setting.isStepped { step(setting, offset > 0) } else { neighbor(offset).map { select(setting, $0) } } } label: {
             Image(systemName: symbol).font(.system(size: 8, weight: .bold)).frame(width: 16, height: 20).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(neighbor(offset) == nil ? Theme.raised : Theme.dim)
-        .disabled(neighbor(offset) == nil)
+        .foregroundStyle(canMove(offset) ? Theme.dim : Theme.raised)
+        .disabled(!canMove(offset))
         .accessibilityLabel("\(name) \(setting.label)")
     }
 
@@ -104,14 +108,20 @@ private struct SettingRow: View {
         Row(label: setting.label) {
             if setting.isReadOnly {
                 Text(setting.displayValue).font(Theme.value).foregroundStyle(Theme.text).lineLimit(1)
+            } else if setting.isStepped {
+                HStack(spacing: 2) {
+                    arrow("chevron.left", "Lower", -1)
+                    Text(setting.displayValue).font(Theme.value).foregroundStyle(Theme.text).lineLimit(1).frame(width: 92, height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
+                    arrow("chevron.right", "Higher", 1)
+                }
             } else if setting.choices.isEmpty {
                 TextSetting(setting: setting, select: select).id(setting.value)
             } else {
                 HStack(spacing: 2) {
-                    step("chevron.left", "Previous", -1)
+                    arrow("chevron.left", "Previous", -1)
                     Menu {
                         Picker(setting.label, selection: Binding(get: { setting.value }, set: { select(setting, $0) })) {
-                            ForEach(setting.choices, id: \.self) { Text($0).tag($0) }
+                            ForEach(setting.choices, id: \.self) { Text(setting.format.text($0)).tag($0) }
                         }
                         .pickerStyle(.inline).labelsHidden()
                     } label: {
@@ -119,7 +129,7 @@ private struct SettingRow: View {
                             .frame(width: 92, height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                    step("chevron.right", "Next", 1)
+                    arrow("chevron.right", "Next", 1)
                 }
             }
         }
@@ -160,7 +170,11 @@ private struct ExposurePanel: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
-            Note("Choose 16–235 if black looks grey and the waveform never gets below about 6%.")
+            Row(label: "Gamma") {
+                Picker("Gamma", selection: $model.options.curve) { ForEach(SignalCurve.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            }
+            Note("Choose 16–235 if black looks grey and the waveform never gets below about 6%. Choose Canon Log 3 if the camera sends log, so false color marks middle grey at 33% instead of 41%.")
         }
         ToolSection(title: "Zebra") {
             SwitchRow("Show zebra", isOn: $model.options.zebra)
@@ -174,12 +188,12 @@ private struct ExposurePanel: View {
         }
         ToolSection(title: "False Color") {
             SwitchRow("Show false color", isOn: $model.options.falseColor)
-            ForEach(FalseColorBand.all) { band in
+            ForEach(FalseColorBand.bands(for: model.options.curve)) { band in
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 2).fill(Color(band)).frame(width: 22, height: 11)
                     Text(band.label).font(Theme.label).foregroundStyle(Theme.dim)
                     Spacer()
-                    Text("\(Int(band.range.lowerBound))–\(Int(min(100, band.range.upperBound)))%").font(Theme.value).foregroundStyle(Theme.dim)
+                    Text("\(Int(band.range.lowerBound.rounded()))–\(Int(min(100, band.range.upperBound.rounded())))%").font(Theme.value).foregroundStyle(Theme.dim)
                 }
             }
         }
@@ -204,6 +218,8 @@ private struct LookPanel: View {
     var body: some View {
         ToolSection(title: "Monitor LUT") {
             row("None", isActive: model.activeLUT == nil) { model.apply(lut: nil) }
+            row(LUTFile.canonLog3.name, isActive: model.activeLUT == .canonLog3) { model.apply(lut: .canonLog3) }
+                .help("A neutral view of Canon Log 3 with Cinema Gamut. Similar to Canon's LUTs, but not the same.")
             ForEach(model.luts) { file in
                 row(file.name, isActive: model.activeLUT == file) { model.apply(lut: file) }
                     .contextMenu { Button("Remove from List") { model.remove(lut: file) } }

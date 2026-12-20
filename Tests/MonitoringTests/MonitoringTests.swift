@@ -1,4 +1,5 @@
 import CameraCore
+import Foundation
 import Testing
 @testable import Monitoring
 
@@ -33,7 +34,40 @@ private func solid(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> PixelFrame {
 @Test func falseColorBandsDoNotOverlap() {
     #expect(ReferenceAnalyzer.falseColor(102) == (0, 180, 60))
     #expect(ReferenceAnalyzer.falseColor(255) == (230, 0, 0))
-    for (a, b) in zip(FalseColorBand.all, FalseColorBand.all.dropFirst()) { #expect(a.range.upperBound <= b.range.lowerBound) }
+    for curve in SignalCurve.allCases {
+        let bands = FalseColorBand.bands(for: curve)
+        for (a, b) in zip(bands, bands.dropFirst()) { #expect(a.range.upperBound <= b.range.lowerBound) }
+    }
+}
+
+@Test func canonLog3MatchesThePublishedValues() {
+    // Reference values of the colour-science library, which follows Canon's document.
+    #expect(abs(CanonLog3.encode(0) - 0.073059361) < 1e-6)
+    #expect(abs(CanonLog3.encode(0.18) - 0.327953896) < 1e-6)
+    // Canon's newer formula gives codes of 1023. Converted to the range from 64 to 940, both have to agree.
+    for light in [0, 0.18, 0.36, 0.9, 4] {
+        let x = light / 0.9, code = x <= 0.014 ? 1.9754798 * x + 0.12512219 : 0.36726845 * log10(x * 14.98325 + 1) + 0.12240537
+        #expect(abs(CanonLog3.encode(light) - (code * 1023 - 64) / 876) < 2e-4, "\(light)")
+    }
+    for light in [-0.02, 0, 0.005, 0.02, 0.18, 0.9, 4, 14] { #expect(abs(CanonLog3.decode(CanonLog3.encode(light)) - light) < 1e-6 * max(1, light)) }
+    let bands = FalseColorBand.bands(for: .canonLog3)
+    #expect(bands[2].range.contains(32.8) && bands[3].range.contains(43.2))
+}
+
+@Test func builtInLUTKeepsGreyNeutralAndRollsOff() {
+    let lut = CubeLUT.canonLog3ToRec709, n = lut.size
+    func grey(_ i: Int) -> [Float] { Array(lut.rgba[(i * n * n + i * n + i) * 4..<(i * n * n + i * n + i) * 4 + 3]) }
+    for i in 0..<n { #expect(grey(i).max()! - grey(i).min()! < 0.004, "\(i)") }
+    for i in 1..<n { #expect(grey(i)[1] >= grey(i - 1)[1]) }
+    // Close to middle grey, the LUT gives the level that Rec. 709 has for the same light.
+    #expect(abs(grey(11)[1] - Float(SignalCurve.rec709.level(ofLight: CanonLog3.decode(11.0 / 32)))) < 0.01)
+    #expect(grey(0)[1] == 0 && grey(n - 1)[1] > 0.99)
+}
+
+@Test func settingsOfEarlierVersionsAreKept() throws {
+    let old = Data(#"{"zebra":true,"zebraThreshold":70,"peaking":false,"peakingThreshold":90,"falseColor":true,"lutStrength":0.5,"expandsRange":true}"#.utf8)
+    #expect(try JSONDecoder().decode(AnalysisOptions.self, from: old)
+        == AnalysisOptions(zebra: true, zebraThreshold: 70, peakingThreshold: 90, falseColor: true, lutStrength: 0.5, expandsRange: true))
 }
 
 @Test func parsesCubeFile() throws {

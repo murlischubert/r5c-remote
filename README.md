@@ -43,7 +43,9 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Picture from an HDMI capture card or USB webcam mode | Built, not tried with hardware |
 | Settings, release, copying RAW and JPEG over USB (switch on PHOTO) | Built, not tried with a camera |
 | Focus stacking, exposure brackets, interval shooting | Works in the simulator |
-| Control in VIDEO mode | Planned, needs Canon's WFT-R10 transmitter |
+| Control in VIDEO mode over the WFT-R10: recording, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
+| Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
+| Studio standards, checklist, slate and camera report | Works in the simulator |
 
 Photo and video are a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
 
@@ -69,11 +71,22 @@ open "dist/R5C Remote.app"
 4. Choose the card under Sound in the picture menu and record a short clip with the Mac button.
 5. Pull the HDMI cable. The app should report that no new pictures arrive, or that the device is gone.
 
-### 2. Wired remote, switch on VIDEO
+### 2. Control over the network, switch on VIDEO
+
+1. Attach the WFT-R10. On the camera, set Power Saving Mode to Off and create a connection setting for Browser Remote with a user name and password. An Ethernet cable is the most reliable way.
+2. Open the address of the camera in a browser first. The camera should ask for the login. Log out again.
+3. In the app, choose “Network: Video (WFT-R10)” and connect.
+4. Compare ISO, shutter, iris, white balance, timecode and cards with the camera's screen.
+5. Change each setting once, in the app and on the camera. Both should follow.
+6. Start and stop a recording in the app, then with the button on the camera. Both should appear under Slate.
+7. Choose Camera › Save Connection Report, whether it worked or not.
+8. If it did not work: Camera › Canon's Browser Remote Page. Use every control once, then save the report from that window.
+
+### 3. Wired remote, switch on VIDEO
 
 Connect an N3 remote such as the RS-80N3 and press it. Does recording start? User reports contradict each other.
 
-### 3. Control, switch on PHOTO
+### 4. Control over USB, switch on PHOTO
 
 1. Enter the camera's PIN, turn off its Wi-Fi, and connect it over USB.
 2. Choose “USB: Photo” and confirm the switch position.
@@ -106,6 +119,7 @@ swift test --sanitize=thread --scratch-path .build/tsan
 |---|---|
 | `Sources/CameraCore` | `CameraBackend` interface, simulator, capture sequences |
 | `Sources/Monitoring` | Picture sources, Metal pipeline, scopes, LUTs, movie recorder |
+| `Sources/BrowserRemote` | Control in VIDEO mode over the camera's web server, and the connection report |
 | `Sources/USBLink` | USB camera backend and the connection to the helper process |
 | `Sources/GPhotoBridge`, `Sources/r5c-usb-helper` | libgphoto2 in a separate process, so a frozen camera cannot freeze the app |
 | `Sources/R5CRemote` | The SwiftUI app |
@@ -129,6 +143,10 @@ scripts/make-screenshots.sh
 GitHub Pages publishes the `docs` folder of the `main` branch.
 
 For a release, change the version in `scripts/build-app.sh`, `docs/index.html` and `CHANGELOG.md`. Then run `scripts/package.sh`, which checks the app and puts all files for the release into `dist/release`.
+
+## Credits
+
+Canon does not document Browser Remote. What the app knows about it comes from reading the work of [Julian Schroden](https://julianschroden.com/series/Exploring-the-Canon-Browser-Remote-API/1/) (C100 Mark II), [Bitfocus Companion](https://github.com/bitfocus/companion-module-canon-xf) (XF405, XF705) and [Canon Browser Remote Dashboard](https://github.com/bakedpanda/canon-browser-remote-dashboard). No code was taken over. The Canon Log 3 values were compared with the [colour-science](https://www.colour-science.org) library.
 
 ## License
 

@@ -1,6 +1,9 @@
 import Foundation
 
-public enum CameraMode: String, Sendable { case photo, video }
+public enum CameraMode: String, Identifiable, Sendable {
+    case photo, video
+    public var id: Self { self }
+}
 
 /// Open key space: real backends also report settings that have no name here.
 public struct SettingKey: RawRepresentable, Hashable, Sendable {
@@ -13,6 +16,36 @@ public struct SettingKey: RawRepresentable, Hashable, Sendable {
     public static let whiteBalance = SettingKey(rawValue: "whitebalance")
     public static let focusMode = SettingKey(rawValue: "focusmode")
     public static let battery = SettingKey(rawValue: "batterylevel")
+    // VIDEO mode. `shutterSpeed` holds the shutter value there too, as angle, speed or frequency.
+    public static let shutterMode = SettingKey(rawValue: "shuttermode")
+    public static let isoMode = SettingKey(rawValue: "isomode")
+    public static let baseISO = SettingKey(rawValue: "baseiso")
+    public static let irisMode = SettingKey(rawValue: "irismode")
+    public static let colorTemperature = SettingKey(rawValue: "colortemperature")
+    public static let colorCompensation = SettingKey(rawValue: "colorcompensation")
+    public static let fullAuto = SettingKey(rawValue: "fullauto")
+}
+
+/// How the raw values of a setting are written for people. The camera always gets the raw value.
+public enum ValueFormat: Equatable, Sendable {
+    case plain, aperture, angle, kelvin, hertz, gain
+    /// Readable names for code words such as “awb”.
+    case named([String: String])
+
+    public func text(_ value: String) -> String {
+        switch self {
+        case .plain: value
+        // Cinema lenses report transmission, for example “T5.0”.
+        case .aperture: Double(value) != nil ? "f/\(value)" : value.first == "F" && Double(value.dropFirst()) != nil ? "f/\(value.dropFirst())" : value
+        case .angle: Double(value).map { "\(Self.trimmed($0))°" } ?? value
+        case .kelvin: Int(value) != nil ? "\(value) K" : value
+        case .hertz: Double(value) != nil ? "\(value) Hz" : value
+        case .gain: Double(value) != nil ? "\(value) dB" : value
+        case .named(let names): names[value] ?? value
+        }
+    }
+
+    private static func trimmed(_ number: Double) -> String { number == number.rounded() ? String(Int(number)) : String(number) }
 }
 
 public struct CameraSetting: Identifiable, Equatable, Sendable {
@@ -23,19 +56,63 @@ public struct CameraSetting: Identifiable, Equatable, Sendable {
     /// Empty together with `isReadOnly == false` means free text.
     public let choices: [String]
     public let isReadOnly: Bool
+    /// The camera only offers “one step up” and “one step down”, without a list of values.
+    public let isStepped: Bool
+    public let format: ValueFormat
     public var id: SettingKey { key }
+    public var displayValue: String { format.text(value) }
 
-    public init(key: SettingKey, label: String, group: String, value: String, choices: [String], isReadOnly: Bool = false) {
+    public init(key: SettingKey, label: String, group: String, value: String, choices: [String], isReadOnly: Bool = false, isStepped: Bool = false,
+                format: ValueFormat? = nil) {
         self.key = key
         self.label = label
         self.group = group
         self.value = value
         self.choices = choices
         self.isReadOnly = isReadOnly
+        self.isStepped = isStepped
+        self.format = format ?? (key == .aperture ? .aperture : .plain)
     }
 
     public func with(value: String) -> CameraSetting {
-        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly)
+        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly, isStepped: isStepped, format: format)
+    }
+}
+
+/// What a camera in VIDEO mode reports by itself, whoever pressed the button.
+public struct CameraStatus: Equatable, Sendable {
+    public enum Recording: Equatable, Sendable { case standby, recording, unknown }
+
+    public struct Slot: Equatable, Identifiable, Sendable {
+        public enum State: Equatable, Sendable { case ready, empty, protected, unknown }
+        public let name: String
+        public let state: State
+        /// Remaining recording time.
+        public let minutes: Int?
+        public let isSelected: Bool
+        public var id: String { name }
+
+        public init(name: String, state: State, minutes: Int?, isSelected: Bool) {
+            self.name = name
+            self.state = state
+            self.minutes = minutes
+            self.isSelected = isSelected
+        }
+    }
+
+    public var recording: Recording
+    /// The recording command in the camera's words, for example “S&F STBY”.
+    public var recordingText: String
+    public var timecode: String?
+    public var format: String?
+    public var slots: [Slot]
+
+    public init(recording: Recording, recordingText: String, timecode: String? = nil, format: String? = nil, slots: [Slot] = []) {
+        self.recording = recording
+        self.recordingText = recordingText
+        self.timecode = timecode
+        self.format = format
+        self.slots = slots
     }
 }
 
@@ -112,6 +189,10 @@ public enum CameraError: Error, Equatable, LocalizedError {
     case notFound
     /// Another program holds the camera.
     case inUse
+    /// Another device is connected to the camera's Browser Remote.
+    case sessionTaken
+    case loginFailed
+    case unreachable(String)
     case unsupported(String)
     case readOnly(SettingKey)
     case invalidValue(SettingKey, String)
@@ -125,6 +206,9 @@ public enum CameraError: Error, Equatable, LocalizedError {
         case .notConnected: "No camera connected."
         case .notFound: "No Canon EOS camera found. Check that it is switched on, that its PIN has been entered, and that the cable carries data."
         case .inUse: "macOS or another app is using the camera."
+        case .sessionTaken: "Browser Remote is in use on another device. The camera accepts only one at a time, and it can take 30 seconds until it is free again. If nothing else is connected, check user name and password."
+        case .loginFailed: "The camera did not accept the user name or password."
+        case .unreachable(let address): "No camera answers at \(address). Check that the switch is on VIDEO, that the network is connected on the camera, and that the Mac is on the same network. If macOS has asked about devices on the local network, allow it and connect again."
         case .unsupported(let what): "Not supported by this connection: \(what)."
         case .readOnly(let key): "“\(key.rawValue)” is read-only."
         case .invalidValue(let key, let value): "“\(value)” is not a valid value for “\(key.rawValue)”."

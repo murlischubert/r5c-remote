@@ -64,10 +64,50 @@ func snapshots() async throws {
     model.options.falseColor = true
     try await save("cinema")
     model.options.falseColor = false
+    model.tool = .cinema
+    model.project.production = "Night Market"
+    model.project.frameRate = "24.00"
+    model.project.light = .mains50
+    model.set(try #require(model.setting(.iso)), to: "1250")
+    try await eventually("take running") { model.isRecording && model.setting(.iso)?.value == "1250" && model.status.hasPrefix("ISO") }
+    try await save("studio")
+    model.project.done = [.format, .picture, .power]
+    model.toggleRecording()
+    try await eventually("take ended") { !model.isRecording }
+    model.tool = .camera
+    try await save("video")
     model.tool = .framing
     model.viewer.guide = .scope
     model.viewer.safeAreas = true
     try await save("framing")
+
+    // The smallest window has to hold everything too.
+    window.setContentSize(NSSize(width: 1180, height: 700))
+    model.tool = .cinema
+    try await save("small")
+
+    for (name, view) in [("guide-video", AnyView(ModeGuide(target: .video, model: model))), ("guide-photo", AnyView(ModeGuide(target: .photo, model: model))), ("network", AnyView(NetworkSheet(model: model)))] {
+        try await panel(view).write(to: folder.appending(path: name + ".png"))
+    }
+    for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ] {
+        try await panel(AnyView(VStack(spacing: 0) { tool }.frame(width: 272).background(Theme.panel).preferredColorScheme(.dark))).write(to: folder.appending(path: name + ".png"))
+    }
+}
+
+/// A view on its own, in its natural size.
+@MainActor
+private func panel(_ view: AnyView) async throws -> Data {
+    let host = NSHostingView(rootView: view)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+    let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: image)
+    return try #require(image.representation(using: .png, properties: [:]))
 }
 
 /// `cacheDisplay` leaves Metal content out, so the monitor picture is drawn underneath at its exact position.

@@ -12,6 +12,7 @@ struct StudioScene: Sendable {
         var aperture: Float = 4
         var iso: Float = 400
         var seed = 0
+        var curve = SignalCurve.rec709
     }
 
     /// Linear light, 0.18 is middle grey. Channels are blue, green, red.
@@ -63,11 +64,11 @@ struct StudioScene: Sendable {
 
     // MARK: - Frames
 
-    /// Rec. 709 curve for linear values from 0 to 4. It continues above 255, so noise does not darken clipped areas.
-    private static let curve: [Float] = (0..<4096).map { index in
-        let v = Float(index) / 1023.75
-        return (v < 0.018 ? 4.5 * v : 1.099 * pow(v, 0.45) - 0.099) * 255
-    }
+    /// Levels for linear values from 0 to 16. They continue above 255, so noise does not darken clipped areas.
+    private static let curves = Dictionary(uniqueKeysWithValues: SignalCurve.allCases.map { curve in
+        (curve, (0..<curveSize).map { Float(curve.level(ofLight: Double($0) / Double(stepsPerUnit)) * 255) })
+    })
+    private static let curveSize = 16384, stepsPerUnit: Float = 1024
 
     private static let noise: [Float] = {
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
@@ -82,12 +83,14 @@ struct StudioScene: Sendable {
 
     func frame(_ look: Look) -> PixelFrame {
         // A wider aperture means less depth of field.
-        let spread = 0.42 * 4 / look.aperture, grain = 0.55 * (look.iso / 100).squareRoot()
+        // Log compresses noise together with everything else.
+        let spread = 0.42 * 4 / look.aperture, grain = (look.curve == .rec709 ? 0.55 : 0.2) * (look.iso / 100).squareRoot()
+        let curve = Self.curves[look.curve]!, isLog = look.curve == .canonLog3
         let width = width, height = height
         let bytes = [UInt8](unsafeUninitializedCapacity: width * height * 4) { out, count in
             let target = Output(bytes: out.baseAddress!)
             sharp.withUnsafeBufferPointer { sharp in soft.withUnsafeBufferPointer { soft in softer.withUnsafeBufferPointer { softer in
-                distance.withUnsafeBufferPointer { distance in Self.curve.withUnsafeBufferPointer { curve in Self.noise.withUnsafeBufferPointer { noise in
+                distance.withUnsafeBufferPointer { distance in curve.withUnsafeBufferPointer { curve in Self.noise.withUnsafeBufferPointer { noise in
                     let input = Input(sharp: sharp, soft: soft, softer: softer, distance: distance, curve: curve, noise: noise)
                     let bands = 8
                     DispatchQueue.concurrentPerform(iterations: bands) { band in
@@ -96,7 +99,8 @@ struct StudioScene: Sendable {
                             let light = blur < Self.softRadius
                                 ? Self.mix(input.sharp[i], input.soft[i], blur / Self.softRadius)
                                 : Self.mix(input.soft[i], input.softer[i], min(1, (blur - Self.softRadius) / (Self.softerRadius - Self.softRadius)))
-                            let value = (light * look.gain * 1023.75).clamped(lowerBound: .zero, upperBound: SIMD3(repeating: 4095))
+                            let exposed = light * look.gain
+                            let value = ((isLog ? Self.cinemaGamut(exposed) : exposed) * Self.stepsPerUnit).clamped(lowerBound: .zero, upperBound: SIMD3(repeating: Float(Self.curveSize - 1)))
                             let grainIndex = i &* 7 &+ look.seed
                             for c in 0..<3 {
                                 let level = input.curve[Int(value[c])] + input.noise[(grainIndex &+ c &* 21001) & 65535] * grain
@@ -110,6 +114,12 @@ struct StudioScene: Sendable {
             count = width * height * 4
         }
         return PixelFrame(width: width, height: height, bgra: bytes)
+    }
+
+    /// The camera records log in its own wide gamut, which looks pale on a normal display. Channels are blue, green, red.
+    @inline(__always)
+    private static func cinemaGamut(_ light: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3(light.x * 0.7411 + light.y * 0.2258 + light.z * 0.0331, light.x * 0.1601 + light.y * 0.7575 + light.z * 0.0824, light.x * 0.1147 + light.y * 0.3292 + light.z * 0.5561)
     }
 
     private struct Output: @unchecked Sendable { let bytes: UnsafeMutablePointer<UInt8> }

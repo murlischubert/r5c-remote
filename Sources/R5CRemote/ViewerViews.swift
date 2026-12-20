@@ -115,45 +115,66 @@ struct ViewerPane: View {
     }
 }
 
-/// Shown without a picture: the three ways to get started.
+/// Shown without a picture: both sides of the camera with the ways to connect to each, and the simulators.
 private struct StartPanel: View {
     let model: AppModel
 
     var body: some View {
-        VStack(spacing: 22) {
-            VStack(spacing: 6) {
-                Text("No Signal").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
-                Text("Choose where the picture comes from.").font(.system(size: 12)).foregroundStyle(Theme.dim)
-            }
-            HStack(alignment: .top, spacing: 12) {
-                card("display", "HDMI Capture Card", model.devices.isEmpty ? "None found. Connect one and it appears here." : "Best picture, in PHOTO and VIDEO.") {
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 5) {
+                    Text("No Signal").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text("Which side of the camera do you work with? The power switch on its body decides what is possible.").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    side(.photo, control: "Settings, release, RAW copies, stacking over USB") {
+                        Button("Connect over USB…") { model.select(connection: .usbPhoto) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .usbPhoto)
+                        Button("Simulator") { model.select(connection: .simulatedPhoto) }.buttonStyle(FlatButtonStyle(prominent: true))
+                    }
+                    side(.video, control: "Recording, angle, base ISO, Kelvin, timecode over the WFT-R10") {
+                        Button("Connect over Network…") { model.select(connection: .networkVideo) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .networkVideo)
+                        Button("Simulator") { model.select(connection: .simulatedVideo) }.buttonStyle(FlatButtonStyle(prominent: true))
+                    }
+                }
+                HStack(spacing: 12) {
+                    Image(systemName: "display").font(.system(size: 18, weight: .light)).foregroundStyle(Theme.text)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Picture from an HDMI capture card").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(model.devices.isEmpty ? "None found. Connect one and it appears here. Works on both sides, with or without control." : "The best picture for measuring, on both sides, with or without control.")
+                            .font(Theme.label).foregroundStyle(Theme.dim)
+                    }
+                    Spacer()
                     if !model.devices.isEmpty {
                         Menu("Choose…") { ForEach(model.devices) { device in Button(device.name) { model.select(video: .device(device)) } } }
                             .menuStyle(.button).buttonStyle(FlatButtonStyle()).fixedSize()
                     }
                 }
-                card("cable.connector", "Camera over USB", "Settings and release, with the switch on PHOTO.") {
-                    Button("Connect…") { model.select(connection: .usbPhoto) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .usbPhoto)
-                }
-                card("testtube.2", "Simulator", "Try everything without a camera.") {
-                    Button("Start") { model.select(connection: .simulatedPhoto) }.buttonStyle(FlatButtonStyle(prominent: true))
-                }
+                .padding(14).frame(width: 614).background(Theme.panel, in: .rect(cornerRadius: 6))
             }
+            .padding(.vertical, 16).frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.line)
     }
 
-    private func card(_ symbol: String, _ title: String, _ text: String, @ViewBuilder action: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .light)).foregroundStyle(Theme.accent).frame(height: 24)
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-            Text(text).font(Theme.label).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 2)
-            action()
+    private func side(_ mode: CameraMode, control: String, @ViewBuilder actions: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(mode.title).font(.system(size: 19, weight: .bold)).foregroundStyle(mode.color)
+                    Text(mode.summary).font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                PowerSwitch(target: mode).frame(width: 124, height: 84)
+            }
+            Text(control).font(Theme.label).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).frame(height: 28, alignment: .topLeading)
+            HStack(spacing: 8) { actions() }
+            Button("How to turn the switch") { model.modeGuide = mode }.buttonStyle(.plain).font(Theme.label).foregroundStyle(mode.color)
         }
-        .padding(14).frame(width: 190, height: 164, alignment: .topLeading)
+        .padding(14).frame(width: 300, alignment: .topLeading)
         .background(Theme.panel, in: .rect(cornerRadius: 6))
+        .overlay(alignment: .top) { UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6).fill(mode.color).frame(height: 3) }
     }
 }
 
@@ -274,10 +295,11 @@ struct TransportBar: View {
 struct ScopesPanel: View {
     let scopes: ScopeImages?
     let mode: WaveformMode
+    var curve = SignalCurve.rec709
 
     var body: some View {
         HStack(spacing: 1) {
-            pane(mode == .parade ? "RGB PARADE" : "WAVEFORM · \(mode.rawValue.uppercased())") { WaveformScope(image: scopes?.waveform, isParade: mode == .parade) }
+            pane(mode == .parade ? "RGB PARADE" : "WAVEFORM · \(mode.rawValue.uppercased())") { WaveformScope(image: scopes?.waveform, isParade: mode == .parade, curve: curve) }
             pane("VECTORSCOPE") { Vectorscope(image: scopes?.vectorscope) }.frame(width: 190)
             pane("HISTOGRAM") { HistogramScope(channels: scopes?.histogram ?? []) }.frame(minWidth: 180, idealWidth: 260, maxWidth: 300)
         }
@@ -325,6 +347,7 @@ struct AudioMeter: View {
 private struct WaveformScope: View {
     let image: CGImage?
     let isParade: Bool
+    let curve: SignalCurve
 
     var body: some View {
         Canvas { context, size in
@@ -335,6 +358,14 @@ private struct WaveformScope: View {
                 context.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) },
                                with: .color(.white.opacity(level % 50 == 0 ? 0.22 : 0.1)), lineWidth: 1)
                 context.draw(Text("\(level)").font(.system(size: 8).monospacedDigit()).foregroundStyle(Theme.dim), at: CGPoint(x: 20, y: y), anchor: .trailing)
+            }
+            // Log pushes everything together, so the two levels that matter for exposure get their own lines.
+            if curve == .canonLog3 {
+                for (name, light) in [("18% grey", 0.18), ("90% white", 0.9)] {
+                    let y = area.maxY - area.height * curve.level(ofLight: light)
+                    context.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Theme.accent.opacity(0.75)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    context.draw(Text(name).font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.accent), at: CGPoint(x: area.maxX - 3, y: y - 6), anchor: .trailing)
+                }
             }
             if isParade {
                 for part in [1.0 / 3, 2.0 / 3] {

@@ -10,6 +10,9 @@ enum Theme {
     static let dim = Color(white: 0.58)
     static let accent = Color(red: 0.96, green: 0.62, blue: 0.18)
     static let record = Color(red: 0.92, green: 0.18, blue: 0.17)
+    /// Sides of the camera. Blue and orange can also be told apart with colour blindness.
+    static let photo = Color(red: 0.45, green: 0.69, blue: 0.97)
+    static let video = accent
     static let good = Color(red: 0.35, green: 0.78, blue: 0.42)
 
     static let label = Font.system(size: 11)

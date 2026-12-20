@@ -29,7 +29,7 @@ enum ReferenceAnalyzer {
         for y in 0..<h {
             for x in 0..<w {
                 let i = y * w + x, l = lumas[i]
-                if options.falseColor { put(i, falseColor(l)) }
+                if options.falseColor { put(i, falseColor(l, options.curve)) }
                 if options.zebra && Double(l) >= options.zebraThreshold / 100 * 255 && (x + y) % 8 < 4 { put(i, (0, 0, 0)) }
                 if options.peaking && x > 0 && y > 0 && x < w - 1 && y < h - 1 {
                     let gradient = abs(lumas[i + 1] - lumas[i - 1]) + abs(lumas[i + w] - lumas[i - w])
@@ -46,8 +46,8 @@ enum ReferenceAnalyzer {
         })
     }
 
-    static func falseColor(_ luma: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+    static func falseColor(_ luma: Int, _ curve: SignalCurve = .rec709) -> (r: UInt8, g: UInt8, b: UInt8) {
         let percent = Double(luma) / 255 * 100
-        return FalseColorBand.all.first { $0.range.contains(percent) }?.rgb ?? (UInt8(luma), UInt8(luma), UInt8(luma))
+        return FalseColorBand.bands(for: curve).first { $0.range.contains(percent) }?.rgb ?? (UInt8(luma), UInt8(luma), UInt8(luma))
     }
 }

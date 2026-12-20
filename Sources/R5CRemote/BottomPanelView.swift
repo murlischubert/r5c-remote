@@ -55,7 +55,7 @@ private struct LiveScopes: View {
     let model: AppModel
     var body: some View {
         HStack(spacing: 1) {
-            ScopesPanel(scopes: model.scopes, mode: model.waveformMode)
+            ScopesPanel(scopes: model.scopes, mode: model.waveformMode, curve: model.options.curve)
             if let levels = model.audioLevels { AudioMeter(levels: levels) }
         }
         .background(Theme.line)

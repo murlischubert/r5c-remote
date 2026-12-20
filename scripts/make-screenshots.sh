@@ -5,6 +5,6 @@ root=${0:A:h:h}
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 R5C_SNAPSHOT="$folder" swift test --package-path "$root" -c release -Xswiftc -enable-testing --filter snapshots
-for name in photo cinema framing compare browser; do
+for name in photo cinema framing compare browser studio; do
   cwebp -quiet -q 86 -resize 2400 0 "$folder/$name.png" -o "$root/docs/img/$name.webp"
 done

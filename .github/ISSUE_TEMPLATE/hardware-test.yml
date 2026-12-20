@@ -25,6 +25,7 @@ body:
         - Live view over USB
         - Focus moves or stacking
         - N3 wired remote with the switch on VIDEO
+        - Control over the WFT-R10 (please attach the connection report)
     validations: { required: true }
   - type: textarea
     id: result

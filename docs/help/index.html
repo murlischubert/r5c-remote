@@ -13,8 +13,8 @@
 <header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
-  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
-  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#video">Control in VIDEO</a>
+  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
+  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#video">Control in VIDEO</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
   <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#recording">Recording on the Mac</a><a href="#stack">Focus stacking</a><a href="#bracket">Exposure bracket</a><a href="#interval">Interval</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
@@ -35,11 +35,24 @@
   </ol>
   <p>The app needs Apple silicon and macOS 26 or later. It never looks for updates by itself; choose Help › Releases to see if there is a new one. After an update, macOS may ask you to allow the app and its camera access again.</p>
 </section>
+<section id="modes">
+  <h2>PHOTO and VIDEO</h2>
+  <p>The R5 C is two cameras in one body. Its power switch has three positions, seen from behind: <strong>PHOTO</strong> on the left, OFF in the middle, <strong>VIDEO</strong> on the right. Each side has its own menus, its own settings and its own way to connect.</p>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>PHOTO</th><th>VIDEO</th></tr></thead><tbody>
+    <tr><th>Made for</th><td>Stills, with the EOS menus</td><td>Cinema EOS: shutter angle, log, timecode</td></tr>
+    <tr><th>Control</th><td>USB cable</td><td>Network, with the WFT-R10 on the camera</td></tr>
+    <tr><th>In the app</th><td>Blue bar</td><td>Orange bar with recording state, timecode and cards</td></tr>
+    <tr><th>Picture</th><td colspan="2">HDMI capture card, on both sides</td></tr>
+  </tbody></table></div>
+  <p>The colored bar below the top bar always shows which side the app is working with. Click the other side for a guide to switching. No app can turn the switch, and the app cannot see its position either, so it relies on the connection you choose.</p>
+  <div class="notice warning"><p><strong>From PHOTO to VIDEO: disconnect USB control first.</strong> USB control in VIDEO mode can freeze the camera until you remove the battery.</p></div>
+</section>
 <section id="window">
   <h2>The window</h2>
   <div class="scroll"><table><tbody>
     <tr><th>Top bar</th><td>Camera, picture and sound source on the left. ISO, shutter, iris and white balance in the middle: click a value to change it. Recording time and battery on the right.</td></tr>
-    <tr><th>Tools</th><td>The icons on the left edge: Camera, Exposure &amp; Focus Aids, Look, Framing, Automation and Session.</td></tr>
+    <tr><th>Tools</th><td>The icons on the left edge: Camera, Cinema Setup, Exposure &amp; Focus Aids, Look, Framing, Automation and Session.</td></tr>
     <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. Release or record button and recording on the Mac in the middle. Focus moves and zoom on the right.</td></tr>
     <tr><th>Scopes and browser</th><td>Switch between the two at the bottom, drag the upper edge to change the height, or click the highlighted icon to hide the area.</td></tr>
     <tr><th>Status bar</th><td>Last action on the left. Clipped share, picture size and frame rate on the right.</td></tr>
@@ -53,6 +66,7 @@
     <li>Set <strong>Linked to HDMI Monitor</strong> to On. If it is off and the capture card does not support the chosen signal, the camera sends no picture at all.</li>
     <li>Set <strong>OSD Output: HDMI</strong> to Off, and turn off peaking, zebra and false color for HDMI. Otherwise the camera's own displays end up in the picture and in your measurements.</li>
     <li>Set <strong>View Assist: HDMI</strong> to Off if you use a LUT in the app. Otherwise the picture is converted twice.</li>
+    <li>With Canon Log 3, set <strong>Range: HDMI › During Canon Log Output</strong> to Narrow Range. In the other setting the camera may send full range, which many capture cards stretch once more, and the levels are wrong.</li>
     <li>Do not choose <strong>HDMI RAW</strong> as the recording format. Ordinary capture cards cannot show it.</li>
   </ol>
   <h3>For USB webcam mode</h3>
@@ -82,7 +96,7 @@
   <h2>Control over USB</h2>
   <div class="notice warning"><p><strong>Only with the switch on PHOTO.</strong> In VIDEO mode, USB control can freeze the R5 C until you remove the battery. The camera looks the same to the Mac in both modes, so the app has to ask you each time.</p></div>
   <ol>
-    <li>Set the switch to PHOTO, switch off Wi-Fi in the camera, and enter the PIN if the camera asks for it.</li>
+    <li>Set the switch to PHOTO, switch off Wi-Fi in the camera, and enter the password if the camera asks for it.</li>
     <li>Connect the camera with a USB data cable. Quit Photos, Image Capture, Preview and EOS Utility.</li>
     <li>Choose <strong>USB: Photo</strong> and confirm the switch position.</li>
   </ol>
@@ -92,8 +106,44 @@
 </section>
 <section id="video">
   <h2>Control in VIDEO</h2>
-  <p>In VIDEO mode, Canon documents remote control only through Browser Remote, and only with the WFT-R10 transmitter. It covers recording, white balance, ISO, shutter, aperture, focus and zoom. The app does not support it yet; <strong>Simulator: Video</strong> shows what it will look like.</p>
-  <p>The recording format, resolution and frame rate, including Cinema RAW Light, can only be set on the camera. The app shows and records whatever the camera sends over HDMI.</p>
+  <p>In VIDEO mode the camera has a small web server that Canon calls Browser Remote. It needs the WFT-R10 grip. The app uses the same server for recording, ISO and base ISO, shutter, iris, white balance and focus, and it shows the recording state, timecode and cards of the camera.</p>
+  <div class="notice"><p>Canon does not publish how this server works. The app follows what other projects found out about the C100 Mark II, XF405 and XF705. Whether the R5 C answers the same way has not been tested yet. If it does not, Canon's own page is built into the app.</p></div>
+  <h3>Prepare the camera</h3>
+  <ol>
+    <li>Attach the WFT-R10 with the camera switched off, then turn the switch to VIDEO and enter the PIN.</li>
+    <li>Set System Setup › <strong>Power Saving Mode</strong> to Off. It blocks all network functions.</li>
+    <li>Set Network Settings › <strong>Network</strong> to Enable.</li>
+    <li>Choose Network Settings › <strong>New Conn. Setting (Wizard) › Browser Remote</strong>. An Ethernet cable is the most reliable way. Wi-Fi works through a router or directly with the camera as access point.</li>
+    <li>Enter a user name and a password in the wizard. The camera accepts one device per user name, so give the app its own.</li>
+    <li>Read the address under Network Settings › <strong>IPv4 address name</strong>.</li>
+  </ol>
+  <h3>Connect the app</h3>
+  <p>Choose <strong>Network: Video (WFT-R10)</strong>, enter the address, user name and password, and connect. macOS may ask whether the app may find devices on your local network; allow it. The password is only stored if you want that, in the keychain of your Mac. The connection itself is not encrypted, so use a network you trust.</p>
+  <p>The camera has to be in CAMERA mode. MEDIA mode, for playback, does not allow control.</p>
+  <h3>What cannot be controlled</h3>
+  <p>Recording format, resolution, frame rate, gamma, timecode settings, clip names and audio levels can only be set on the camera. Canon's manual does not list them for its own page either. <a href="#cinema">Cinema Setup</a> has a checklist for them. Photos cannot be taken while Browser Remote is active.</p>
+  <p>The live view of Browser Remote is small and slow. Use an HDMI capture card for judging focus and exposure.</p>
+  <h3>Canon's page and the connection report</h3>
+  <p><strong>Camera › Canon's Browser Remote Page</strong> opens Canon's own page in a window of the app, as a second way if the app does not understand your firmware. While you use it, the app notes what the page asks the camera. <strong>Save Connection Report</strong> writes these notes to a text file, without passwords, names, serial numbers or addresses. With such a report, support for a firmware can be added or repaired. Read it before you share it.</p>
+</section>
+<section id="cinema">
+  <h2>Cinema Setup</h2>
+  <p>This tool brings the camera to common studio practice and keeps the notes that a camera assistant would write.</p>
+  <h3>Project</h3>
+  <p>Enter what is set in the menus of the camera: frame rate, gamma, format. The app uses these values for its checks, for false color and in the camera report. Choose the light you work with, so the shutter does not flicker.</p>
+  <h3>Studio Standards</h3>
+  <p>The app compares the camera with the project and sets the values that differ, one by one or all at once.</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Shutter</th><td>As an angle, 180°. Under 50 Hz lamps and 24 frames, 172.8° avoids flicker; under 60 Hz lamps about 144°.</td></tr>
+    <tr><th>Base ISO</th><td>800 or 3200 with Canon Log 3 and for all RAW recording, 400 or 1600 with BT.709 Wide DR. At these values the sensor has its full dynamic range. Control the light with lamps, iris and ND filters instead of ISO.</td></tr>
+    <tr><th>Iris, ISO, white balance</th><td>All manual, so nothing changes within a take.</td></tr>
+    <tr><th>Color temperature</th><td>5600 K for daylight, 3200 K for tungsten, CC at 0.</td></tr>
+  </tbody></table></div>
+  <p>These are starting points. There are good reasons to leave them, for example a smaller angle for action scenes.</p>
+  <h3>On the Camera Body</h3>
+  <p>A checklist for everything the network cannot reach, with the names of the menus. Changing between 23.98P and 24.00P means a new system frequency, and the camera restarts.</p>
+  <h3>Slate and camera report</h3>
+  <p>Every recording in the camera becomes a take with scene, number, timecode and exposure, also if somebody presses the button on the camera. Mark good takes with a star, add a note, and export the list as a CSV file for the edit. The app does not see the names of the clips, so match them by timecode. If the connection is gone when a recording ends, the take stays without an end.</p>
 </section>
 <section id="aids">
   <h2>Exposure and focus aids</h2>
@@ -111,10 +161,12 @@
     <tr><th><span class="swatch" style="background:#e60000"></span>Clipped</th><td>97–100%</td></tr>
   </tbody></table></div>
   <p>Everything in between stays grey. Double-click a slider's label to reset it.</p>
+  <p>With <strong>Gamma</strong> on Canon Log 3, the limits follow Canon's published curve: crushed below 8%, middle grey at 33%, one stop above it at 43%. The colors then mean the same as on the camera. In VIDEO mode the app takes the gamma from the project in Cinema Setup.</p>
 </section>
 <section id="scopes">
   <h2>Reading the scopes</h2>
   <h3>Waveform and parade</h3><p>Left to right matches the picture, bottom to top is 0 to 100%. The parade shows red, green and blue side by side. On a neutral surface, all three should sit at the same height. Switch between Luma, RGB and Parade above the scopes.</p>
+  <h3>Log</h3><p>With Canon Log 3, two dashed lines mark 18% grey at 33% and 90% white at 59%. Expose a grey card to the lower line. Black sits at about 7%, not at 0. Some tables give 34% for grey: they divide the code by 1023, while scopes and the camera count from code 64 to 940.</p>
   <h3>Vectorscope</h3><p>The center is neutral. Distance from the center is saturation, direction is hue, with boxes at 75% of the primary and secondary colors. Skin tones should fall close to the orange line, whatever the complexion.</p>
   <h3>Histogram</h3><p>Dark on the left, bright on the right: the white line for brightness, filled areas for the colors. The status bar shows how much of the picture is clipped.</p>
   <h3>Audio</h3><p>Peak level per channel in dBFS. Speech usually sits between -20 and -10; red starts at -6.</p>
@@ -122,6 +174,7 @@
 <section id="luts">
   <h2>LUTs</h2>
   <p>Open the Look tool and import 3D LUTs in <code>.cube</code> format with up to 128 steps per side, or drop the files onto the window. Canon offers LUTs for Canon Log on its support pages. Click a name to apply it, set the strength below, and right-click a name to remove it from the list.</p>
+  <p><strong>Canon Log 3 to Rec.709</strong> is built in. It turns the flat log picture with Cinema Gamut into a natural one and lets highlights roll off. It is calculated from Canon's published curve, so it looks similar to Canon's LUTs, but not the same.</p>
   <p>The LUT only changes the picture on your screens. Zebra, false color, scopes and recordings ignore it. The list keeps the location of the files, so import them again if you move them.</p>
 </section>
 <section id="framing">
@@ -176,6 +229,7 @@
     <tr><th>Take photo</th><td><kbd>⌘ Return</kbd></td></tr>
     <tr><th>Record in the camera</th><td><kbd>⌘ R</kbd></td></tr>
     <tr><th>Record on this Mac</th><td><kbd>⌥ ⌘ R</kbd></td></tr>
+    <tr><th>Set studio standards</th><td><kbd>⇧ ⌘ D</kbd></td></tr>
     <tr><th>Focus nearer, farther</th><td><kbd>⌥ ⌘ ←</kbd> <kbd>⌥ ⌘ →</kbd></td></tr>
     <tr><th>Cancel sequence</th><td><kbd>⌘ .</kbd></td></tr>
     <tr><th>Reload settings</th><td><kbd>⇧ ⌘ R</kbd></td></tr>
@@ -206,6 +260,16 @@
   </ul>
   <h3 id="stopped">The camera stopped responding</h3>
   <p>The app has ended the USB connection to protect itself. Switch the camera off and on. If it does not react, remove the battery for a moment, and check that the switch is on PHOTO before you connect again.</p>
+  <h3 id="network">No control in VIDEO mode</h3>
+  <ul>
+    <li>Switch on VIDEO, PIN entered, STBY on the camera's screen, network icon white.</li>
+    <li>Power Saving Mode off, and the active connection setting includes Browser Remote.</li>
+    <li>Mac and camera on the same network. Open the address in a browser: the login of the camera should appear.</li>
+    <li>Allow R5C Remote under System Settings › Privacy &amp; Security › Local Network.</li>
+    <li>In use on another device: log out there, or wait 30 seconds. A second user name on the camera avoids this.</li>
+    <li>If the camera gets too hot, it ends the network connection by itself.</li>
+    <li>If it still fails, use Camera › Canon's Browser Remote Page and save a connection report.</li>
+  </ul>
   <h3 id="access">No access to video devices or sound</h3>
   <p>Open System Settings › Privacy &amp; Security and allow R5C Remote under Camera, and under Microphone if you record sound. Then start the app again.</p>
   <h3>The capture card is there, but the picture stays black</h3>

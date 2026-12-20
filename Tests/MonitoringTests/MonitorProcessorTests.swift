@@ -37,6 +37,7 @@ private func cube(size: Int, _ map: (Float, Float, Float) -> (Float, Float, Floa
     AnalysisOptions(zebra: true, zebraThreshold: 70),
     AnalysisOptions(peaking: true),
     AnalysisOptions(falseColor: true),
+    AnalysisOptions(falseColor: true, curve: .canonLog3),
     AnalysisOptions(expandsRange: true),
     AnalysisOptions(zebra: true, zebraThreshold: 90, peaking: true, expandsRange: true),
     AnalysisOptions(zebra: true, zebraThreshold: 80, peaking: true, peakingThreshold: 200, falseColor: true),

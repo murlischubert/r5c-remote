@@ -28,11 +28,11 @@
     <h1>Your R5 C.<span>Measured live.</span></h1>
     <p>A free Mac app that turns the picture from your Canon EOS R5 C into a proper monitor, records it on the Mac, and controls the camera as far as Canon's interfaces allow.</p>
     <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="#try">Try it in your browser</a><a class="button" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
-    <p class="facts">Version 0.1.1 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
+    <p class="facts">Version 0.2.0 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
     <div class="states">
       <div><h3>Monitoring</h3><p>Scopes, aids, LUTs, framing</p><span class="mark ready">Works, checked against a reference</span></div>
       <div><h3>Photo control over USB</h3><p>Settings, release, copying, stacking</p><span class="mark built">Built, not yet tried on a camera</span></div>
-      <div><h3>Video control</h3><p>Needs Canon's WFT-R10 transmitter</p><span class="mark">Planned</span></div>
+      <div><h3>Cinema control over the WFT-R10</h3><p>REC, angle, base ISO, iris, Kelvin, timecode</p><span class="mark built">Built, not yet tried on a camera</span></div>
     </div>
   </div>
 
@@ -69,6 +69,10 @@
       <img class="shot" src="img/cinema.webp" width="2400" height="1500" loading="lazy" alt="False color on the studio set, with the color scale, scopes and audio meters.">
     </div>
     <div class="split">
+      <div><h3>Set up like a cinema camera</h3><p>In VIDEO mode the app compares shutter angle, base ISO and white balance with studio practice and sets what differs. A checklist covers what only the camera's menus can do, and every take ends up in a camera report.</p></div>
+      <img class="shot" src="img/studio.webp" width="2400" height="1500" loading="lazy" alt="Cinema Setup with project, studio standards and the orange bar for VIDEO mode, recording with timecode.">
+    </div>
+    <div class="split">
       <div><h3>Match shots with a wipe</h3><p>Grab a still and drag the edge across the live picture to compare light, color and framing. Any photo from the session can be the reference too.</p></div>
       <img class="shot" src="img/compare.webp" width="2400" height="1500" loading="lazy" alt="Reference still on the left half, brighter live picture on the right half.">
     </div>
@@ -86,7 +90,9 @@
       <div><h3>Focus stacks, brackets, time-lapse</h3><p>Focus and shutter return to where they were, even if you cancel halfway.</p></div>
       <div><h3>Never a frozen picture by surprise</h3><p>If the source stops delivering, the viewer says so in red instead of showing the last frame as if it were live.</p></div>
       <div><h3>One frozen camera, not two</h3><p>USB control runs in its own process. If the camera hangs, the app keeps going.</p></div>
-      <div><h3>Nothing leaves your Mac</h3><p>No account, no analytics, no network access.</p></div>
+      <div><h3>PHOTO or VIDEO at a glance</h3><p>A colored bar shows which side of the camera you work with, and a guide helps you to switch safely.</p></div>
+      <div><h3>Log without guessing</h3><p>False color and scopes know Canon Log 3, with marks for grey card and white, and a viewing LUT is built in.</p></div>
+      <div><h3>Nothing leaves your set</h3><p>No account, no analytics. The app talks to your camera and to nothing else.</p></div>
     </div>
   </section>
 
@@ -99,7 +105,8 @@
         <tr><th>Picture over USB webcam mode</th><td>Not confirmed</td><td><span class="mark built">Built, not yet tried</span></td></tr>
         <tr><th>Recording on the Mac</th><td><span class="mark ready">Works in the simulator</span></td><td><span class="mark ready">Works in the simulator</span></td></tr>
         <tr><th>Settings, release, copying photos</th><td><span class="mark built">Built, not yet tried</span></td><td>Not possible over USB</td></tr>
-        <tr><th>Exposure, focus and REC in the camera</th><td>Exposure and focus as above</td><td><span class="mark">Planned, needs the WFT-R10</span></td></tr>
+        <tr><th>Exposure, focus and REC in the camera</th><td>Exposure and focus as above</td><td><span class="mark built">Built for the WFT-R10, not yet tried</span></td></tr>
+        <tr><th>Studio standards, slate, camera report</th><td>–</td><td><span class="mark ready">Works in the simulator</span></td></tr>
         <tr><th>Recording format, frame rate, RAW video</th><td>–</td><td>Set on the camera. Canon's own Browser Remote cannot change them either.</td></tr>
       </tbody>
     </table></div>

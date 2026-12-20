@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import BrowserRemote
 import CameraCore
 import Monitoring
 import Observation
@@ -7,30 +8,39 @@ import UniformTypeIdentifiers
 import USBLink
 
 enum ConnectionChoice: String, CaseIterable, Identifiable {
-    case none, usbPhoto, simulatedPhoto, simulatedVideo
+    case none, usbPhoto, networkVideo, simulatedPhoto, simulatedVideo
     var id: Self { self }
+
+    /// The switch position this connection needs. The app cannot read the switch itself.
+    var mode: CameraMode? {
+        switch self {
+        case .none: nil
+        case .usbPhoto, .simulatedPhoto: .photo
+        case .networkVideo, .simulatedVideo: .video
+        }
+    }
 
     var label: String {
         switch self {
         case .none: "Not connected"
         case .usbPhoto: "USB: Photo"
+        case .networkVideo: "Network: Video (WFT-R10)"
         case .simulatedPhoto: "Simulator: Photo"
         case .simulatedVideo: "Simulator: Video"
         }
     }
 
-    /// Real cameras are never connected without being asked, see `AppModel.select(connection:)`.
-    var isHardware: Bool { self == .usbPhoto }
-
-    @MainActor
-    func makeBackend() -> (any CameraBackend)? {
+    /// For the top bar, where the mode bar below already names the side of the camera.
+    var shortLabel: String {
         switch self {
-        case .none: nil
-        case .usbPhoto: USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"))
-        case .simulatedPhoto: SimulatedCamera(mode: .photo)
-        case .simulatedVideo: SimulatedCamera(mode: .video)
+        case .usbPhoto: "USB"
+        case .networkVideo: "Network"
+        default: label
         }
     }
+
+    /// Real cameras are never connected without being asked, see `AppModel.select(connection:)`.
+    var isHardware: Bool { self == .usbPhoto || self == .networkVideo }
 }
 
 enum VideoChoice: Hashable {
@@ -38,12 +48,13 @@ enum VideoChoice: Hashable {
 }
 
 enum Tool: String, CaseIterable, Identifiable {
-    case camera = "Camera", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", automation = "Automation", session = "Session"
+    case camera = "Camera", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", automation = "Automation", session = "Session"
     var id: Self { self }
 
     var symbol: String {
         switch self {
         case .camera: "camera.aperture"
+        case .cinema: "movieclapper"
         case .exposure: "circle.lefthalf.filled"
         case .look: "camera.filters"
         case .framing: "rectangle.dashed"
@@ -66,7 +77,10 @@ enum Viewing: Equatable {
 struct LUTFile: Codable, Hashable, Identifiable {
     let path: String
     var id: String { path }
-    var name: String { URL(filePath: path).deletingPathExtension().lastPathComponent }
+    var name: String { isBuiltIn ? "Canon Log 3 to Rec.709 (built in)" : URL(filePath: path).deletingPathExtension().lastPathComponent }
+    var isBuiltIn: Bool { self == .canonLog3 }
+
+    static let canonLog3 = LUTFile(path: "built-in:canon-log-3")
 }
 
 @MainActor
@@ -87,6 +101,24 @@ final class AppModel {
     var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map(item.with(value:)) ?? item } }
     private(set) var status = "Ready"
     var isConfirmingUSB = false
+    var isConnectingNetwork = false
+    /// Explains how to turn the switch on the camera to the other mode.
+    var modeGuide: CameraMode?
+    /// What the camera reports by itself in VIDEO mode.
+    private(set) var cameraStatus: CameraStatus?
+    /// Conversation with the camera over the network, for a connection report.
+    let connectionLog = ConnectionLog()
+    let network: NetworkSettings
+    /// Where the window with Canon's own page connects to.
+    var webAccess: RemoteAccess?
+    let takes: TakeLog
+    var project = ShootProject() {
+        didSet {
+            store(project, "project")
+            if project != oldValue { configureSimulator() }
+            if project.curve != oldValue.curve { followCurve() }
+        }
+    }
     var errorText: String?
     /// Section of the help that explains `errorText`.
     private(set) var errorTopic: HelpTopic?
@@ -147,7 +179,14 @@ final class AppModel {
     @ObservationIgnored private let processor: MonitorProcessor
     @ObservationIgnored private let pump: FramePump
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let makeBackend: @MainActor (ConnectionChoice) -> (any CameraBackend)?
+    /// Replaces the real cameras in tests.
+    @ObservationIgnored private let makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)?
+    @ObservationIgnored private var access: RemoteAccess?
+    @ObservationIgnored private var watching: Task<Void, Never>?
+    /// Number of the latest choice. Results of earlier attempts no longer count.
+    @ObservationIgnored private var connectionToken = 0
+    /// A camera that is still being connected.
+    @ObservationIgnored private var connecting: (any CameraBackend)?
     @ObservationIgnored private var camera: (any CameraBackend)?
     @ObservationIgnored private var source: (any VideoSource)?
     @ObservationIgnored private var sequence: Task<Void, Never>?
@@ -173,14 +212,17 @@ final class AppModel {
 
     private static let connectionKey = "connection"
     private nonisolated static let pollInterval = Duration.seconds(5)
+    private static let watchInterval = Duration.milliseconds(200)
     private static let stallLimit = Duration.seconds(2)
     /// Recording on the Mac stops before the disk is completely full.
     private static let reservedBytes: Int64 = 2_000_000_000
 
-    init(defaults: UserDefaults = .standard, makeBackend: @escaping @MainActor (ConnectionChoice) -> (any CameraBackend)? = { $0.makeBackend() }) throws {
+    init(defaults: UserDefaults = .standard, makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)? = nil) throws {
         self.defaults = defaults
         self.makeBackend = makeBackend
         session = SessionStore(defaults: defaults)
+        network = NetworkSettings(defaults: defaults)
+        takes = TakeLog(defaults: defaults)
         processor = try MonitorProcessor()
         renderer = try MonitorRenderer(processor: processor)
         pump = FramePump(processor: processor)
@@ -190,7 +232,34 @@ final class AppModel {
         bottomPanel = load("bottomPanel") ?? bottomPanel
         bottomHeight = load("bottomHeight") ?? bottomHeight
         luts = load("luts") ?? luts
+        project = load("project") ?? project
         configurePump()
+    }
+
+    private func backend(for choice: ConnectionChoice) -> (any CameraBackend)? {
+        if let makeBackend { return makeBackend(choice) }
+        switch choice {
+        case .none: return nil
+        case .usbPhoto: return USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"))
+        case .networkVideo: return access.map { BrowserRemoteCamera(access: $0, log: connectionLog) }
+        case .simulatedPhoto: return SimulatedCamera(mode: .photo)
+        case .simulatedVideo: return SimulatedCamera(mode: .video)
+        }
+    }
+
+    /// False colour has to know the curve of the incoming picture. The simulator also shows log the way people expect to see it.
+    private func followCurve() {
+        let curve = mode == .photo ? .rec709 : project.curve
+        if options.curve != curve { options.curve = curve }
+        if curve == .rec709, activeLUT == .canonLog3 { apply(lut: nil) }
+        if curve == .canonLog3, connection == .simulatedVideo, activeLUT == nil { apply(lut: .canonLog3) }
+    }
+
+    /// The simulator follows the project. On a real camera the same values have to be set in its menus.
+    private func configureSimulator() {
+        guard let simulator = camera as? SimulatedCamera else { return }
+        let rate = project.framesPerSecond, curve = project.curve
+        Task { await simulator.setOnBody(frameRate: rate, curve: curve) }
     }
 
     private func store(_ value: some Encodable, _ key: String) { defaults.set(try? JSONEncoder().encode(value), forKey: key) }
@@ -204,13 +273,17 @@ final class AppModel {
     var isIdle: Bool { !isCapturing && !isSequenceRunning }
     var isRecording: Bool { recordingStart != nil }
     var isRecordingOnMac: Bool { macRecordingStart != nil }
+    /// PHOTO or VIDEO, as needed by the current connection.
+    var mode: CameraMode? { info?.mode ?? connection.mode }
     var hasPicture: Bool { imageSize != nil }
 
     func setting(_ key: SettingKey) -> CameraSetting? { settings.first { $0.key == key } }
 
     /// Exposure at a glance, for example “ISO 400 · 1/125 · f/4”.
     private func exposureSummary(shutterSpeed: String? = nil) -> String {
-        [setting(.iso).map { "ISO \($0.value)" }, shutterSpeed ?? setting(.shutterSpeed)?.value, setting(.aperture)?.displayValue].compactMap(\.self).joined(separator: " · ")
+        let balance = mode == .video ? (setting(.whiteBalance)?.value == "awb" ? "AWB" : setting(.colorTemperature)?.displayValue) : nil
+        let iso = setting(.iso).map { $0.format == .gain ? $0.displayValue : "ISO \($0.value)" }
+        return [iso, shutterSpeed ?? setting(.shutterSpeed)?.displayValue, setting(.aperture)?.displayValue, balance].compactMap(\.self).joined(separator: " · ")
     }
 
     /// Runs independently of any window, because other windows may stay open without the main one.
@@ -250,7 +323,7 @@ final class AppModel {
 
     /// Dials on the camera and the battery change without the app, and a pulled cable shows up here too.
     private func poll() async {
-        guard connection.isHardware, isIdle, requested.isEmpty, let camera else { return }
+        guard connection == .usbPhoto, isIdle, requested.isEmpty, let camera else { return }
         do {
             let current = try await camera.settings()
             if isCurrent(camera), requested.isEmpty { update(current) }
@@ -260,8 +333,49 @@ final class AppModel {
     }
 
     private func update(_ current: [CameraSetting]) {
-        reported = current
+        if reported != current { reported = current }
         lastSettingsRead = .now
+    }
+
+    /// Follows a camera in VIDEO mode, which reports changes itself. Recording may also be started on its body.
+    private func watch(_ camera: any CameraBackend) {
+        watching = Task { [weak self] in
+            while !Task.isCancelled, await self?.look(at: camera) == true { try? await Task.sleep(for: Self.watchInterval) }
+        }
+    }
+
+    /// Returns whether it makes sense to look again.
+    private func look(at camera: any CameraBackend) async -> Bool {
+        guard isCurrent(camera) else { return false }
+        do {
+            if let status = try await camera.status(), isCurrent(camera) { update(status) }
+            let current = try await camera.settings()
+            if isCurrent(camera), requested.isEmpty { update(current) }
+        } catch {
+            guard !Task.isCancelled, isCurrent(camera) else { return false }
+            if case CameraError.connectionLost = error {
+                report(error)
+                return false
+            }
+        }
+        return true
+    }
+
+    private func update(_ status: CameraStatus) {
+        guard status != cameraStatus else { return }
+        cameraStatus = status
+        switch status.recording {
+        case .recording where recordingStart == nil:
+            takes.begin(project, timecode: status.timecode, exposure: exposureSummary())
+            recordingStart = takes.takes.first?.start ?? Date()
+            self.status = "Recording in the camera"
+        case .standby:
+            takes.end(timecode: recordingStart == nil ? nil : status.timecode, isSeen: recordingStart != nil)
+            guard recordingStart != nil else { break }
+            recordingStart = nil
+            self.status = "Recording stopped"
+        default: break
+        }
     }
 
     private func isCurrent(_ camera: any CameraBackend) -> Bool { self.camera === camera }
@@ -306,9 +420,10 @@ final class AppModel {
     private func updateActivity() {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
-        guard isLive || isSequenceRunning || isRecordingOnMac else { return }
+        // Sleep would end the connection to a real camera, and recordings would no longer be noted.
+        guard isLive || isSequenceRunning || isRecordingOnMac || (info != nil && connection.isHardware) else { return }
         activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, isLive ? .idleDisplaySleepDisabled : .idleSystemSleepDisabled], reason: "Monitoring or capturing")
+            options: [.userInitiated, isLive ? .idleDisplaySleepDisabled : .idleSystemSleepDisabled], reason: "Monitoring, capturing or controlling a camera")
     }
 
     /// Ends everything in an orderly way before the app quits.
@@ -330,15 +445,29 @@ final class AppModel {
     /// A USB camera is only connected after the user has confirmed the switch position, and it is never
     /// restored at launch: remote control commands can freeze the R5 C while it is in VIDEO mode.
     func select(connection choice: ConnectionChoice) {
-        if choice.isHardware { isConfirmingUSB = true } else { start(choice) }
+        switch choice {
+        case .usbPhoto: isConfirmingUSB = true
+        case .networkVideo: isConnectingNetwork = true
+        default: start(choice)
+        }
+    }
+
+    /// Browser Remote in VIDEO mode. The address and login are shown in the camera's network settings.
+    func connectNetwork(_ access: RemoteAccess) {
+        self.access = access
+        start(.networkVideo)
     }
 
     func connectConfirmedUSB() { start(.usbPhoto) }
 
     private func start(_ choice: ConnectionChoice) {
         connection = choice
+        connectionToken += 1
+        let token = connectionToken
+        // An attempt that is still waiting for an answer would hold up the next one.
+        if let connecting { Task { await connecting.disconnect() } }
         defaults.set(choice.isHardware ? ConnectionChoice.none.rawValue : choice.rawValue, forKey: Self.connectionKey)
-        enqueue { await self.apply(connection: choice) }
+        enqueue { await self.apply(connection: choice, token: token) }
     }
 
     func select(video choice: VideoChoice) {
@@ -361,7 +490,7 @@ final class AppModel {
         }
     }
 
-    private func apply(connection choice: ConnectionChoice) async {
+    private func apply(connection choice: ConnectionChoice, token: Int) async {
         await stopSequence()
         if video == .backend {
             video = .none
@@ -375,6 +504,8 @@ final class AppModel {
                 await previous.disconnect()
             }
         }
+        watching?.cancel()
+        cameraStatus = nil
         camera = nil
         info = nil
         reported = []
@@ -384,16 +515,26 @@ final class AppModel {
         isCapturing = false
         isSwitchingRecording = false
         status = "Not connected"
-        guard let backend = makeBackend(choice) else { return }
-        status = "Connecting…"
+        updateActivity()
+        guard token == connectionToken, let backend = backend(for: choice) else { return }
+        status = choice == .networkVideo ? "Connecting, which can take half a minute. Allow access to the local network if macOS asks." : "Connecting…"
         // The same camera can only be opened again once its last session has ended.
         if choice.isHardware { await releasing?.value }
+        connecting = backend
+        defer { connecting = nil }
         do {
-            let connected = try await backend.connect()
-            update(try await backend.settings())
+            let connected = try await backend.connect(), current = try await backend.settings()
+            guard token == connectionToken else { return await backend.disconnect() }
+            update(current)
             camera = backend
             info = connected
             status = "Connected: \(connected.model)"
+            updateActivity()
+            followCurve()
+            if connected.mode == .video {
+                configureSimulator()
+                watch(backend)
+            }
             // USB live view is unconfirmed for the R5 C, so there it only starts on request.
             if connected.capabilities.contains(.liveView) && video == .none && !choice.isHardware {
                 video = .backend
@@ -402,10 +543,10 @@ final class AppModel {
         } catch {
             await backend.disconnect()
             // Only reset if nothing else has been selected in the meantime.
-            guard connection == choice else { return }
+            guard token == connectionToken else { return }
             connection = .none
             status = "Not connected"
-            report(error)
+            report(error, during: choice)
         }
     }
 
@@ -677,7 +818,7 @@ final class AppModel {
                     guard isCurrent(camera), requested[key] == value else { continue }
                     update(current)
                     requested[key] = nil
-                    status = "\(updated.label): \(updated.value)"
+                    status = "\(updated.label): \(updated.displayValue)"
                 }
             } catch {
                 guard isCurrent(camera) else { return }
@@ -689,6 +830,7 @@ final class AppModel {
 
     func refreshSettings() {
         perform { camera in
+            try await camera.reload()
             let current = try await camera.settings()
             if self.isCurrent(camera) { self.update(current) }
         }
@@ -715,9 +857,73 @@ final class AppModel {
         perform { camera in
             defer { if self.isCurrent(camera) { self.isSwitchingRecording = false } }
             try await camera.setRecording(target)
+            // The take starts when the camera reports it, see `update(_ status:)`.
+            let status = try await camera.status() ?? CameraStatus(recording: target ? .recording : .standby, recordingText: target ? "REC" : "STBY")
+            if self.isCurrent(camera) { self.update(status) }
+        }
+    }
+
+    // MARK: - Studio standards
+
+    /// Compares the camera with the project, for example the shutter angle that belongs to the frame rate.
+    var studioChecks: [StudioCheck] { StudioCheck.all(for: project, settings: settings) }
+
+    func apply(_ check: StudioCheck) {
+        for change in check.changes { if let setting = setting(change.key) { set(setting, to: change.value) } }
+    }
+
+    /// One after another, because a new mode brings a new list of values.
+    func applyStudioStandards() {
+        perform { camera in
+            var tried: Set<StudioCheck.Kind> = []
+            while true {
+                let current = try await camera.settings()
+                guard self.isCurrent(camera) else { return }
+                self.update(current)
+                guard let check = self.studioChecks.first(where: { !$0.changes.isEmpty && !tried.contains($0.kind) }) else { break }
+                tried.insert(check.kind)
+                for change in check.changes { _ = try await camera.set(change.key, to: change.value) }
+            }
+            let current = try await camera.settings()
+            if self.isCurrent(camera) {
+                self.update(current)
+                self.status = self.studioChecks.allSatisfy { $0.state != .differs } ? "Studio standards set" : "Some values could not be set"
+            }
+        }
+    }
+
+    func askForTakes() { save("Camera Report \(Self.timestamp).csv") { self.exportTakes(to: $0) } }
+    func askForReport() { save("R5C Connection Report \(Self.timestamp).txt") { self.exportConnectionReport(to: $0) } }
+
+    private func save(_ name: String, _ write: (URL) -> Void) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        if panel.runModal() == .OK, let url = panel.url { write(url) }
+    }
+
+    func exportTakes(to url: URL) {
+        do {
+            try Data(([0xEF, 0xBB, 0xBF] as [UInt8]) + Array(takes.report().utf8)).write(to: url)
+            status = "Saved \(url.lastPathComponent)"
+        } catch { report(error) }
+    }
+
+    func exportConnectionReport(to url: URL) {
+        do {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development"
+            let heading = "R5C Remote \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(Date().formatted(.iso8601.year().month().day()))"
+            try Data(connectionLog.report(heading: heading).utf8).write(to: url)
+            status = "Saved \(url.lastPathComponent)"
+        } catch { report(error) }
+    }
+
+    /// For cameras that only know “one step up” and “one step down”.
+    func step(_ setting: CameraSetting, up: Bool) {
+        perform { camera in
+            let updated = try await camera.step(setting.key, up: up), current = try await camera.settings()
             guard self.isCurrent(camera) else { return }
-            self.recordingStart = target ? Date() : nil
-            self.status = target ? "Recording in the camera" : "Recording stopped"
+            self.update(current)
+            self.status = "\(updated.label): \(updated.displayValue)"
         }
     }
 
@@ -896,6 +1102,7 @@ final class AppModel {
     }
 
     private func cube(for file: LUTFile) async throws -> CubeLUT {
+        if file.isBuiltIn { return await Task.detached(priority: .userInitiated) { .canonLog3ToRec709 }.value }
         let url = URL(filePath: file.path), modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if let entry = lutCache[file], entry.modified == modified { return entry.lut }
         let lut = try await Task.detached(priority: .userInitiated) { try CubeLUT(parsing: Data(contentsOf: url)) }.value
@@ -905,7 +1112,7 @@ final class AppModel {
     }
 
     func toggleLUT() {
-        if activeLUT != nil { apply(lut: nil) } else if let file = lastLUT ?? luts.first { apply(lut: file) } else { isImportingLUT = true }
+        if activeLUT != nil { apply(lut: nil) } else if let file = lastLUT ?? luts.first { apply(lut: file) } else if project.curve == .canonLog3 { apply(lut: .canonLog3) } else { isImportingLUT = true }
     }
 
     func remove(lut file: LUTFile) {
@@ -915,9 +1122,11 @@ final class AppModel {
         luts.removeAll { $0 == file }
     }
 
-    func report(_ error: any Error) {
+    /// `choice` is the connection the error belongs to, if it is not the current one any more.
+    func report(_ error: any Error, during choice: ConnectionChoice? = nil) {
         errorText = error.localizedDescription
         errorTopic = HelpTopic(error)
+        if errorTopic == .stopped || errorTopic == nil, (choice ?? connection) == .networkVideo { errorTopic = .network }
         if case CameraError.inUse = error, let names = Self.appsUsingCameras, !names.isEmpty { errorText = "\(names) may be using the camera. Quit it, then connect again." }
         if case CameraError.connectionLost = error, connection != .none { select(connection: .none) }
     }
@@ -935,23 +1144,19 @@ extension AppModel {
 
 /// Anchors in docs/help/index.html.
 enum HelpTopic: String, CaseIterable {
-    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture
+    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture, network, modes, cinema
 
     init?(_ error: any Error) {
         switch error {
         case CameraError.notFound: self = .notFound
         case CameraError.inUse: self = .inUse
         case CameraError.connectionLost: self = .stopped
+        case CameraError.sessionTaken, CameraError.loginFailed, CameraError.unreachable: self = .network
         case MonitorError.accessDenied, MonitorError.audioAccessDenied: self = .access
         case MonitorError.deviceUnavailable: self = .picture
         default: return nil
         }
     }
-}
-
-extension CameraSetting {
-    /// Apertures read better as “f/4”.
-    var displayValue: String { key == .aperture && Double(value) != nil ? "f/\(value)" : value }
 }
 
 extension Task where Success == Void, Failure == Never {

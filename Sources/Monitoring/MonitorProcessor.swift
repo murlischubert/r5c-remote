@@ -28,6 +28,7 @@ public final class MonitorProcessor: @unchecked Sendable {
         var vectorSize: UInt32
         var scale: UInt32
         var lutStrength: Float
+        var bandCount: UInt32
     }
 
     private let lock = NSLock()
@@ -108,7 +109,11 @@ public final class MonitorProcessor: @unchecked Sendable {
                             peakingThreshold: UInt32(max(0, options.peakingThreshold)), lutSize: UInt32(lut.width),
                             waveColumns: UInt32(columns), waveBin: UInt32(scale * samplesPerColumn), waveRows: UInt32(ScopeData.waveformRows),
                             vectorSize: UInt32(ScopeData.vectorscopeSize), scale: UInt32(scale),
-                            lutStrength: Float(min(1, max(0, options.lutStrength))))
+                            lutStrength: Float(min(1, max(0, options.lutStrength))), bandCount: 0)
+        let bands = FalseColorBand.bands(for: options.curve).flatMap {
+            [Float($0.range.lowerBound), Float($0.range.upperBound), Float($0.rgb.r) / 255, Float($0.rgb.g) / 255, Float($0.rgb.b) / 255]
+        }
+        params.bandCount = UInt32(bands.count / 5)
 
         guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { throw MonitorError.gpu("no command buffer") }
         encoder.setComputePipelineState(pipeline)
@@ -120,6 +125,7 @@ public final class MonitorProcessor: @unchecked Sendable {
         encoder.setBuffer(waveform, offset: 0, index: 1)
         encoder.setBuffer(vectorscope, offset: 0, index: 2)
         encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 3)
+        encoder.setBytes(bands, length: bands.count * MemoryLayout<Float>.stride, index: 4)
         let groupWidth = pipeline.threadExecutionWidth
         encoder.dispatchThreads(MTLSize(width: width, height: height, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: groupWidth, height: pipeline.maxTotalThreadsPerThreadgroup / groupWidth, depth: 1))

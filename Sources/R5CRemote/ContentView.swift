@@ -9,6 +9,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar(model: model)
+            ModeBar(model: model)
             Hairline()
             HStack(spacing: 0) {
                 ToolSidebar(model: model)
@@ -38,6 +39,8 @@ struct ContentView: View {
         } message: {
             Text(model.errorText ?? "")
         }
+        .sheet(item: $model.modeGuide) { ModeGuide(target: $0, model: model) }
+        .sheet(isPresented: $model.isConnectingNetwork) { NetworkSheet(model: model) }
         .alert("Is the switch on PHOTO?", isPresented: $model.isConfirmingUSB) {
             Button("It's on PHOTO, Connect") { model.connectConfirmedUSB() }
             Button("Cancel", role: .cancel) {}
@@ -69,10 +72,11 @@ private struct TopBar: View {
                 readout("ISO", .iso)
                 readout("SHUTTER", .shutterSpeed)
                 readout("IRIS", .aperture)
-                readout("WB", .whiteBalance)
+                // With a fixed temperature, the number says more than the word “Kelvin”.
+                readout("WB", model.mode == .video && model.setting(.whiteBalance)?.value == "kelvin" ? .colorTemperature : .whiteBalance)
             }
             HStack(spacing: 8) {
-                source("Camera", symbol: "camera", value: model.connection.label) {
+                source("Camera", symbol: "camera", value: model.connection.shortLabel) {
                     ForEach(ConnectionChoice.allCases) { choice in Button(choice.label) { model.select(connection: choice) } }
                 }
                 source("Picture", symbol: "display", value: videoLabel) {
@@ -129,7 +133,7 @@ private struct TopBar: View {
         Menu(content: items) {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 11))
-                Text(value).font(Theme.label).lineLimit(1)
+                Text(value).font(Theme.label).lineLimit(1).truncationMode(.middle).frame(maxWidth: 130)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
             }
             .foregroundStyle(Theme.text)
@@ -151,9 +155,13 @@ private struct TopBar: View {
             if let setting, !setting.isReadOnly {
                 Menu {
                     Picker(title, selection: Binding(get: { setting.value }, set: { model.set(setting, to: $0) })) {
-                        ForEach(setting.choices, id: \.self) { Text($0).tag($0) }
+                        ForEach(setting.choices, id: \.self) { Text(setting.format.text($0)).tag($0) }
                     }
                     .pickerStyle(.inline).labelsHidden()
+                    if setting.isStepped {
+                        Button("One Step Higher") { model.step(setting, up: true) }
+                        Button("One Step Lower") { model.step(setting, up: false) }
+                    }
                 } label: { face }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().disabled(!model.isIdle)
             } else {

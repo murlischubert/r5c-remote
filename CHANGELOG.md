@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 – 2026-12-20
+
+Control in VIDEO mode and everything around it. Built after the interface of related Canon cameras and tested against a simulated one, not yet with an R5 C.
+
+- **Control over the WFT-R10:** recording, shutter angle, ISO and base ISO, iris, white balance, focus, with the recording state, timecode and cards reported by the camera
+- **PHOTO or VIDEO:** a colored bar shows the side of the camera, with a guide for turning the switch, and a new start screen
+- **Cinema Setup:** studio standards for angle, base ISO and white balance, flicker-free angles, a checklist for the camera's menus, slate and camera report
+- **Canon Log 3:** false color, marks in the waveform and a built-in viewing LUT
+- **Canon's Browser Remote page** inside the app, and a connection report for firmware the app does not know yet
+- The video simulator has the settings of the R5 C in VIDEO mode
+
 ## 0.1.1 – 2026-12-19
 
 - The disk image has its own icon and a window that shows what to do

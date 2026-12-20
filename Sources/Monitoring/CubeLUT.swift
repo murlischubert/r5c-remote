@@ -1,3 +1,4 @@
+import CameraCore
 import Foundation
 
 /// 3D LUT in .cube format. Red varies fastest in `rgba`, as in the file.
@@ -17,6 +18,28 @@ public struct CubeLUT: Equatable, Sendable {
             case .wrongEntryCount(let expected, let found): "The LUT has \(found) entries instead of \(expected)."
             }
         }
+    }
+
+    /// A neutral view of Canon Log 3 with Cinema Gamut on a normal display. Highlights roll off instead of clipping.
+    /// Calculated from the published curve and primaries, so it looks similar to Canon's own LUTs, but not the same.
+    public static let canonLog3ToRec709: CubeLUT = {
+        let size = 33, steps = (0..<size).map { CanonLog3.decode(Double($0) / Double(size - 1)) }
+        // Cinema Gamut to Rec. 709, both with D65 white.
+        let matrix = [[1.9239, -0.7988, -0.1251], [-0.2043, 1.4959, -0.2916], [-0.0237, -0.4201, 1.4438]]
+        func display(_ light: Double) -> Float {
+            let light = max(0, light), knee = 0.5
+            let soft = light <= knee ? light : knee + (1 - knee) * (1 - exp(-(light - knee) / (1 - knee)))
+            return Float(min(1, max(0, SignalCurve.rec709.level(ofLight: soft))))
+        }
+        var values: [Float] = []
+        values.reserveCapacity(size * size * size * 4)
+        for b in steps { for g in steps { for r in steps { values += matrix.map { display($0[0] * r + $0[1] * g + $0[2] * b) } + [1] } } }
+        return CubeLUT(size: size, rgba: values)
+    }()
+
+    private init(size: Int, rgba: [Float]) {
+        self.size = size
+        self.rgba = rgba
     }
 
     public init(parsing text: String) throws { try self.init(parsing: Data(text.utf8)) }

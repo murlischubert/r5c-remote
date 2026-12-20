@@ -16,7 +16,10 @@ enum Shaders {
         uint vectorSize;
         uint scale;
         float lutStrength;
+        uint bandCount;
     };
+    /// Limits in percent, colour from 0 to 1.
+    struct Band { float low; float high; float r; float g; float b; };
     constant uint kZebra = 1, kPeaking = 2, kFalseColor = 4, kLUT = 8, kClean = 16, kExpand = 32;
 
     static inline float4 fetch(texture2d<float, access::read> src, uint2 position, uint flags) {
@@ -28,14 +31,9 @@ enum Shaders {
     static inline uint3 codes(float4 c) { return uint3(round(c.rgb * 255.0)); }
     static inline uint lumaOf(uint3 v) { return (54 * v.r + 183 * v.g + 19 * v.b) >> 8; }
 
-    static inline float3 falseColor(uint l) {
+    static inline float3 falseColor(uint l, constant Band *bands, uint count) {
         float p = float(l) / 255.0 * 100.0;
-        if (p < 3) return float3(110, 0, 160) / 255;
-        if (p < 10) return float3(0, 70, 220) / 255;
-        if (p >= 38 && p < 43) return float3(0, 180, 60) / 255;
-        if (p >= 52 && p < 57) return float3(255, 140, 170) / 255;
-        if (p >= 97) return float3(230, 0, 0) / 255;
-        if (p >= 90) return float3(255, 220, 0) / 255;
+        for (uint i = 0; i < count; i++) if (p >= bands[i].low && p < bands[i].high) return float3(bands[i].r, bands[i].g, bands[i].b);
         return float3(float(l) / 255.0);
     }
 
@@ -47,6 +45,7 @@ enum Shaders {
                               device atomic_uint *waveform [[buffer(1)]],
                               device atomic_uint *vectorscope [[buffer(2)]],
                               constant Params &p [[buffer(3)]],
+                              constant Band *bands [[buffer(4)]],
                               uint2 gid [[thread_position_in_grid]]) {
         uint w = src.get_width(), h = src.get_height(), s = p.scale;
         float4 pixel = fetch(src, gid, p.flags);
@@ -77,7 +76,7 @@ enum Shaders {
             color = mix(color, lut.sample(linear3d, (color * (n - 1) + 0.5) / n).rgb, p.lutStrength);
         }
         if (p.flags & kClean) clean.write(float4(saturate(color), 1), gid);
-        if (p.flags & kFalseColor) color = falseColor(l);
+        if (p.flags & kFalseColor) color = falseColor(l, bands, p.bandCount);
         if ((p.flags & kZebra) && float(l) >= p.zebraLevel && (gid.x + gid.y) % (8 * s) < 4 * s) color = float3(0);
         if ((p.flags & kPeaking) && gid.x >= s && gid.y >= s && gid.x + s < w && gid.y + s < h) {
             int right = lumaOf(codes(fetch(src, uint2(gid.x + s, gid.y), p.flags))), left = lumaOf(codes(fetch(src, uint2(gid.x - s, gid.y), p.flags)));

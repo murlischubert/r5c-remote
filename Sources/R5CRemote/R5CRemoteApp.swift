@@ -55,6 +55,16 @@ struct R5CRemoteApp: App {
         .defaultSize(width: 960, height: 540)
         .commandsRemoved()
 
+        Window("Canon Browser Remote", id: "browser-remote") {
+            if case .success(let model) = model {
+                WebRemoteView(model: model).frame(minWidth: 560, minHeight: 420).preferredColorScheme(.dark)
+                    // The camera accepts one device per user name.
+                    .onAppear { if model.connection == .networkVideo { model.select(connection: .none) } }
+            }
+        }
+        .defaultSize(width: 1080, height: 760)
+        .commandsRemoved()
+
         Window("R5C Remote Help", id: "help") { HelpView(topic: try? model.get().helpTopic).frame(minWidth: 620, minHeight: 420).preferredColorScheme(.dark) }
             .defaultSize(width: 980, height: 720)
             .commandsRemoved()
@@ -78,7 +88,7 @@ private struct CleanOutput: View {
     }
 }
 
-/// Opened in the browser. The app itself never uses the network.
+/// Opened in the browser. The app itself only talks to the camera.
 private enum ProjectLinks {
     static let page = URL(string: "https://murlischubert.github.io/r5c-remote/")!
     static let releases = URL(string: "https://github.com/murlischubert/r5c-remote/releases")!
@@ -114,6 +124,14 @@ struct AppCommands: Commands {
                 Button("Focus Farther") { model.driveFocus(.far, .medium) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
             }
             .disabled(!model.has(.focusDrive) || !model.isIdle)
+            Divider()
+            Button("How to Switch to VIDEO…") { model.modeGuide = .video }
+            Button("How to Switch to PHOTO…") { model.modeGuide = .photo }
+            Button("Set Studio Standards") { model.applyStudioStandards() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(model.info?.mode != .video || model.isRecording || model.studioChecks.allSatisfy(\.changes.isEmpty))
+            Divider()
+            Button("Canon's Browser Remote Page") { if model.webAccess == nil { model.isConnectingNetwork = true } else { openWindow(id: "browser-remote") } }
+            Button("Save Connection Report…") { model.askForReport() }.disabled(model.connectionLog.isEmpty)
             Divider()
             Button("Reload Settings") { model.refreshSettings() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.info == nil || !model.isIdle)
             Button("Cancel Sequence") { model.cancelSequence() }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
