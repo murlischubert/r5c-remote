@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(name: "CameraCore", swiftSettings: optimized),
         .target(name: "Monitoring", dependencies: ["CameraCore"], swiftSettings: optimized),
-        .target(name: "Merging", swiftSettings: optimized),
+        .target(name: "Merging", dependencies: ["CameraCore"], swiftSettings: optimized),
         .target(name: "USBLink", dependencies: ["CameraCore"]),
         .target(name: "BrowserRemote", dependencies: ["CameraCore"]),
         .systemLibrary(name: "CGPhoto2", pkgConfig: "libgphoto2", providers: [.brew(["libgphoto2", "pkgconf"])]),

@@ -6,16 +6,16 @@ import UniformTypeIdentifiers
 extension PixelFrame {
     private static let layout = CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
 
-    /// Keeps the code values of RGB images unless `space` asks for a conversion.
-    public init?(_ image: CGImage, space: CGColorSpace? = nil) {
-        let width = image.width, height = image.height
+    /// Keeps the code values of RGB images unless `space` asks for a conversion. `turns` are quarter turns clockwise.
+    public init?(_ image: CGImage, space: CGColorSpace? = nil, turns: Int = 0) {
+        let width = turns % 2 == 0 ? image.width : image.height, height = turns % 2 == 0 ? image.height : image.width
         guard width > 0, height > 0 else { return nil }
         let target = space ?? image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
         var bytes = [UInt8](repeating: 255, count: width * height * 4)
         let drawn = bytes.withUnsafeMutableBytes { buffer in
             guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                           space: target, bitmapInfo: Self.layout) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(image, turns: turns)
             return true
         }
         guard drawn else { return nil }
@@ -28,8 +28,8 @@ extension PixelFrame {
     }
 
     /// Reads every format macOS can decode, including most camera RAW files, in sRGB and upright.
-    public static func load(_ url: URL, maxPixelSize: Int) -> PixelFrame? {
-        thumbnail(url, maxPixelSize: maxPixelSize, allowsEmbedded: false).flatMap { PixelFrame($0, space: CGColorSpace(name: CGColorSpace.sRGB)) }
+    public static func load(_ url: URL, maxPixelSize: Int, turns: Int = 0) -> PixelFrame? {
+        thumbnail(url, maxPixelSize: maxPixelSize, allowsEmbedded: false).flatMap { PixelFrame($0, space: CGColorSpace(name: CGColorSpace.sRGB), turns: turns) }
     }
 
     /// With `allowsEmbedded`, a preview stored in the file is used if there is one. That is much faster for RAW.
@@ -54,5 +54,107 @@ extension PixelFrame {
         }
         CGImageDestinationAddImage(destination, image, properties.merging([kCGImageDestinationLossyCompressionQuality: 0.92]) { $1 } as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: url]) }
+    }
+}
+
+extension CGContext {
+    /// Fills the context with the picture after some quarter turns clockwise.
+    fileprivate func draw(_ image: CGImage, turns: Int) {
+        let width = Double(image.width), height = Double(image.height)
+        switch turns {
+        case 1: translateBy(x: 0, y: width)
+        case 2: translateBy(x: width, y: height)
+        case 3: translateBy(x: height, y: 0)
+        default: break
+        }
+        rotate(by: -Double(turns) * .pi / 2)
+        draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+}
+
+extension CGImage {
+    /// The picture after some quarter turns clockwise, 0 to 3.
+    public func turned(_ turns: Int) -> CGImage? {
+        guard turns != 0 else { return self }
+        let size = turns % 2 == 0 ? (width, height) : (height, width)
+        guard let context = CGContext(data: nil, width: size.0, height: size.1, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(self, turns: turns)
+        return context.makeImage()
+    }
+}
+
+extension CGImagePropertyOrientation {
+    private static let circle: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+
+    /// The orientation after some quarter turns clockwise, `nil` for mirrored pictures, which cameras do not make.
+    public func turned(_ turns: Int) -> CGImagePropertyOrientation? { Self.circle.firstIndex(of: self).map { Self.circle[(($0 + turns) % 4 + 4) % 4] } }
+
+    /// Quarter turns clockwise from this orientation to another, 0 to 3.
+    public func turns(to other: CGImagePropertyOrientation) -> Int? { (0...3).first { turned($0) == other } }
+}
+
+/// What a photo says about itself, read without decoding the picture.
+public struct PhotoFacts: Equatable, Sendable {
+    /// Start of the exposure, by the clock of the camera.
+    public var date: Date?
+    public var seconds: Double?
+    public var aperture: Double?
+    public var iso: Int?
+    public var orientation = CGImagePropertyOrientation.up
+    /// Stars given in the camera or written into the file by another program.
+    public var rating: Int?
+
+    public init() {}
+
+    /// `nil` if macOS cannot read the file.
+    public init?(_ url: URL) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        self.init(properties: properties)
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil), let text = CGImageMetadataCopyStringValueWithPath(metadata, nil, "xmp:Rating" as CFString) as String? {
+            rating = Double(text).map { max(-1, min(5, Int($0))) }
+        }
+    }
+
+    /// From the metadata of ImageIO, without stars.
+    public init(properties: [CFString: Any]) {
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        orientation = (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init) ?? .up
+        seconds = (exif[kCGImagePropertyExifExposureTime] as? Double).flatMap { $0 > 0 ? $0 : nil }
+        aperture = (exif[kCGImagePropertyExifFNumber] as? Double).flatMap { $0 > 0 ? $0 : nil }
+        iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Double])?.first.map { Int($0) }
+        date = (exif[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap {
+            Self.date($0, fraction: exif[kCGImagePropertyExifSubsecTimeOriginal] as? String, offset: exif[kCGImagePropertyExifOffsetTimeOriginal] as? String)
+        }
+    }
+
+    /// Brightness of the exposure in stops, compared with one second at f/1 and ISO 100. `nil` if the file does not say.
+    public var stops: Double? {
+        guard let seconds else { return nil }
+        // Cameras work in exact thirds of a stop, while files contain the rounded names such as 1/125.
+        func thirds(_ value: Double) -> Double { (value * 3).rounded() / 3 }
+        return thirds(log2(seconds)) - (aperture.map { thirds(2 * log2($0)) } ?? 0) + thirds(log2(max(1, Double(iso ?? 100)) / 100))
+    }
+
+    /// For example “ISO 400 · 1/125 · f/4”.
+    public var summary: String {
+        func short(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))) }
+        let speed = seconds.map { $0 < 0.3 ? "1/\(Int((1 / $0).rounded()))" : "\(short($0)) s" }
+        return [iso.map { "ISO \($0)" }, speed, aperture.map { "f/\(short($0))" }].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// EXIF writes “2026:12:20 18:03:59”, fractions of a second and the time zone as separate texts.
+    static func date(_ text: String, fraction: String?, offset: String?) -> Date? {
+        let parts = text.split { !$0.isNumber }.compactMap { Int($0) }
+        guard parts.count == 6, parts[0] > 0 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        if let offset, let sign = offset.first, "+-".contains(sign) {
+            let numbers = offset.dropFirst().split(separator: ":").compactMap { Int($0) }
+            if numbers.count == 2, let zone = TimeZone(secondsFromGMT: (numbers[0] * 60 + numbers[1]) * (sign == "-" ? -60 : 60)) { calendar.timeZone = zone }
+        }
+        let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4], second: parts[5]))
+        return date?.addingTimeInterval(fraction.flatMap { Double("0." + $0.trimmingCharacters(in: .whitespaces)) } ?? 0)
     }
 }

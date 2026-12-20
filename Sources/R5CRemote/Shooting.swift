@@ -74,6 +74,9 @@ final class MergeQueue {
     private(set) var progress = 0.0
     private(set) var waiting = 0
     var isBusy: Bool { title != nil }
+    /// Photos that are still needed.
+    var photosInUse: Set<URL> { Set(jobs.flatMap(\.photos) + inWork) }
+    @ObservationIgnored private var inWork: [URL] = []
     @ObservationIgnored private var jobs: [Job] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -103,11 +106,14 @@ final class MergeQueue {
             waiting = jobs.count
             title = job.title
             progress = 0
+            inWork = job.photos
             let work = Task.detached(priority: .userInitiated) { [weak self] in
                 try await job.work { value in Task { @MainActor in self?.progress = value } }
             }
             current = work
-            job.finish(await work.result)
+            let result = await work.result
+            inWork = []
+            job.finish(result)
             current = nil
         }
         title = nil

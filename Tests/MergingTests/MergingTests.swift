@@ -221,6 +221,59 @@ func movementsAreFound(truth: Similarity) throws {
     #expect(good < bad * 0.8, "\(good) against \(bad)")
 }
 
+// MARK: - Turned cameras
+
+/// After turning the camera, the EOS R5 C still writes the old orientation into the first photo.
+private let staleTags = [[1, 6, 6, 6], [6, 1, 1, 1], [6, 8, 8, 8], [3, 1, 1, 1], [1, 6]]
+
+@Test(arguments: staleTags) func staleOrientationDoesNotStopTheMerge(tags: [Int]) async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let scene = StudioScene(width: 480, height: 320)
+    func write(_ tags: [Int], _ name: String) throws -> [URL] {
+        try tags.enumerated().map { index, tag in
+            let url = folder.appending(path: "\(name)\(index).tif")
+            try scene.frame(StudioScene.Look(focus: 9 + Float(index) * 5, aperture: 2.8, iso: 100, seed: index)).write(to: url, as: .tiff, properties: [kCGImagePropertyOrientation: tag])
+            return url
+        }
+    }
+    let right = tags.last!, stale = try write(tags, "stale"), truth = try write(tags.map { _ in right }, "truth")
+    let output = folder.appending(path: "stale-Focus.tif"), expected = folder.appending(path: "truth-Focus.tif")
+    let summary = try PhotoMerger().merge(MergeJob(kind: .focus, frames: stale, output: output))
+    _ = try PhotoMerger().merge(MergeJob(kind: .focus, frames: truth, output: expected))
+    #expect(summary.unaligned == 0 && (summary.width < summary.height) == (right >= 5))
+    let a = try load(output), b = try load(expected)
+    try #require(a.width == b.width && a.height == b.height)
+    #expect(difference(a, b) < 0.5)
+
+    // Movies take their shape from the first photo.
+    let movie = folder.appending(path: "movie.mov")
+    try await TimeLapse.write(stale, to: movie, framesPerSecond: 24)
+    let track = try #require(try await AVURLAsset(url: movie).loadTracks(withMediaType: .video).first), size = try await track.load(.naturalSize)
+    #expect((size.width < size.height) == (right >= 5))
+}
+
+/// Photos that were turned in the app on purpose are merged the way they are shown.
+@Test func chosenTurnsAreKept() throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = try photos((0..<3).map { (StudioScene.Look(focus: 9 + Float($0) * 5, aperture: 2.8, iso: 100, seed: $0), 1.0 / 60) }, in: folder, width: 480, height: 320)
+    let output = folder.appending(path: "turned.tif"), plain = folder.appending(path: "plain.tif")
+    _ = try PhotoMerger().merge(MergeJob(kind: .focus, frames: files, output: plain))
+    let summary = try PhotoMerger().merge(MergeJob(kind: .focus, frames: files, turns: [1, 1, 1], output: output))
+    #expect(summary.width == 320 && summary.height == 480)
+    // One quarter turn clockwise: the top left corner is now at the top right.
+    let a = try load(plain), b = try load(output)
+    for (x, y) in [(20, 30), (400, 100), (250, 290)] { #expect(abs(Int(a.bgra[(y * 480 + x) * 4 + 1]) - Int(b.bgra[(x * 320 + 319 - y) * 4 + 1])) <= 6) }
+}
+
+@Test func orientationsCombineLikeTurns() {
+    #expect((0...4).map { CGImagePropertyOrientation.up.turned($0) } == [.up, .right, .down, .left, .up])
+    #expect(CGImagePropertyOrientation.left.turned(-1) == .down)
+    #expect(CGImagePropertyOrientation.upMirrored.turned(1) == nil)
+    #expect(CGImagePropertyOrientation.up.turns(to: .left) == 3 && CGImagePropertyOrientation.right.turns(to: .right) == 0)
+}
+
 // MARK: - Series
 
 @Test func starTrailsKeepTheBrightestPixels() throws {
@@ -272,7 +325,7 @@ func movementsAreFound(truth: Similarity) throws {
 // MARK: - RAW
 
 /// A DNG file with a Bayer sensor, linear values and the usual metadata. `light` gives the brightness from 0 to 1 at a place, before clipping.
-private func writeDNG(_ url: URL, width: Int, height: Int, seconds: (UInt32, UInt32), light: (Int, Int) -> Double) throws {
+private func writeDNG(_ url: URL, width: Int, height: Int, seconds: (UInt32, UInt32), orientation: UInt16 = 1, light: (Int, Int) -> Double) throws {
     var data = Data([0x49, 0x49, 42, 0, 0, 0, 0, 0])
     func append(_ value: some FixedWidthInteger) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
     let pixels = data.count
@@ -307,12 +360,30 @@ private func writeDNG(_ url: URL, width: Int, height: Int, seconds: (UInt32, UIn
     // Colors of the sensor are sRGB, to keep the numbers simple.
     let matrix: [Int32] = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570]
     let main = directory([
-        long(254, 0), long(256, width), long(257, height), short(258, 16), short(259, 1), short(262, 32803), text(271, "Test"), text(272, "Test DNG"), long(273, pixels), short(274, 1), short(277, 1), long(278, height),
+        long(254, 0), long(256, width), long(257, height), short(258, 16), short(259, 1), short(262, 32803), text(271, "Test"), text(272, "Test DNG"), long(273, pixels), short(274, orientation), short(277, 1), long(278, height),
         long(279, width * height * 2), short(284, 1), short(33421, 2, 2), (33422, 1, 4, [0, 1, 1, 2]), long(34665, exif), (50706, 1, 4, [1, 4, 0, 0]), (50707, 1, 4, [1, 1, 0, 0]), text(50708, "Test DNG"),
         short(50714, 512), short(50717, 16383), (50721, 10, 9, bytes(matrix.flatMap { [$0, 10000] })), (50728, 5, 3, bytes([UInt32(1), 1, 1, 1, 1, 1])), short(50778, 21),
     ])
     data.replaceSubrange(4..<8, with: bytes([UInt32(main)]))
     try data.write(to: url)
+}
+
+@Test(arguments: [UInt16(1), 6, 8, 3]) func staleOrientationOfRawPhotos(right: UInt16) throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let stale: UInt16 = right == 1 ? 8 : 1
+    func write(_ name: String, _ tags: [UInt16]) throws -> [URL] {
+        try tags.enumerated().map { index, tag in
+            let url = folder.appending(path: "\(name)\(index).dng")
+            try writeDNG(url, width: 320, height: 208, seconds: (1, 60), orientation: tag) { x, y in 0.1 + 0.5 * Double(x) / 320 + 0.2 * Double(y) / 208 + (x / 8 % 2 == y / 8 % 2 ? 0.05 : 0) }
+            return url
+        }
+    }
+    let output = folder.appending(path: "a.tif"), expected = folder.appending(path: "b.tif")
+    let summary = try PhotoMerger().merge(MergeJob(kind: .focus, frames: try write("stale", [stale, right, right]), output: output))
+    _ = try PhotoMerger().merge(MergeJob(kind: .focus, frames: try write("truth", [right, right, right]), output: expected))
+    #expect((summary.width < summary.height) == (right >= 5))
+    #expect(difference(try load(output), try load(expected)) < 1)
 }
 
 /// The way RAW photos of the camera take, with files that can be calculated.
@@ -328,7 +399,7 @@ private func writeDNG(_ url: URL, width: Int, height: Int, seconds: (UInt32, UIn
         try writeDNG(url, width: width, height: height, seconds: seconds) { x, y in scene(x) * exp2(stops) * (y / 24 % 2 == 0 ? 1 : 0.8) }
         return url
     }
-    let photos = try files.map(PhotoFile.init)
+    let photos = try files.map { try PhotoFile($0) }
     #expect(photos.allSatisfy { $0.isRAW })
     #expect(zip(photos, photos.dropFirst()).allSatisfy { abs(($1.stops ?? 0) - ($0.stops ?? 0) - 3) < 0.01 })
     let output = folder.appending(path: "RAW.tif"), exr = folder.appending(path: "RAW.exr")

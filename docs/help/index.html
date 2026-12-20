@@ -13,10 +13,10 @@
 <header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
-  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
+  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
   <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#video">Control in VIDEO</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
-  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#recording">Recording on the Mac</a>
+  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#recording">Recording on the Mac</a>
   <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#interval">Interval, astro, time-lapse</a><a href="#merge">Merging</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
@@ -25,7 +25,7 @@
   <h1>First steps</h1>
   <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>Photo control over USB has been tested with a real R5 C: settings, release and copying RAW files. Control in VIDEO mode, capture cards and the functions that are new in version 0.3 have only been tested with the simulator. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>Photo control over USB has been tested with a real R5 C: settings, release, RAW files, bursts, brackets, merging and BULB. Control in VIDEO mode, capture cards and what is new in version 0.4 have only been tested with the simulator. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
 </section>
 <section id="install">
   <h2>Install and update</h2>
@@ -49,13 +49,44 @@
   <p>The colored bar below the top bar always shows which side the app is working with. Click the other side for a guide to switching. No app can turn the switch, and the app cannot see its position either, so it relies on the connection you choose.</p>
   <div class="notice warning"><p><strong>From PHOTO to VIDEO: disconnect USB control first.</strong> USB control in VIDEO mode can freeze the camera until you remove the battery.</p></div>
 </section>
+<section id="cameras">
+  <h2>Which cameras work</h2>
+  <p>The app is made for the EOS R5 C, and only this camera has been tested. The driver inside the app also knows other Canon EOS cameras.</p>
+  <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
+    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view, bursts, brackets, BULB. Control in VIDEO mode over the WFT-R10</td><td>Live view over USB, control in VIDEO mode and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested</span></td></tr>
+    <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB</td><td>Photos only, no control of movies</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R50 V</th><td>As above</td><td>The release on the camera itself is often blocked while a computer is connected (<a href="https://github.com/gphoto/libgphoto2/issues/1514">report</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS R5 Mark II, R6 Mark III, R1</th><td>Settings, live view</td><td>R5 Mark II: the photo is taken and is on the card, but it does not reach the Mac, and after 90 seconds an error appears. So no series and no merging. The driver does not understand yet how this camera announces photos; a correction exists, but no released version has it (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>). The R6 Mark III probably behaves the same, the R1 possibly</td><td><span class="mark">Not recommended yet</span></td></tr>
+    <tr><th>EOS 5D Mark II, III, IV, 5DS, 5DS R, 6D, 6D Mark II, 7D, 7D Mark II, 1D Mark IV, 1D C, 1D X, 1D X Mark II, III</th><td>As with the EOS R</td><td>Live view and focus moves keep the mirror up. The older the camera, the more functions can be missing</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS 40D, 50D, 60D, 70D, 77D, 80D, 90D, 100D, 200D, 250D, 450D to 850D, 1000D to 4000D, and their Rebel and Kiss versions</th><td>As with the EOS R</td><td>The same. Bursts and BULB can be missing on the first models with live view, such as 40D, 450D and 1000D</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS-1D Mark III</th><td>Settings, release, RAW copies</td><td>No live view, so no focus brackets</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS M6 Mark II, M50 Mark II</th><td>As with the EOS R</td><td>According to the driver project, closer to an EOS R than to the other M models. Photos only</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS M2, M3, M5, M6, M10, M50, M100, M200</th><td>Settings, release, copies</td><td>Bursts, BULB and focus brackets can be missing. Users of the driver report errors after long series (M50: <a href="https://github.com/gphoto/libgphoto2/issues/735">1</a>, <a href="https://github.com/gphoto/libgphoto2/issues/440">2</a>) and settings that do not stick (M10: <a href="https://github.com/gphoto/libgphoto2/issues/148">3</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS M, the first one</th><td>None</td><td>The driver cannot release it (<a href="https://github.com/gphoto/libgphoto2/issues/446">source</a>)</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II</th><td>None</td><td>From the time before Canon's remote control over USB as the app needs it</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II</th><td>None over USB</td><td>The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>Canon PowerShot and IXUS, cameras of other brands</th><td>None</td><td>The app only controls Canon EOS cameras</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>Any camera with HDMI, any webcam</th><td>Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac</td><td>No control. HDMI needs a capture card, which has not been tried yet; webcams work</td><td><span class="mark ready">Webcams work</span></td></tr>
+  </tbody></table></div>
+  <h3>What to know about cameras other than the EOS R5 C</h3>
+  <ul>
+    <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a> 2.5.34 and from reports of its users.</li>
+    <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
+    <li>USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.</li>
+    <li>The bar for PHOTO and VIDEO, the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
+    <li>The camera needs a card. Every photo is saved there first and then copied.</li>
+    <li>Focus brackets need an autofocus lens with its switch on AF.</li>
+    <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>
+  </ul>
+  <p>You have one of these cameras? <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">Tell us what works</a>, and the table gets better. Begin with a single photo, and keep in mind that a camera that hangs may need its battery removed.</p>
+</section>
 <section id="window">
   <h2>The window</h2>
   <div class="scroll"><table><tbody>
     <tr><th>Top bar</th><td>Camera, picture and sound source on the left. ISO, shutter, iris and white balance in the middle: click a value to change it. Recording time and battery on the right.</td></tr>
     <tr><th>Tools</th><td>The icons on the left edge: Camera, Bracketing &amp; Series, Cinema Setup, Exposure &amp; Focus Aids, Look, Framing and Session.</td></tr>
     <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. In the middle the release with the burst button next to it, or the record button, and recording on the Mac. Focus moves and zoom on the right.</td></tr>
-    <tr><th>Filmstrip</th><td>All photos of the session, with series kept together. The switch on its left changes between viewer, grid and series. See <a href="#filmstrip">Filmstrip and views</a>.</td></tr>
+    <tr><th>Filmstrip</th><td>The photos of one day or folder, with series kept together. The switch on its left changes between viewer, grid and series, and the menu next to it opens another day. See <a href="#filmstrip">Filmstrip and views</a>.</td></tr>
     <tr><th>Scopes</th><td>Below the filmstrip. Drag the upper edge to change the height. The icons in the transport bar hide scopes and filmstrip.</td></tr>
     <tr><th>Status bar</th><td>Last action on the left. Clipped share, picture size and frame rate on the right.</td></tr>
   </tbody></table></div>
@@ -198,20 +229,42 @@
   <h2>Photos and RAW</h2>
   <p>Choose RAW, cRAW, JPEG or a combination under Image in the Camera tool. With <strong>Copy new photos to this Mac</strong> in the Session tool, every new file is copied unchanged, RAW files included. The original stays on the card. During fast series, copying continues in the background, and the app asks before you quit too early.</p>
   <p>Photos you take with the button on the camera are copied too. They appear within a few seconds.</p>
-  <p>Files go to a folder per day, by default in Pictures › R5C Remote. Existing files are never overwritten, and the app never deletes files.</p>
+  <p>Files go to a folder per day, by default in Pictures › R5C Remote. Existing files are never overwritten. The app only deletes what you tell it to, and never anything on the camera's card. A series that goes on after midnight stays in the folder of the day it began.</p>
+  <p>The EOS R5 C writes the position of the camera into every photo, but after you turn it, the next photo can still have the old one. Within a series the app notices this and turns the first photo like the others, also for merging. A single photo can be turned with Photo › Rotate Left or Rotate Right. The photo files stay as they are. RAW files get the right position as an XMP file for programs that read it; JPEG files only look right in this app.</p>
 </section>
 <section id="filmstrip">
   <h2>Filmstrip and views</h2>
-  <p>The filmstrip shows everything from this session in the order it was taken. RAW and JPEG of the same photo are one entry. Photos of a burst, bracket or interval series share a frame with a title; click the arrow to fold a long series into one picture.</p>
+  <p>The filmstrip shows the photos of today, also those from before you opened the app, in the order they were taken. If there are none yet, it shows the latest day. RAW and JPEG of the same photo are one entry. Photos of a burst, bracket or interval series share a frame with a title; click the arrow to fold a long series into one picture.</p>
   <p>The switch on the left of the filmstrip, also in the View menu, changes what fills the window:</p>
   <div class="scroll"><table><tbody>
     <tr><th>Viewer</th><td>The live picture or one photo, with all aids and scopes</td></tr>
-    <tr><th>Grid</th><td>All photos as a contact sheet, for choosing. The slider changes the size.</td></tr>
+    <tr><th>Grid</th><td>All photos as a contact sheet, with the list of days and folders on the left. The slider changes the size.</td></tr>
     <tr><th>Series</th><td>All frames of one series side by side, as large as the window allows</td></tr>
   </tbody></table></div>
-  <p>Click a photo to mark it, double-click to open it in the viewer. The arrow keys move on, <kbd>1</kbd> to <kbd>5</kbd> give stars, <kbd>0</kbd> clears them, and <kbd>X</kbd> rejects a photo. The filter then shows only your choice. Rejected photos are never deleted.</p>
-  <p>For RAW files, stars are saved as an XMP file next to the photo. Lightroom, Bridge and Capture One read them, depending on their settings. The app leaves XMP files alone that another program has written. Stars on JPEG files only last until you quit.</p>
+  <p>Click a photo to select it, double-click to open it in the viewer. <kbd>⌘</kbd>-click adds photos one by one, <kbd>⇧</kbd>-click everything in between, and a click on the title of a series selects all of it. Stars, turning and deleting apply to every selected photo that you can see.</p>
+  <p>The stars are below each photo. Click them, or use the keys <kbd>1</kbd> to <kbd>5</kbd>; <kbd>0</kbd> clears them, and <kbd>X</kbd> rejects a photo. The filter then shows only your choice.</p>
+  <p>Stars are still there the next time you open the folder. For RAW files they are also saved as an XMP file next to the photo, which Lightroom, Bridge and Capture One read, depending on their settings. In XMP files of other programs, the app only changes stars and position, and only if the file already contains them. Stars inside a JPEG file, such as those given in the camera, are shown too.</p>
   <p>An SD card symbol marks photos that are only on the card, and a warning triangle marks failed copies. Right-click to copy them again.</p>
+</section>
+<section id="folders">
+  <h2>Days and folders</h2>
+  <p>The grid (<kbd>⌥ ⌘ 2</kbd>) lists every day with photos. Click one to open it, or <strong>All Folders</strong> to see everything. <strong>This Session</strong> shows what has been taken since you opened the app. When you take a photo, the app returns to today.</p>
+  <p>File › Open Folder… (<kbd>⌘ O</kbd>) shows any other folder, also on a card in a reader. The folders directly inside it are listed too. What other programs add, change or delete appears as soon as you return to the app.</p>
+  <p>Series stay together when you open a folder again, and they can still be merged. The app keeps a small hidden file named <code>.r5c-remote.json</code> in the folder for this, with series, stars and position of the photos. Copy the whole folder, and all of it comes along. The copy is independent: what you change or delete there does not touch the original. Just looking at a folder that is not from this app does not write anything.</p>
+  <p>Photos from versions before 0.4.0 have no such file. The app looks for their series once, by the time between the photos and by their exposure. For photos from other folders, choose <strong>Photo › Find Series by Capture Time</strong>. Not everything can be recognized, so you can also select photos and choose Group as Series, change the kind of a series, or break it up. Grouping by hand does not turn any photo.</p>
+</section>
+<section id="delete">
+  <h2>Deleting photos</h2>
+  <p>Select photos and press <kbd>⌫</kbd>, or choose Photo › Move to Trash (<kbd>⌘ ⌫</kbd>). For a whole series, right-click its title or click the trash in the series view. The app says how many files this concerns and asks first. If a series has been merged, you can delete the photos and keep the result.</p>
+  <ul>
+    <li>RAW, JPEG and the XMP file of a photo go together, and so do a merged HDR picture and its EXR file.</li>
+    <li>Everything goes to the Trash. <kbd>⌘ Z</kbd> brings it back, with stars and series, until you quit the app. After that, you can still take the files out of the Trash yourself.</li>
+    <li><strong>Photos on the camera's card are never touched,</strong> neither in the camera nor in a card reader. If you open a card, you can look, choose and merge; results are saved in today's folder, and stars last until you open another folder. The app recognizes a card by the folder DCIM at its top, and protects everything on it, also the movies. Photos that are only on the card in the camera can be removed from the list.</li>
+    <li>Only what you can see is deleted. Photos hidden by the filter stay.</li>
+    <li>Photos that are being taken, copied or merged cannot be deleted until that is done.</li>
+    <li><strong>Photo › Delete Rejected Photos</strong> clears away everything you have marked with <kbd>X</kbd>, as far as it is on the screen.</li>
+  </ul>
+  <p>If you do not want to be asked for single photos, switch that off in the Session tool. For several photos the app always asks.</p>
 </section>
 <section id="recording">
   <h2>Recording on the Mac</h2>
@@ -271,7 +324,7 @@
     <tr><th>Focus</th><td>Takes every detail from the frame that shows it sharpest, and averages smooth areas, which lowers the noise. It corrects the small change of the picture angle that most lenses have while focusing.</td></tr>
     <tr><th>Star trails</th><td>Keeps the brightest value of each pixel. The frames are not moved.</td></tr>
   </tbody></table></div>
-  <p>The result is a new file next to the photos: TIFF with 16 bits or JPEG, in Display P3. RAW files are used if there are any, developed by macOS, all with the same white balance. The originals are never changed.</p>
+  <p>The result is a new file in the folder of the photos: TIFF with 16 bits or JPEG, in Display P3. RAW files are used if there are any, developed by macOS, all with the same white balance. The originals are never changed.</p>
   <p><strong>Also save 32-bit light (EXR)</strong> writes an OpenEXR file with the measured light in proportion to the scene, without any tone curve. Use it in DaVinci Resolve, Affinity Photo, Photoshop or Nuke, or to light 3D scenes.</p>
 </section>
 <section id="keys">
@@ -288,6 +341,10 @@
     <tr><th>Freeze, back to live</th><td><kbd>⌘ L</kbd></td></tr>
     <tr><th>Viewer, grid, series</th><td><kbd>⌥ ⌘ 1</kbd> <kbd>⌥ ⌘ 2</kbd> <kbd>⌥ ⌘ 3</kbd></td></tr>
     <tr><th>Previous, next photo</th><td><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd>, or <kbd>←</kbd> <kbd>→</kbd> after clicking a photo</td></tr>
+    <tr><th>Select several photos</th><td><kbd>⌘</kbd>-click, <kbd>⇧</kbd>-click, <kbd>⇧ ←</kbd> <kbd>⇧ →</kbd>, all with <kbd>⌥ ⌘ A</kbd></td></tr>
+    <tr><th>Rotate left, right</th><td><kbd>⇧ ⌘ [</kbd> <kbd>⇧ ⌘ ]</kbd></td></tr>
+    <tr><th>Move to Trash, undo</th><td><kbd>⌘ ⌫</kbd>, or <kbd>⌫</kbd> after clicking a photo; <kbd>⌘ Z</kbd></td></tr>
+    <tr><th>Open a folder</th><td><kbd>⌘ O</kbd></td></tr>
     <tr><th>Stars, clear, reject</th><td><kbd>1</kbd> to <kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd> after clicking a photo</td></tr>
     <tr><th>Grab still</th><td><kbd>⌘ G</kbd></td></tr>
     <tr><th>Compare with reference</th><td><kbd>⌥ ⌘ C</kbd></td></tr>
@@ -307,6 +364,7 @@
   <p>macOS looks for photos on every camera you connect, and only one program can use the camera at a time. Quit Photos, Image Capture, Preview, EOS Utility, EOS Webcam Utility, Capture One and Lightroom, then connect again. If that does not help, run <code>killall ptpcamerad</code> in Terminal and connect right away. This ends the macOS service that holds the camera; macOS starts it again by itself.</p>
   <h3 id="not-found">No Canon EOS camera found</h3>
   <ul>
+    <li>Not every camera can be controlled. See <a href="#cameras">Which cameras work</a>.</li>
     <li>Enter the camera's PIN. USB does not work while the PIN screen is showing.</li>
     <li>Use a cable that carries data, without a hub. If one cable fails, try another.</li>
     <li>Turn off Wi-Fi in the camera.</li>

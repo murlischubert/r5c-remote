@@ -12,7 +12,9 @@ import Testing
 func snapshots() async throws {
     _ = NSApplication.shared
     let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["R5C_SNAPSHOT"]))
-    let model = try AppModel(defaults: temporaryDefaults())
+    let defaults = try temporaryDefaults(), root = URL(filePath: try #require(defaults.string(forKey: "folder"))).deletingLastPathComponent().appending(path: "R5C Remote", directoryHint: .isDirectory)
+    defaults.set(root.path(percentEncoded: false), forKey: "folder")
+    let model = try AppModel(defaults: defaults)
     let host = NSHostingView(rootView: ContentView(model: model))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -89,8 +91,21 @@ func snapshots() async throws {
     model.endBurst()
     try await eventually("burst copied") { model.isIdle && model.status.hasPrefix("Burst finished") && model.waitingCopies == 0 }
     for (index, shot) in model.session.groups.flatMap(\.shots).enumerated() { model.session.rate(shot: shot.id, [0, 3, 0, 4, 0, 0, 2, 0, 5, 0, -1][index % 11]) }
+    // Earlier days, with the same photos.
+    model.session.saveRecords()
+    let today = try #require(model.session.items.first?.url).deletingLastPathComponent()
+    for days in [1, 2, 5, 9, 16] {
+        let name = Date(timeIntervalSinceNow: -86_400 * Double(days)).formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()), copy = root.appending(path: name)
+        try FileManager.default.copyItem(at: today, to: copy)
+        for file in try FileManager.default.contentsOfDirectory(atPath: copy.path).filter({ !$0.hasPrefix(".") }).sorted().suffix(days) { try FileManager.default.removeItem(at: copy.appending(path: file)) }
+    }
+    model.session.refresh()
+    await model.session.opened()
     model.thumbnailWidth = 190
     model.workspace = .grid
+    let first = model.session.groups.flatMap(\.shots)
+    model.click(first[2])
+    model.click(first[4], modifiers: .shift)
     try await save("grid")
     model.workspace = .viewer
     model.showLive()

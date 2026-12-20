@@ -48,7 +48,7 @@ private struct LiveScopes: View {
 
 // MARK: - Filmstrip
 
-/// All photos of the session in one row, with series kept together, and the switch between the views.
+/// All photos of the open folder in one row, with series kept together, and the switch between the views.
 struct Filmstrip: View {
     @Bindable var model: AppModel
 
@@ -60,8 +60,13 @@ struct Filmstrip: View {
             Hairline()
             HStack(spacing: 12) {
                 WorkspaceSwitch(workspace: $model.workspace)
+                PlaceMenu(model: model)
                 Text(summary).font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
-                if let shot = model.selectedShot { StarRow(rating: shot.rating) { model.session.rate(shot: shot.id, $0) } }
+                if let shot = model.selectedShot {
+                    StarRow(rating: shot.rating) { model.rate($0) }
+                    Button { model.askToDelete(model.chosen) } label: { Image(systemName: "trash").font(.system(size: 10.5)).foregroundStyle(Theme.dim).frame(width: 18, height: 18).contentShape(.rect) }
+                        .buttonStyle(.plain).help("Move to Trash (⌫)").accessibilityLabel("Move to Trash")
+                }
                 Spacer()
                 MergeStatus(merges: model.merges)
                 if model.workspace == .grid {
@@ -74,12 +79,11 @@ struct Filmstrip: View {
                         .foregroundStyle(session.filter == .all ? Theme.dim : Theme.accent)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                Button("Open Folder") { session.openFolder() }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.dim)
+                Button("Show in Finder") { session.openFolder() }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.dim)
             }
             .padding(.horizontal, 12).frame(height: 28).background(Theme.panel)
             if session.groups.isEmpty {
-                Text(session.items.isEmpty ? "Photos, stills and recordings from this session appear here." : "No photo matches the filter.")
-                    .font(Theme.label).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.window)
+                Text(model.emptyText).font(Theme.label).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.window)
             } else {
                 ScrollViewReader { reader in
                     ScrollView(.horizontal) {
@@ -97,13 +101,13 @@ struct Filmstrip: View {
                 .background(Theme.window)
             }
         }
-        .frame(height: 148)
+        .frame(height: 164)
         .modifier(PhotoKeys(model: model))
     }
 
     private var summary: String {
         let photos = model.session.groups.reduce(0) { $0 + $1.shots.count }, series = model.session.groups.count { $0.series != nil }
-        return "\(photos) item\(photos == 1 ? "" : "s")" + (series > 0 ? " · \(series) series" : "")
+        return (model.marked.count > 1 ? "\(model.chosen.count) of " : "") + "\(photos) item\(photos == 1 ? "" : "s")" + (series > 0 ? " · \(series) series" : "")
     }
 
     private func strip(_ group: ShotGroup) -> some View {
@@ -145,7 +149,8 @@ private struct SeriesHeader: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel(isCollapsed ? "Show all photos" : "Show only the first photo")
             }
-            Text("\(series.kind.rawValue.uppercased()) · \(count)").font(Theme.caption).lineLimit(1).fixedSize()
+            Button { model.markSeries(series.id) } label: { Text("\(series.kind.rawValue.uppercased()) · \(count)").font(Theme.caption).lineLimit(1).fixedSize().contentShape(.rect) }
+                .buttonStyle(.plain).help("Select the whole series")
             if count > 1, isCollapsed != true, let first = model.recipes(for: series).first {
                 Menu {
                     ForEach(model.recipes(for: series), id: \.label) { item in Button(item.label) { model.merge(series.id, item.recipe) } }
@@ -157,6 +162,13 @@ private struct SeriesHeader: View {
             }
         }
         .foregroundStyle(Theme.dim).frame(height: 16)
+        .contextMenu {
+            Button("Show Series") {
+                model.markSeries(series.id)
+                model.workspace = .series
+            }
+            SeriesActions(model: model, series: series)
+        }
     }
 }
 
@@ -172,11 +184,21 @@ struct ShotCell: View {
     @State private var image: CGImage?
 
     private var item: SessionItem { shot.lead }
-    private var isSelected: Bool { model.selection == shot.id }
+    private var isSelected: Bool { model.marked.contains(shot.id) }
     private var isShown: Bool { if case .item(let id) = model.viewing { shot.items.contains { $0.id == id } } else { false } }
     private var isReference: Bool { item.url != nil && model.referenceName == item.name }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            picture
+            StarLine(rating: shot.rating, size: showsDetail ? 9.5 : 8) { model.session.rate(model.targets(of: shot), $0) }
+        }
+        .frame(width: width)
+        .id(shot.id)
+    }
+
+    /// Everything but the stars, which have their own clicks.
+    private var picture: some View {
         VStack(alignment: .leading, spacing: 3) {
             ZStack {
                 Theme.raised.opacity(0.5)
@@ -191,7 +213,6 @@ struct ShotCell: View {
             .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Theme.accent : isShown ? Theme.text.opacity(0.6) : .clear, lineWidth: 2) }
             .overlay(alignment: .topTrailing) { badge }
             .overlay(alignment: .topLeading) { if let number { tag("\(number)", Theme.text, .black.opacity(0.55)) } else if let stack { tag("\(stack)×", .black, Theme.accent) } }
-            .overlay(alignment: .bottomLeading) { if shot.rating > 0 { stars } }
             .overlay(alignment: .bottomTrailing) { if let label = product { tag(label, .black, Theme.accent) } }
             .opacity(shot.rating < 0 ? 0.3 : 1)
             Text(title).font(.system(size: showsDetail ? 11 : 9.5).monospacedDigit()).foregroundStyle(isSelected ? Theme.accent : Theme.text).lineLimit(1).truncationMode(.middle)
@@ -200,34 +221,16 @@ struct ShotCell: View {
         .frame(width: width)
         .contentShape(.rect)
         .gesture(TapGesture(count: 2).onEnded { model.open(shot) })
-        .simultaneousGesture(TapGesture().onEnded { model.select(shot) })
+        .simultaneousGesture(TapGesture().onEnded { model.click(shot, modifiers: NSEvent.modifierFlags) })
         .help(help)
-        .contextMenu { menu }
-        .task(id: item.url) { image = await Thumbnails.shared.image(for: item) }
-        .accessibilityElement().accessibilityLabel("\(title), \(item.detail)").accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .contextMenu { ShotMenu(model: model, shot: shot) }
+        .task(id: Preview(url: item.url, turns: item.turns)) { image = await Thumbnails.shared.image(for: item) }
+        .accessibilityElement().accessibilityLabel("\(title), \(item.detail)\(shot.rating > 0 ? ", \(shot.rating) stars" : shot.rating < 0 ? ", rejected" : "")").accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(shot) }
-        .id(shot.id)
     }
 
-    @ViewBuilder private var menu: some View {
-        if item.url != nil { Button(item.kind == .movie ? "Play" : "Open in Viewer") { if item.kind == .movie { model.show(item) } else { model.open(shot) } } }
-        if item.url != nil, item.kind != .movie { Button("Compare with Live Picture") { model.useAsReference(item) } }
-        if let id = item.series, let series = model.session.series[id] {
-            Button("Show Series") {
-                model.selection = shot.id
-                model.workspace = .series
-            }
-            if model.session.shots(of: id).count > 1 { ForEach(model.recipes(for: series), id: \.label) { entry in Button(entry.label) { model.merge(id, entry.recipe) } } }
-        }
-        let urls = shot.items.compactMap(\.url)
-        if !urls.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) } }
-        ForEach(shot.items.filter { $0.url == nil }) { file in
-            Button("Copy \(file.name) to This Mac") { model.copyToMac(file) }.disabled(file.state == .copying || !model.has(.fileTransfer))
-        }
-        Divider()
-        Menu("Rating") { RatingItems(rating: shot.rating) { model.session.rate(shot: shot.id, $0) } }
-        Button("Remove from List") { model.session.remove(shot: shot.id) }
-    }
+    /// The picture is loaded again when one of these changes.
+    private struct Preview: Equatable { let url: URL?, turns: Int }
 
     /// “IMG_0001 RAW+JPG” says more than two entries.
     private var title: String { shot.items.count > 1 ? "\((item.name as NSString).deletingPathExtension) \(Set(shot.items.map { ($0.name as NSString).pathExtension.uppercased() }).sorted().joined(separator: "+"))" : item.name }
@@ -253,11 +256,6 @@ struct ShotCell: View {
         Text(text).font(.system(size: 8.5, weight: .bold).monospacedDigit()).foregroundStyle(color).padding(.horizontal, 4).padding(.vertical, 1).background(background, in: .rect(cornerRadius: 2)).padding(4)
     }
 
-    private var stars: some View {
-        Text(String(repeating: "★", count: shot.rating)).font(.system(size: 9)).foregroundStyle(Theme.accent)
-            .padding(.horizontal, 3).background(.black.opacity(0.55), in: .rect(cornerRadius: 2)).padding(4)
-    }
-
     @ViewBuilder private var badge: some View {
         if shot.items.contains(where: { $0.state == .copying }) {
             ProgressView().controlSize(.mini).padding(5)
@@ -277,6 +275,34 @@ struct ShotCell: View {
             case .onMac(let url): url.path(percentEncoded: false)
             }
         }.joined(separator: "\n") + "\n" + item.detail
+    }
+}
+
+/// On its own, so that it is only put together when somebody opens it.
+private struct ShotMenu: View {
+    let model: AppModel
+    let shot: Shot
+
+    private var item: SessionItem { shot.lead }
+
+    @ViewBuilder var body: some View {
+        if item.url != nil { Button(item.kind == .movie ? "Play" : "Open in Viewer") { if item.kind == .movie { model.show(item) } else { model.open(shot) } } }
+        if item.url != nil, item.kind != .movie { Button("Compare with Live Picture") { model.useAsReference(item) } }
+        if let id = item.series, let series = model.session.series[id] {
+            Button("Show Series") {
+                model.selection = shot.id
+                model.workspace = .series
+            }
+            if model.session.shots(of: id).count > 1 { ForEach(model.recipes(for: series), id: \.label) { entry in Button(entry.label) { model.merge(id, entry.recipe) } } }
+        }
+        let urls = shot.items.compactMap(\.url)
+        if !urls.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) } }
+        ForEach(shot.items.filter { $0.url == nil }) { file in
+            Button("Copy \(file.name) to This Mac") { model.copyToMac(file) }.disabled(file.state == .copying || !model.has(.fileTransfer))
+        }
+        Divider()
+        PhotoActions(model: model, shots: model.targets(of: shot))
+        if urls.isEmpty { Button("Remove from List") { model.session.remove(shot: shot.id) }.disabled(item.isBusy) }
     }
 }
 
@@ -305,11 +331,21 @@ struct GridPane: View {
     let model: AppModel
 
     var body: some View {
+        HStack(spacing: 0) {
+            FolderList(model: model)
+            Rectangle().fill(Theme.line).frame(width: 1)
+            sheet
+        }
+        .modifier(PhotoKeys(model: model))
+    }
+
+    private var sheet: some View {
         let sections = model.session.sections
-        ScrollViewReader { reader in
+        return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(sections, id: \.id) { section in
+                        if let day = section.day { Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "en_US")))).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).padding(.top, 6) }
                         VStack(alignment: .leading, spacing: 6) {
                             if let series = section.series { SeriesHeader(model: model, series: series, count: section.shots.count { $0.lead.kind == .photo }) }
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: model.thumbnailWidth, maximum: model.thumbnailWidth), spacing: 10, alignment: .top)], alignment: .leading, spacing: 12) {
@@ -327,8 +363,7 @@ struct GridPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.window)
-        .overlay { if sections.isEmpty { EmptyPhotos(text: "Photos you take appear here.") } }
-        .modifier(PhotoKeys(model: model))
+        .overlay { if sections.isEmpty { EmptyPhotos(text: model.emptyText) } }
     }
 }
 
@@ -345,6 +380,7 @@ struct SeriesPane: View {
                     Text(series.kind.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
                     Text("\(group.shots.count { $0.lead.kind == .photo }) photos · \(series.start.formatted(.dateTime.hour().minute().second().locale(Locale(identifier: "en_US"))))").font(Theme.value).foregroundStyle(Theme.dim)
                     Spacer()
+                    Button { model.askToDelete(model.visibleShots(of: series.id)) } label: { Image(systemName: "trash") }.buttonStyle(FlatButtonStyle()).help("Delete the series").accessibilityLabel("Delete series")
                     ForEach(Array(model.recipes(for: series).enumerated()), id: \.element.label) { index, item in
                         Button(item.label) { model.merge(series.id, item.recipe) }.buttonStyle(FlatButtonStyle(prominent: index == 0)).disabled(model.session.shots(of: series.id).count < 2)
                     }
@@ -370,7 +406,7 @@ struct SeriesPane: View {
 
     /// The largest size at which all frames fit, but never too small to judge them.
     static func cellWidth(count: Int, in size: CGSize) -> Double {
-        let gap = 10.0, text = 34.0
+        let gap = 10.0, text = 48.0
         let widths = (1...max(1, count)).map { columns in
             let rows = (Double(count) / Double(columns)).rounded(.up), width = (size.width - 24 - gap * Double(columns - 1)) / Double(columns)
             return min(width, ((size.height - 24 - gap * (rows - 1)) / rows - text) * 1.5)
@@ -409,8 +445,31 @@ struct StarRow: View {
     }
 }
 
-struct RatingItems: View {
+/// Stars below a picture. Empty ones are only hinted at, so that the judged photos stand out.
+private struct StarLine: View {
     let rating: Int
+    let size: Double
+    let rate: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if rating < 0 {
+                Button { rate(0) } label: { Label("Rejected", systemImage: "xmark.circle.fill").font(.system(size: size)).foregroundStyle(Theme.record).contentShape(.rect) }.help("Click to clear")
+            } else {
+                ForEach(1...5, id: \.self) { star in
+                    Button { rate(rating == star ? 0 : star) } label: {
+                        Image(systemName: star <= rating ? "star.fill" : "star").font(.system(size: size)).foregroundStyle(star <= rating ? Theme.accent : Theme.dim.opacity(0.45)).frame(width: size + 4.5, height: size + 3).contentShape(.rect)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain).frame(height: size + 3).accessibilityHidden(true)
+    }
+}
+
+struct RatingItems: View {
+    /// `nil` if several photos have different ones.
+    let rating: Int?
     let rate: (Int) -> Void
 
     var body: some View {
@@ -420,18 +479,26 @@ struct RatingItems: View {
     }
 }
 
-/// Arrow keys, 1 to 5 for stars, 0 to clear and X to reject, as in other photo apps. Only works after clicking on a photo,
+/// Arrow keys, 1 to 5 for stars, 0 to clear, X to reject and backspace to delete, as in other photo apps. Only works after clicking on a photo,
 /// so it never gets in the way of typing.
 private struct PhotoKeys: ViewModifier {
     let model: AppModel
 
     func body(content: Content) -> some View {
         content.focusable().focusEffectDisabled()
-            .onKeyPress(.leftArrow) { move(-1) }
-            .onKeyPress(.rightArrow) { move(1) }
+            .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+                guard press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
+                model.selectNeighbor(press.key == .leftArrow ? -1 : 1, extends: press.modifiers.contains(.shift))
+                return .handled
+            }
             .onKeyPress(.return) {
                 guard let shot = model.selectedShot else { return .ignored }
                 model.open(shot)
+                return .handled
+            }
+            .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+                guard !model.chosen.isEmpty, press.modifiers.isEmpty else { return .ignored }
+                model.askToDelete(model.chosen)
                 return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "012345xX"), phases: .down) { press in
@@ -439,11 +506,20 @@ private struct PhotoKeys: ViewModifier {
                 model.rate(Int(press.characters) ?? -1)
                 return .handled
             }
+            .onCommand(#selector(NSResponder.selectAll(_:))) { model.markAll() }
     }
+}
 
-    private func move(_ offset: Int) -> KeyPress.Result {
-        model.selectNeighbor(offset)
-        return .handled
+extension AppModel {
+    fileprivate var emptyText: String {
+        if !session.groups.isEmpty { return "" }
+        if session.reading != nil { return "Reading the folder…" }
+        if session.filter != .all { return "No photo matches the filter." }
+        return switch session.place {
+        case .session: "Photos, stills and recordings from this session appear here."
+        case .today: "No photos from today yet. New ones appear here."
+        case .folder, .all: "There are no photos in this folder."
+        }
     }
 }
 

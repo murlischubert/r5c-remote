@@ -111,3 +111,4 @@ footer { margin-top: clamp(80px, 10vw, 130px); border-top: 1px solid var(--line)
   .group tbody th { grid-column: 1 / -1; width: auto; } .group tbody th, .group td { padding: 0; border: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .group .shot { transition: none; } }
+.cameras { min-width: 760px; } .cameras th:first-child { width: 25%; } .cameras td:nth-child(2) { width: 27%; } .cameras td { vertical-align: top; } .cameras .mark { white-space: normal; align-items: baseline; }

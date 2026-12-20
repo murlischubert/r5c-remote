@@ -154,6 +154,19 @@ struct AppCommands: Commands {
                 }
             }
         }
+        CommandMenu("Photo") {
+            Button("Previous Photo") { model.selectNeighbor(-1) }.keyboardShortcut("[").disabled(model.session.groups.isEmpty)
+            Button("Next Photo") { model.selectNeighbor(1) }.keyboardShortcut("]").disabled(model.session.groups.isEmpty)
+            Button("Select All Photos") { model.markAll() }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(model.session.groups.isEmpty)
+            Divider()
+            PhotoActions(model: model, shots: model.chosen).disabled(model.chosen.isEmpty)
+            Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
+            Divider()
+            Button("Find Series by Capture Time") { model.findSeries() }.disabled(model.session.groups.isEmpty)
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("Open Folder…") { model.chooseFolder() }.keyboardShortcut("o")
+        }
         CommandGroup(before: .toolbar) {
             Picker("View", selection: $model.workspace) {
                 ForEach(Array(zip(Workspace.allCases, ["1", "2", "3"])), id: \.0) { item, key in
@@ -165,9 +178,6 @@ struct AppCommands: Commands {
             Toggle("Filmstrip", isOn: $model.showsFilmstrip).keyboardShortcut("b", modifiers: [.command, .option])
             Toggle("Scopes", isOn: $model.showsScopes).keyboardShortcut("s", modifiers: [.command, .option])
             Divider()
-            Button("Previous Photo") { model.selectNeighbor(-1) }.keyboardShortcut("[").disabled(model.session.groups.isEmpty)
-            Button("Next Photo") { model.selectNeighbor(1) }.keyboardShortcut("]").disabled(model.session.groups.isEmpty)
-            Menu("Rating") { RatingItems(rating: model.selectedShot?.rating ?? 0) { model.rate($0) } }.disabled(model.selectedShot == nil)
             Picker("Filter", selection: Binding(get: { model.session.filter }, set: { model.session.filter = $0 })) { ForEach(ShotFilter.allCases, id: \.self) { Text($0.label).tag($0) } }
             Divider()
             Button("Zoom to Fit") { model.viewer.zoom = .fit }.keyboardShortcut("0")

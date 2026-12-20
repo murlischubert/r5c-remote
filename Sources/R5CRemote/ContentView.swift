@@ -5,6 +5,7 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,7 +64,25 @@ struct ContentView: View {
             model.importLUTs(files)
             return !files.isEmpty
         }
-        .onAppear { model.begin() }
+        .confirmationDialog(deletionTitle, isPresented: Binding(get: { model.deletion != nil }, set: { if !$0 { model.deletion = nil } }), presenting: model.deletion) { request in
+            Button("Move to Trash", role: .destructive) { model.confirm(request) }
+            if request.results > 0 { Button("Delete Photos, Keep Merged Results") { model.confirm(request, keepingResults: true) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text("\(request.files) file\(request.files == 1 ? "" : "s") on this Mac, \(request.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US")))). You can undo this with ⌘Z. Photos on the camera's card are not touched.")
+        }
+        .dialogSuppressionToggle("Delete single photos without asking", isSuppressed: $model.deletesWithoutAsking)
+        .onAppear {
+            model.undoManager = undoManager
+            model.begin()
+        }
+        .onChange(of: undoManager) { _, new in model.undoManager = new }
+    }
+
+    private var deletionTitle: String {
+        guard let request = model.deletion else { return "" }
+        let photos = request.photos.count, results = request.results
+        return "Move \(photos) \(photos == 1 ? "item" : "items")\(results > 0 ? " and \(results) merged result\(results == 1 ? "" : "s")" : "") to the Trash?"
     }
 }
 

@@ -291,12 +291,13 @@ private struct SessionPanel: View {
             Text(session.folder.path(percentEncoded: false)).font(Theme.label).foregroundStyle(Theme.text).lineLimit(3).truncationMode(.middle).textSelection(.enabled)
             Row(label: "Free space") { Text(freeBytes.map { $0.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US"))) } ?? "–").font(Theme.value).foregroundStyle(Theme.text) }
             Button("Choose Folder…") { chooseFolder() }.buttonStyle(FlatButtonStyle())
-            Note("A folder is created for each day. Existing files are never overwritten.")
+            Note("A folder is created for each day. Existing files are never overwritten. To look at other folders, use the grid (⌥⌘2).")
         }
         .task(id: session.folder) { freeBytes = await session.freeBytes() }
         ToolSection(title: "Photos") {
             SwitchRow("Copy new photos to this Mac", isOn: $session.copiesPhotos)
             SwitchRow("Show new photos in the viewer", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)
+            SwitchRow("Ask before deleting a single photo", isOn: Binding(get: { !model.deletesWithoutAsking }, set: { model.deletesWithoutAsking = !$0 }))
             Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
         ToolSection(title: "Recording on This Mac") {

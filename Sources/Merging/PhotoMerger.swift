@@ -16,15 +16,18 @@ public enum MergeKind: String, Sendable {
 public struct MergeJob: Sendable {
     public let kind: MergeKind
     public let frames: [URL]
+    /// Quarter turns clockwise for each frame, in addition to what the files say. Empty for none.
+    public let turns: [Int]
     /// `.tif` for 16 bits, or `.jpg`. Must not exist yet.
     public let output: URL
     /// OpenEXR file with the measured light of an exposure bracket, for grading or compositing.
     public let lightOutput: URL?
     public let aligns: Bool
 
-    public init(kind: MergeKind, frames: [URL], output: URL, lightOutput: URL? = nil, aligns: Bool = true) {
+    public init(kind: MergeKind, frames: [URL], turns: [Int] = [], output: URL, lightOutput: URL? = nil, aligns: Bool = true) {
         self.kind = kind
         self.frames = frames
+        self.turns = turns
         self.output = output
         self.lightOutput = lightOutput
         self.aligns = aligns
@@ -65,7 +68,7 @@ public final class PhotoMerger {
     /// Blocks until the result is saved, so do not call it on the main thread. Stops if the surrounding task is cancelled.
     public func merge(_ job: MergeJob, progress: (Double) -> Void = { _ in }) throws -> MergeSummary {
         guard job.frames.count >= 2 else { throw MergeError.tooFew }
-        var photos = try job.frames.map(PhotoFile.init)
+        var photos = try PhotoFile.series(job.frames, turns: job.turns)
         if job.kind == .exposure {
             let stops = photos.compactMap(\.stops)
             guard stops.count == photos.count, stops.max()! - stops.min()! > 0.25 else { throw MergeError.exposures }

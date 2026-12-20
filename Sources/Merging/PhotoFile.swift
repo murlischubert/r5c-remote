@@ -1,3 +1,4 @@
+import CameraCore
 import CoreImage
 import Foundation
 import ImageIO
@@ -26,26 +27,43 @@ struct PhotoFile {
     let url: URL
     let isRAW: Bool
     let properties: [CFString: Any]
+    private let facts: PhotoFacts
+    private(set) var orientation: CGImagePropertyOrientation
 
-    init(_ url: URL) throws {
+    /// `turns` are quarter turns clockwise, in addition to what the file says.
+    init(_ url: URL, turns: Int = 0) throws {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(source) > 0,
               let type = CGImageSourceGetType(source) as String?
         else { throw MergeError.unreadable(url.lastPathComponent) }
         self.url = url
         isRAW = type.contains("raw") || type == "com.adobe.dng"
         properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
+        facts = PhotoFacts(properties: properties)
+        orientation = facts.orientation.turned(turns) ?? facts.orientation
     }
 
-    private var exif: [CFString: Any] { properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:] }
-
-    /// Brightness of the exposure in stops, compared with one second at f/1 and ISO 100. `nil` if the file does not say.
-    var stops: Double? {
-        guard let time = exif[kCGImagePropertyExifExposureTime] as? Double, time > 0 else { return nil }
-        // Cameras work in exact thirds of a stop, while files contain the rounded names such as 1/125.
-        func thirds(_ value: Double) -> Double { (value * 3).rounded() / 3 }
-        let aperture = exif[kCGImagePropertyExifFNumber] as? Double ?? 0, iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Double])?.first ?? 100
-        return thirds(log2(time)) - (aperture > 0 ? thirds(2 * log2(aperture)) : 0) + thirds(log2(max(1, iso) / 100))
+    /// Photos of a series with the same orientation for all. After turning the camera, the EOS R5 C still writes the old one into the
+    /// next photo, and frames that are turned differently do not fit together.
+    static func series(_ urls: [URL], turns: [Int] = []) throws -> [PhotoFile] {
+        var photos = try urls.enumerated().map { try PhotoFile($1, turns: turns.indices.contains($0) ? turns[$0] : 0) }
+        let common = commonOrientation(photos)
+        for index in photos.indices { photos[index].orientation = common }
+        return photos
     }
+
+    /// Most frames are right, and of two the later one.
+    static func commonOrientation(_ photos: [PhotoFile]) -> CGImagePropertyOrientation {
+        let counts = Dictionary(grouping: photos, by: \.orientation).mapValues(\.count), most = counts.values.max()
+        return photos.last { counts[$0.orientation] == most }?.orientation ?? .up
+    }
+
+    func oriented(_ orientation: CGImagePropertyOrientation) -> PhotoFile {
+        var result = self
+        result.orientation = orientation
+        return result
+    }
+
+    var stops: Double? { facts.stops }
 
     func whiteBalance() -> WhiteBalance? {
         guard isRAW, let filter = CIRAWFilter(imageURL: url) else { return nil }
@@ -69,11 +87,12 @@ struct PhotoFile {
             }
             // Adapts to the content of each picture, which would make frames of a series differ.
             filter.localToneMapAmount = 0
+            filter.orientation = orientation
             let side = max(filter.nativeSize.width, filter.nativeSize.height)
             if let maxPixelSize, side > 0 { filter.scaleFactor = Float(min(1, Double(maxPixelSize) / side)) }
             result = filter.outputImage
         } else {
-            result = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
+            result = CIImage(contentsOf: url, options: [.applyOrientationProperty: false])?.oriented(orientation)
             if let image = result, let maxPixelSize {
                 let factor = Double(maxPixelSize) / max(image.extent.width, image.extent.height)
                 if factor < 1 { result = image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1]) }

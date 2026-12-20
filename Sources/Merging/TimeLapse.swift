@@ -7,9 +7,12 @@ public enum TimeLapse {
     public static let frameRates = [24, 25, 30, 50, 60]
     private static let maxPixelSize = 3840
 
-    public static func write(_ frames: [URL], to url: URL, framesPerSecond: Int, progress: @Sendable (Double) -> Void = { _ in }) async throws {
+    /// `turns` are quarter turns clockwise for each frame, in addition to what the files say.
+    public static func write(_ frames: [URL], turns: [Int] = [], to url: URL, framesPerSecond: Int, progress: @Sendable (Double) -> Void = { _ in }) async throws {
         guard frames.count >= 2 else { throw MergeError.tooFew }
-        let balance = try PhotoFile(frames[0]).whiteBalance(), first = try PhotoFile(frames[0]).image(balance, maxPixelSize: maxPixelSize)
+        // A movie can have thousands of photos, so only the first ones decide how all of them are turned.
+        let start = try frames.prefix(9).enumerated().map { try PhotoFile($1, turns: turns.indices.contains($0) ? turns[$0] : 0) }, orientation = PhotoFile.commonOrientation(start)
+        let balance = start[0].whiteBalance(), first = try start[0].oriented(orientation).image(balance, maxPixelSize: maxPixelSize)
         // Encoders need even dimensions.
         let size = CGSize(width: Int(first.extent.width) & ~1, height: Int(first.extent.height) & ~1)
         let colors: [String: Any] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
@@ -36,7 +39,7 @@ public enum TimeLapse {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 try autoreleasepool {
-                    let image = index == 0 ? first : try PhotoFile(frame).image(balance, maxPixelSize: maxPixelSize)
+                    let image = index == 0 ? first : try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize)
                     // A photo of another shape is fitted in, instead of ending the movie.
                     let scale = min(size.width / image.extent.width, size.height / image.extent.height)
                     let fitted = abs(scale - 1) < 0.002 ? image : image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))

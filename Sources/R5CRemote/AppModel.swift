@@ -163,7 +163,9 @@ final class AppModel {
     private(set) var pendingMoves = 0
     let merges = MergeQueue()
     /// Merges that wait for the copies of their photos.
-    private var preparing: [UUID: Task<Void, Never>] = [:]
+    private var preparing: [UUID: (task: Task<Void, Never>, shots: Set<UUID>)] = [:]
+    /// Series that is being shot.
+    private var runningSeries: PhotoSeries.ID?
 
     // Picture
     /// Size of the picture in the viewer, `nil` without one.
@@ -200,8 +202,15 @@ final class AppModel {
     var showsScopes = true { didSet { store(showsScopes, "showsScopes") } }
     var showsFilmstrip = true { didSet { store(showsFilmstrip, "showsFilmstrip") } }
     var thumbnailWidth = 220.0 { didSet { store(thumbnailWidth, "thumbnailWidth") } }
-    /// Photo that is marked in the filmstrip and the grid.
-    var selection: UUID?
+    /// Photo that is marked in the filmstrip and the grid. With several marked photos, the one that was clicked last.
+    var selection: UUID? { didSet { if selection != oldValue || marked.count > 1 { marked = selection.map { [$0] } ?? [] } } }
+    /// All marked photos. Stars, turns and deleting apply to every one of them.
+    private(set) var marked: Set<UUID> = []
+    /// Where marking a range with the shift key begins.
+    @ObservationIgnored private var anchor: UUID?
+    /// Photos that are about to be deleted, once that has been confirmed.
+    var deletion: Deletion?
+    @ObservationIgnored weak var undoManager: UndoManager?
     var bottomHeight = 200.0 { didSet { store(bottomHeight, "bottomHeight") } }
     var isImportingLUT = false
 
@@ -243,6 +252,8 @@ final class AppModel {
     @ObservationIgnored private var copying: Task<Void, Never>?
     @ObservationIgnored private var videoToken = 0
     @ObservationIgnored private var still: VideoFrame?
+    /// How the photo in the viewer was turned when it was loaded.
+    @ObservationIgnored private var shownTurns = 0
     @ObservationIgnored private var stillToken = 0
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var isRenderingStill = false
@@ -259,10 +270,11 @@ final class AppModel {
     /// Recording on the Mac stops before the disk is completely full.
     private static let reservedBytes: Int64 = 2_000_000_000
 
-    init(defaults: UserDefaults = .standard, makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)? = nil) throws {
+    /// `trash` replaces the Trash of the user in tests.
+    init(defaults: UserDefaults = .standard, makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)? = nil, trash: (@Sendable (URL) throws -> URL)? = nil) throws {
         self.defaults = defaults
         self.makeBackend = makeBackend
-        session = SessionStore(defaults: defaults)
+        session = SessionStore(defaults: defaults, trash: trash)
         network = NetworkSettings(defaults: defaults)
         takes = TakeLog(defaults: defaults)
         processor = try MonitorProcessor()
@@ -349,6 +361,10 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.endBurst() }
         }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.session.refresh() }
+        }
+        session.refresh()
         background = Task { await run() }
     }
 
@@ -495,14 +511,15 @@ final class AppModel {
         await source?.stop()
         if finishingCopies {
             await copying?.value
-            for task in preparing.values { await task.value }
+            for job in Array(preparing.values) { await job.task.value }
             await merges.finish()
         } else {
-            for task in preparing.values { task.cancel() }
+            for job in preparing.values { job.task.cancel() }
             await merges.cancelAll()
         }
         await camera?.disconnect()
         await releasing?.value
+        session.close()
     }
 
     /// A merge is running, or waits for its photos.
@@ -704,30 +721,39 @@ final class AppModel {
             NSWorkspace.shared.open(url)
             return
         }
+        load(item)
+    }
+
+    private func load(_ item: SessionItem) {
+        guard let url = item.url else { return }
         stillToken += 1
         let token = stillToken, previous = loading
         // One after another, so holding an arrow key does not start dozens of RAW conversions at once. Photos passed on the way are left out.
         loading = Task {
             await previous?.value
             guard token == stillToken else { return }
-            let frame = await Self.load(url, maxPixelSize: viewer.zoom == .fit ? Self.previewSize : Self.fullSize)
+            // The orientation may have been corrected meanwhile.
+            let turns = session.items.first { $0.id == item.id }?.turns ?? item.turns
+            let frame = await Self.load(url, maxPixelSize: viewer.zoom == .fit ? Self.previewSize : Self.fullSize, turns: turns)
             guard token == stillToken else { return }
+            shownTurns = turns
             if let frame { present(still: frame, as: .item(item.id)) } else { cannotDisplay(item) }
         }
     }
 
     /// Marks the photo to the left (`-1`) or right (`1`) in the filmstrip. The viewer follows.
-    func selectNeighbor(_ offset: Int) {
+    func selectNeighbor(_ offset: Int, extends: Bool = false) {
         let shots = session.visibleShots
         guard !shots.isEmpty else { return }
         let current = shots.firstIndex { $0.id == selection }
         let next = current.map { min(shots.count - 1, max(0, $0 + offset)) } ?? shots.count - 1
         guard next != current else { return }
-        select(shots[next])
+        if extends { extend(to: shots[next].id) } else { select(shots[next]) }
     }
 
     func select(_ shot: Shot) {
         selection = shot.id
+        anchor = shot.id
         if workspace == .viewer, shot.lead.kind != .movie { show(shot.lead) }
     }
 
@@ -745,10 +771,183 @@ final class AppModel {
         return session.groups.last { $0.series != nil }?.series
     }
 
-    func rate(_ rating: Int) {
-        guard let selection else { return }
-        session.rate(shot: selection, rating)
+    /// The marked photos that can be seen. Nothing must happen to photos that a filter or another folder hides.
+    var chosen: Set<UUID> { marked.isEmpty ? [] : marked.intersection(session.groups.lazy.flatMap(\.shots).map(\.id)) }
+
+    func rate(_ rating: Int) { session.rate(chosen, rating) }
+
+    /// By a quarter, clockwise with 1 and back with -1.
+    func rotate(_ shots: Set<UUID>, by turns: Int) {
+        session.rotate(shots, by: turns)
+        updateShownPhoto()
     }
+
+    /// Shows the photos of another folder.
+    func open(_ place: Place) {
+        selection = nil
+        session.open(place)
+    }
+
+    func browse(_ folder: URL?) {
+        selection = nil
+        session.browse(folder)
+    }
+
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Open"
+        panel.message = "Choose a folder with photos. Folders directly inside it are listed too."
+        panel.directoryURL = session.root
+        if panel.runModal() == .OK, let url = panel.url { browse(url) }
+    }
+
+    /// Photos about to be taken have to be on the screen.
+    private func showNewPhotos() {
+        let place = session.place, root = session.root
+        session.showNewPhotos()
+        if session.place != place || session.root != root { selection = nil }
+    }
+
+    func findSeries() {
+        Task {
+            let count = await session.findSeries()
+            status = count == 0 ? "No series found among the single photos" : "Found \(count) series"
+        }
+    }
+
+    /// Loads the photo in the viewer again if it has been turned.
+    private func updateShownPhoto() {
+        if case .item(let id) = viewing, let item = session.items.first(where: { $0.id == id }), item.turns != shownTurns { load(item) }
+    }
+
+    // MARK: - Marking photos
+
+    /// A click on a photo. With ⌘ it is added or taken away, with ⇧ everything up to it is marked.
+    func click(_ shot: Shot, modifiers: NSEvent.ModifierFlags = []) {
+        if modifiers.contains(.command) {
+            var all = marked
+            if all.remove(shot.id) == nil { all.insert(shot.id) }
+            mark(all, active: all.contains(shot.id) ? shot.id : session.visibleShots.last { all.contains($0.id) }?.id)
+            anchor = shot.id
+        } else if modifiers.contains(.shift) { extend(to: shot.id) } else { select(shot) }
+    }
+
+    /// Marks everything between the last click and this photo.
+    private func extend(to shot: UUID) {
+        let shots = session.visibleShots.map(\.id), start = anchor ?? selection
+        guard let end = shots.firstIndex(of: shot) else { return }
+        let from = start.flatMap(shots.firstIndex) ?? end
+        mark(Set(shots[min(from, end)...max(from, end)]), active: shot)
+        anchor = start ?? shot
+    }
+
+    private func mark(_ shots: Set<UUID>, active: UUID?) {
+        selection = active
+        marked = shots
+    }
+
+    func markAll() { mark(Set(session.groups.flatMap(\.shots).map(\.id)), active: selection ?? session.visibleShots.last?.id) }
+
+    /// All photos of a series, with the results that were merged from them.
+    func markSeries(_ id: PhotoSeries.ID) {
+        let shots = session.groups.first { $0.id == id }?.shots.map(\.id) ?? []
+        mark(Set(shots), active: shots.first)
+        anchor = shots.first
+    }
+
+    /// The marked photos, or only this one if it is not among them. That is what people expect from a context menu.
+    func targets(of shot: Shot) -> Set<UUID> { marked.contains(shot.id) ? chosen.union([shot.id]) : [shot.id] }
+
+    // MARK: - Deleting photos
+
+    struct Deletion: Identifiable, Equatable {
+        let id = UUID()
+        /// Everything, and what is left of it if merged results are kept.
+        let shots: Set<UUID>
+        let photos: Set<UUID>
+        let files: Int
+        let bytes: Int64
+        var results: Int { shots.count - photos.count }
+    }
+
+    /// Asks before photos are moved to the Trash, unless a single one is deleted and that has been switched off.
+    func askToDelete(_ shots: Set<UUID>) {
+        let chosen = session.shots(shots), files = session.files(of: shots)
+        guard !chosen.isEmpty else { return }
+        guard !files.isEmpty else { return report(CameraError.deviceFailure("These photos are only on the camera's card, and the app never deletes anything there. Use Remove from List to hide them.")) }
+        let used = merges.photosInUse, waiting = preparing.values.reduce(into: Set<UUID>()) { $0.formUnion($1.shots) }
+        let isNeeded = chosen.contains { shot in
+            waiting.contains(shot.id) || shot.items.contains { item in item.isBusy || item.url.map(used.contains) == true || item.series != nil && (item.series == runningSeries || item.series == lateSeries) }
+        }
+        guard !chosen.contains(where: { $0.items.contains { $0.folder.map(session.cards.contains) == true } }) else {
+            return report(CameraError.deviceFailure("These photos are on a camera's card, and the app never deletes anything there. Copy them to this Mac first, for example with the Finder."))
+        }
+        guard !isNeeded else { return report(CameraError.deviceFailure("Some of these photos are still being taken, copied or merged. Delete them when that has finished.")) }
+        let bytes = files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        // Everything but pictures and movies that can be merged again.
+        let photos = Set(chosen.filter { shot in shot.lead.kind != .merged && !(shot.lead.kind == .movie && MergedName((shot.lead.name as NSString).deletingPathExtension) != nil) }.map(\.id))
+        let request = Deletion(shots: Set(chosen.map(\.id)), photos: photos.isEmpty ? Set(chosen.map(\.id)) : photos, files: files.count, bytes: bytes)
+        if chosen.count == 1, deletesWithoutAsking { confirm(request) } else { deletion = request }
+    }
+
+    /// Single photos go to the Trash at once.
+    var deletesWithoutAsking: Bool {
+        get { access(keyPath: \.deletesWithoutAsking); return defaults.bool(forKey: "deletesWithoutAsking") }
+        set { withMutation(keyPath: \.deletesWithoutAsking) { defaults.set(newValue, forKey: "deletesWithoutAsking") } }
+    }
+
+    func confirm(_ request: Deletion, keepingResults: Bool = false) {
+        deletion = nil
+        let doomed = keepingResults ? request.photos : request.shots, shots = session.visibleShots
+        // The next photo takes over, as in other photo apps, or the one before at the end.
+        let last = shots.lastIndex { doomed.contains($0.id) } ?? 0
+        let next = shots[min(last, shots.count)...].first { !doomed.contains($0.id) } ?? shots[..<min(last, shots.count)].last { !doomed.contains($0.id) }
+        let isShown = if case .item(let id) = viewing { session.items.contains { $0.id == id && doomed.contains($0.shot) } } else { false }
+        Task {
+            let (removal, failure) = await session.delete(doomed)
+            let count = Set(removal.items.map(\.shot)).count
+            selection = next?.id
+            if isShown, case .item(let id) = viewing, removal.items.contains(where: { $0.id == id }) { if let next, next.lead.kind != .movie, next.lead.url != nil { show(next.lead) } else { showLive() } }
+            if count > 0 {
+                status = "Moved \(count) photo\(count == 1 ? "" : "s") to the Trash"
+                let undo = undoManager ?? NSApp.mainWindow?.undoManager
+                undo?.registerUndo(withTarget: self) { model in MainActor.assumeIsolated { model.restore(removal) } }
+                undo?.setActionName("Move to Trash")
+            }
+            if let failure { report(failure) }
+        }
+    }
+
+    private func restore(_ removal: SessionStore.Removal) {
+        Task {
+            do {
+                try await session.restore(removal)
+                status = "Put back \(Set(removal.items.map(\.shot)).count) from the Trash"
+            } catch { report(error) }
+            if let shot = removal.items.first?.shot, session.items.contains(where: { $0.shot == shot }) { mark(Set(removal.items.map(\.shot)), active: shot) }
+        }
+    }
+
+    /// The photos of a series that can be seen, with its results.
+    func visibleShots(of series: PhotoSeries.ID) -> Set<UUID> { Set(session.groups.first { $0.id == series }?.shots.map(\.id) ?? []) }
+
+    /// A series that is still being taken cannot be changed.
+    private func isFinished(_ series: PhotoSeries.ID) -> Bool {
+        guard series == runningSeries || series == lateSeries else { return true }
+        report(CameraError.deviceFailure("This series is still being taken. Change it when it has finished."))
+        return false
+    }
+
+    func ungroup(_ series: PhotoSeries.ID) { if isFinished(series) { session.ungroup(series) } }
+
+    func group(_ shots: Set<UUID>, as kind: PhotoSeries.Kind) {
+        if Set(session.shots(shots).compactMap(\.lead.series)).allSatisfy(isFinished) { session.group(shots, as: kind) }
+    }
+
+    /// Photos on the screen that were marked with X.
+    var rejected: Set<UUID> { Set(session.groups.flatMap(\.shots).filter { $0.rating < 0 }.map(\.id)) }
 
     func showLive() {
         stillToken += 1
@@ -791,8 +990,9 @@ final class AppModel {
 
     func useAsReference(_ item: SessionItem) {
         guard let url = item.url else { return }
+        let turns = item.turns
         Task {
-            guard let picture = await Task.detached(priority: .userInitiated, operation: { PixelFrame.load(url, maxPixelSize: 4096) }).value else {
+            guard let picture = await Task.detached(priority: .userInitiated, operation: { PixelFrame.load(url, maxPixelSize: 4096, turns: turns) }).value else {
                 cannotDisplay(item)
                 return
             }
@@ -813,11 +1013,11 @@ final class AppModel {
     private func loadFullPhotoIfNeeded() {
         guard viewer.zoom != .fit, case .item(let id) = viewing, let still, max(still.width, still.height) == Self.previewSize,
               let item = session.items.first(where: { $0.id == id }) else { return }
-        show(item)
+        load(item)
     }
 
-    private static func load(_ url: URL, maxPixelSize: Int) async -> VideoFrame? {
-        await Task.detached(priority: .userInitiated) { PixelFrame.load(url, maxPixelSize: maxPixelSize).flatMap { try? VideoFrame($0) } }.value
+    private static func load(_ url: URL, maxPixelSize: Int, turns: Int) async -> VideoFrame? {
+        await Task.detached(priority: .userInitiated) { PixelFrame.load(url, maxPixelSize: maxPixelSize, turns: turns).flatMap { try? VideoFrame($0) } }.value
     }
 
     private func present(still frame: VideoFrame, as kind: Viewing) {
@@ -947,6 +1147,7 @@ final class AppModel {
     func capture() {
         guard isIdle, camera != nil else { return }
         isCapturing = true
+        showNewPhotos()
         perform { camera in
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
             await self.restoreDriveMode(camera)
@@ -974,6 +1175,7 @@ final class AppModel {
         isBursting = true
         isReleaseDown = true
         burstCount = 0
+        showNewPhotos()
         status = "Shooting"
         updateActivity()
         burst = Task {
@@ -1192,7 +1394,7 @@ final class AppModel {
         copying = Task {
             await previous?.value
             do {
-                let url = try session.destination(for: file.name)
+                let url = try session.items.first { $0.id == id }.map(session.destination) ?? session.destination(for: file.name)
                 defer { session.release(url) }
                 let partial = url.appendingPathExtension("part")
                 try? FileManager.default.removeItem(at: partial)
@@ -1203,7 +1405,13 @@ final class AppModel {
                     try? FileManager.default.removeItem(at: partial)
                     throw error
                 }
-                session.update(id, .onMac(url))
+                let (facts, print) = await Task.detached(priority: .userInitiated) {
+                    let facts = PhotoFacts(url)
+                    return (facts, FilePrint(url, facts))
+                }.value
+                session.update(id, .onMac(url), facts: facts, print: print)
+                // The first photo after turning the camera is corrected when the second one arrives.
+                updateShownPhoto()
                 if session.showsNewPhotos, let item = session.items.first(where: { $0.id == id }) { show(item) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
@@ -1294,6 +1502,7 @@ final class AppModel {
         sequenceToken += 1
         isSequenceRunning = false
         isCancelling = false
+        runningSeries = nil
         updateActivity()
     }
 
@@ -1310,7 +1519,9 @@ final class AppModel {
         phase = nil
         status = "\(name) running"
         sequenceToken += 1
+        showNewPhotos()
         let token = sequenceToken, series = kind.map(session.begin)
+        runningSeries = series
         sequence = Task {
             var merges = false
             do {
@@ -1348,6 +1559,7 @@ final class AppModel {
             guard token == sequenceToken else { return }
             isSequenceRunning = false
             isCancelling = false
+            runningSeries = nil
             phase = nil
             updateActivity()
             if merges, let series, let recipe { merge(series, recipe, isAutomatic: true) }
@@ -1402,15 +1614,17 @@ final class AppModel {
 
     /// Waits for the copies, then merges in the background.
     func merge(_ series: PhotoSeries.ID, _ recipe: MergeRecipe, isAutomatic: Bool = false) {
-        let items = session.shots(of: series).map { shot in shot.items.first(where: \.isRAW) ?? shot.lead }
+        let shots = session.shots(of: series), items = shots.map { shot in shot.items.first(where: \.isRAW) ?? shot.lead }
         guard items.count >= 2 else { return report(MergeError.tooFew) }
         for item in items { copyToMac(item) }
-        let job = UUID()
-        preparing[job] = Task {
+        let job = UUID(), kind = session.series[series]?.kind
+        let task = Task {
             defer { preparing[job] = nil }
             var states: [SessionItem.State] = [], copies = 1
             while copies > 0 {
-                states = session.states(of: items.map(\.id))
+                // Another folder may be open by now, but files on this Mac stay where they are.
+                let current = session.states(of: items.map(\.id))
+                states = items.map { current[$0.id] ?? $0.state }
                 copies = states.count { $0 == .copying }
                 guard copies > 0 else { break }
                 status = "\(recipe.title): waiting for \(copies) cop\(copies == 1 ? "y" : "ies")"
@@ -1418,29 +1632,33 @@ final class AppModel {
             }
             let photos = states.compactMap { state in if case .onMac(let url) = state { url } else { nil } }
             // A gap in a movie is harmless, but a bracket needs all its frames.
-            guard photos.count == items.count || (photos.count >= 2 && [.interval, .burst].contains(session.series[series]?.kind)) else {
+            guard photos.count == items.count || (photos.count >= 2 && (kind == .interval || kind == .burst)) else {
                 return report(CameraError.deviceFailure("Not all photos of the series could be copied to this Mac, so they were not merged. The originals are on the card."))
             }
-            enqueueMerge(photos, series, recipe, shows: !isAutomatic || session.showsNewPhotos || viewing != .live || !isLive)
+            let known = Dictionary(session.items.compactMap { item in item.url.map { ($0, item.turns) } }, uniquingKeysWith: { first, _ in first })
+            let turns = Dictionary(items.compactMap { item in item.url.map { ($0, item.turns) } }, uniquingKeysWith: { first, _ in first }).merging(known) { $1 }
+            enqueueMerge(photos, photos.map { turns[$0] ?? 0 }, series, recipe, shows: !isAutomatic || session.showsNewPhotos || viewing != .live || !isLive)
         }
+        preparing[job] = (task, Set(shots.map(\.id)))
     }
 
-    private func enqueueMerge(_ photos: [URL], _ series: PhotoSeries.ID, _ recipe: MergeRecipe, shows: Bool) {
+    private func enqueueMerge(_ photos: [URL], _ turns: [Int], _ series: PhotoSeries.ID, _ recipe: MergeRecipe, shows: Bool) {
         let base = photos[0].deletingPathExtension().lastPathComponent + "-" + recipe.name, unaligned = OSAllocatedUnfairLock(initialState: 0)
         do {
             let kind: MergeKind? = switch recipe { case .exposure: .exposure; case .focus: .focus; case .trails: .lightest; case .movie: nil }
-            let url = try session.destination(for: base + (kind == nil ? ".mov" : session.mergesToJPEG ? ".jpg" : ".tif"))
-            let light = recipe == .exposure(savesLight: true) ? try session.destination(for: base + ".exr") : nil
+            // The result belongs to its photos, also if they are from another day.
+            let folder = photos[0].deletingLastPathComponent(), url = try session.destination(for: base + (kind == nil ? ".mov" : session.mergesToJPEG ? ".jpg" : ".tif"), in: folder, sharing: kind == nil ? [] : SessionStore.mergedTypes)
+            let light = recipe == .exposure(savesLight: true) ? try session.destination(for: url.deletingPathExtension().lastPathComponent + ".exr", in: url.deletingLastPathComponent()) : nil
             // Only complete files get their final name.
             let partial: @Sendable (URL) -> URL = { $0.deletingPathExtension().appendingPathExtension("part").appendingPathExtension($0.pathExtension) }
             let targets = [url, light].compactMap(\.self)
             merges.add(.init(title: recipe.title, photos: photos) { progress in
                 for target in targets { try? FileManager.default.removeItem(at: partial(target)) }
                 if let kind {
-                    let summary = try PhotoMerger().merge(MergeJob(kind: kind, frames: photos, output: partial(url), lightOutput: light.map(partial)), progress: progress)
+                    let summary = try PhotoMerger().merge(MergeJob(kind: kind, frames: photos, turns: turns, output: partial(url), lightOutput: light.map(partial)), progress: progress)
                     unaligned.withLock { $0 = summary.unaligned }
                 } else if case .movie(let rate) = recipe {
-                    try await TimeLapse.write(photos, to: partial(url), framesPerSecond: rate, progress: progress)
+                    try await TimeLapse.write(photos, turns: turns, to: partial(url), framesPerSecond: rate, progress: progress)
                 }
                 for target in targets { try FileManager.default.moveItem(at: partial(target), to: target) }
             } finish: { [weak self] result in

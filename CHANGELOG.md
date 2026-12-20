@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 – 2026-12-20
+
+Bursts, brackets, merging and long exposures of version 0.3.0 have now been tested with a real R5 C. This version makes the filmstrip and the grid a photo browser.
+
+- **Days and folders:** the app shows all photos of the day, not only those since it was opened. The grid lists every earlier day, and File › Open Folder… shows any other folder
+- **Series last:** brackets, bursts and interval series are still together when you open a folder again, and can be merged later. Series from earlier versions are found by capture time; photos can also be grouped by hand
+- **Deleting** of photos and whole series, with RAW, JPEG and XMP. Everything goes to the Trash and comes back with ⌘Z. The camera's card is never touched, not even in a card reader
+- **Stars** are below every photo in the filmstrip and the grid, can be clicked, and are kept for JPEG files too. Stars inside JPEG files and from XMP files of other programs are shown
+- Select several photos with ⌘ and ⇧ to judge, turn or delete them together
+- **Fixed:** after turning the camera, the EOS R5 C writes the old position into the first photo of a series. Such series could not be merged (“The photos have different sizes”), and the photo was shown on its side. The app now corrects this
+- Photos can be turned by hand. For RAW files, other programs learn about it through the XMP file
+- Merged pictures are saved in the folder of their photos, also for series from another day
+- A series that goes on after midnight stays in one folder
+- If camera numbers start again on the same day, RAW and JPEG of a new photo get the same new name
+- New **Photo** menu
+- The manual and the project page list which other Canon EOS cameras can be expected to work, with their limits
+
+In folders with photos the app now keeps a hidden file named `.r5c-remote.json` with series and stars.
+
 ## 0.3.0 – 2026-12-20
 
 Photo control over USB-C has been tested with a real R5 C. This version builds on it. The new functions have been tested with the simulator and with calculated RAW files, not yet with the camera.

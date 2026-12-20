@@ -19,7 +19,7 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 ![The app with the simulator's studio set](docs/img/photo.webp)
 
-> **Early version.** Photo control over USB-C works with a real R5 C, tested on an M1 Pro and an M1 Max. Bursts, brackets, merging, capture cards and control in VIDEO mode have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
+> **Early version.** Photo control over USB-C works with a real R5 C, with bursts, brackets and merging, tested on an M1 Pro and an M1 Max. Capture cards and control in VIDEO mode have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
 Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.
 
@@ -36,23 +36,29 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Series view | Focus bracket, merged |
 |---|---|
 | ![Seven exposures and the merged HDR picture](docs/img/series.webp) | ![A focus bracket merged to one sharp picture](docs/img/focus.webp) |
-| **Grid with stars and series** | **Cinema Setup in VIDEO mode** |
-| ![Contact sheet](docs/img/grid.webp) | ![Studio standards, slate and timecode](docs/img/studio.webp) |
+| **Grid with days, stars and series** | **Cinema Setup in VIDEO mode** |
+| ![Contact sheet with the list of days](docs/img/grid.webp) | ![Studio standards, slate and timecode](docs/img/studio.webp) |
 
 | | Status |
 |---|---|
 | **Shoot** (switch on PHOTO) | |
 | Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
-| Continuous shooting with a button to hold | New, works in the simulator |
-| Exposure brackets with 3 to 15 photos, in manual and automatic modes | New, works in the simulator |
-| Focus brackets over a marked range | New, works in the simulator |
-| Long exposures with BULB, interval series, start delay | New, works in the simulator |
+| Continuous shooting with a button to hold | Tested with an R5 C |
+| Exposure brackets with 3 to 15 photos, in manual and automatic modes | Tested with an R5 C |
+| Focus brackets over a marked range | Tested with an R5 C |
+| Long exposures with BULB | Tested with an R5 C |
+| Interval series, start delay | Works in the simulator |
 | **Merge** | |
-| HDR pictures (16-bit TIFF, JPEG) and 32-bit light (OpenEXR) | New, checked with calculated RAW files |
-| Focus stacking with correction of lens breathing | New, checked against the simulator's scene |
-| Time-lapse movies (HEVC, 10 bit) and star trails | New, works |
-| **Choose** | |
-| Filmstrip, grid and series view, stars as XMP for RAW files | New, works |
+| HDR pictures (16-bit TIFF, JPEG) | Tested with an R5 C |
+| 32-bit light (OpenEXR) | Checked with calculated RAW files |
+| Focus stacking with correction of lens breathing | Tested with an R5 C |
+| Time-lapse movies (HEVC, 10 bit) and star trails | Works in the simulator |
+| **Browse** | |
+| Filmstrip, grid and series view | Works in the simulator |
+| Days and any other folder, with series and stars from earlier sessions | New, works in the simulator |
+| Deleting photos and series, to the Trash with undo, never on the card | New, works in the simulator |
+| Correcting the position of the first photo after turning the camera | New, works in the simulator |
+| Stars below every photo, as XMP for RAW files | Works |
 | Freeze, stills, wipe comparison | Works |
 | **Measure and frame** | |
 | RGB parade, waveform, vectorscope, histogram, audio meters | Works, checked against a reference calculation |
@@ -61,11 +67,41 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Works |
 | **Film** | |
 | Recording the incoming picture and sound on the Mac (HEVC, ProRes 422 LT) | Works in the simulator |
-| Picture from an HDMI capture card or USB webcam mode | Built, not tried with hardware |
+| Picture from a webcam | Works |
+| Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
 | Control in VIDEO mode over the WFT-R10: recording, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
 | Studio standards, checklist, slate and camera report | Works in the simulator |
 
 Photo and video are a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
+
+## Cameras
+
+Made for the EOS R5 C. The camera driver inside the app knows many more Canon EOS cameras:
+
+| Camera | What to expect over USB | Limits | State |
+|---|---|---|---|
+| **EOS R5 C** | Everything: settings, release, RAW copies, live view, bursts, brackets, BULB. Control in VIDEO mode over the WFT-R10 | Live view over USB, control in VIDEO mode and the HDMI picture are built, but not confirmed with the camera yet | Photo mode tested |
+| **EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100** | Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB | Photos only, no control of movies | Expected, not tried |
+| **EOS R50 V** | As above | The release on the camera itself is often blocked while a computer is connected ([report](https://github.com/gphoto/libgphoto2/issues/1514)) | With limits, not tried |
+| **EOS R5 Mark II, R6 Mark III, R1** | Settings, live view | R5 Mark II: the photo is taken and is on the card, but it does not reach the Mac, and after 90 seconds an error appears. So no series and no merging. The driver does not understand yet how this camera announces photos; a correction exists, but no released version has it ([source](https://github.com/gphoto/libgphoto2/pull/1446)). The R6 Mark III probably behaves the same, the R1 possibly | Not recommended yet |
+| **EOS 5D Mark II, III, IV, 5DS, 5DS R, 6D, 6D Mark II, 7D, 7D Mark II, 1D Mark IV, 1D C, 1D X, 1D X Mark II, III** | As with the EOS R | Live view and focus moves keep the mirror up. The older the camera, the more functions can be missing | Expected, not tried |
+| **EOS 40D, 50D, 60D, 70D, 77D, 80D, 90D, 100D, 200D, 250D, 450D to 850D, 1000D to 4000D, and their Rebel and Kiss versions** | As with the EOS R | The same. Bursts and BULB can be missing on the first models with live view, such as 40D, 450D and 1000D | Expected, not tried |
+| **EOS-1D Mark III** | Settings, release, RAW copies | No live view, so no focus brackets | With limits, not tried |
+| **EOS M6 Mark II, M50 Mark II** | As with the EOS R | According to the driver project, closer to an EOS R than to the other M models. Photos only | Expected, not tried |
+| **EOS M2, M3, M5, M6, M10, M50, M100, M200** | Settings, release, copies | Bursts, BULB and focus brackets can be missing. Users of the driver report errors after long series (M50: [1](https://github.com/gphoto/libgphoto2/issues/735), [2](https://github.com/gphoto/libgphoto2/issues/440)) and settings that do not stick (M10: [3](https://github.com/gphoto/libgphoto2/issues/148)) | With limits, not tried |
+| **EOS M, the first one** | None | The driver cannot release it ([source](https://github.com/gphoto/libgphoto2/issues/446)) | Not usable |
+| **EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II** | None | From the time before Canon's remote control over USB as the app needs it | Not usable |
+| **Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II** | None over USB | The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried | Not usable |
+| **Canon PowerShot and IXUS, cameras of other brands** | None | The app only controls Canon EOS cameras | Not usable |
+| **Any camera with HDMI, any webcam** | Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac | No control. HDMI needs a capture card, which has not been tried yet; webcams work | Webcams work |
+
+- **Only the EOS R5 C has been tested with this app.** Everything else in the table comes from the source code of the camera driver [libgphoto2](https://github.com/gphoto/libgphoto2) 2.5.34 and from reports of its users.
+- The app shows what your camera offers over USB. Functions it does not offer are switched off.
+- USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.
+- The bar for PHOTO and VIDEO, the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.
+- The camera needs a card. Every photo is saved there first and then copied.
+- Focus brackets need an autofocus lens with its switch on AF.
+- Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.
 
 ## Build
 
@@ -106,7 +142,7 @@ Connect an N3 remote such as the RS-80N3 and press it. Does recording start? Use
 
 ### 4. Control over USB, switch on PHOTO
 
-Connecting, settings, release and copying RAW files already work. These steps are still open, in this order, because the first ones are the harmless ones:
+Connecting, settings, release, RAW files, bursts, brackets, merging and BULB already work. This is the order for a first test, because the first steps are the harmless ones. New in this version are steps 8 to 10:
 
 1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: Photo” and confirm the switch position.
 2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.
@@ -115,9 +151,12 @@ Connecting, settings, release and copying RAW files already work. These steps ar
 5. Take an exposure bracket with three photos and Merge to HDR.
 6. Try the focus arrows in Bracketing & Series, then mark a range and take five photos. Did the focus stay where the app put it?
 7. Set the camera to BULB and expose for five seconds, then for 40 seconds. Stop one exposure early.
-8. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst?
-9. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
-10. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+8. Turn the camera from horizontal to vertical and take a focus bracket right away. The first photo should turn upright when the second one arrives, and Merge Focus should work at the first attempt.
+9. Quit the app and open it again. Today's photos should be there, with series and stars.
+10. Delete a photo and a series, check the Trash, and bring them back with ⌘Z. The photos on the card must still be there.
+11. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst?
+12. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
+13. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

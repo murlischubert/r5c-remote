@@ -163,7 +163,7 @@ struct AppModelTests {
         #expect(abs((model.audioLevels?.left ?? 0) + 20) < 0.5)
         model.toggleMacRecording()
         #expect(model.isRecordingOnMac)
-        try await Task.sleep(for: .milliseconds(700))
+        try await Task.sleep(for: .milliseconds(1500))
         model.toggleMacRecording()
         try await eventually("movie saved") { model.session.items.first?.kind == .movie }
         let item = try #require(model.session.items.first)
