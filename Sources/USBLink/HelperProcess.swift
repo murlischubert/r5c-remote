@@ -23,10 +23,14 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
     private var timedOut = false
     private var isFinished = false
     private var isCapturing = false
+    private var isHeld = false
+    private var exposureStart: ContinuousClock.Instant?
+    /// After a long exposure the camera may be busy for as long again, because it takes a second, dark picture to remove noise.
+    private var busyUntil: ContinuousClock.Instant?
 
     /// `grace` is how long the helper may take to complete a request and close the camera after `finish`.
-    /// A running exposure gets `captureGrace`, which covers the longest timed exposure of 30 seconds.
-    public init(executable: URL, arguments: [String] = [], grace: Duration = .seconds(5), captureGrace: Duration = .seconds(40)) throws {
+    /// A running exposure gets `captureGrace`, which covers the longest timed exposure of 30 seconds and removing its noise.
+    public init(executable: URL, arguments: [String] = [], grace: Duration = .seconds(5), captureGrace: Duration = .seconds(75)) throws {
         self.grace = grace
         self.captureGrace = captureGrace
         process.executableURL = executable
@@ -59,10 +63,25 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
             Self.kill(self.process)
         }
         watchdog.asyncAfter(deadline: .now() + timeout / .seconds(1), execute: expiry)
-        lock.withLock { isCapturing = request == .capture }
+        lock.withLock {
+            switch request {
+            case .capture: isCapturing = true
+            case .press:
+                isHeld = true
+                exposureStart = .now
+            default: break
+            }
+        }
         defer {
             expiry.cancel()
-            lock.withLock { isCapturing = false }
+            lock.withLock {
+                isCapturing = false
+                if request == .release, let start = exposureStart {
+                    isHeld = false
+                    exposureStart = nil
+                    busyUntil = .now + (.now - start)
+                }
+            }
         }
         do {
             try HelperFraming.write(request, to: input.fileHandleForWriting)
@@ -85,7 +104,9 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
     private func beginFinishing() {
         let (wasFinished, limit) = lock.withLock {
             defer { isFinished = true }
-            return (isFinished, isCapturing ? captureGrace : grace)
+            if isCapturing || isHeld { return (isFinished, captureGrace) }
+            let rest = busyUntil.map { $0 - .now } ?? .zero
+            return (isFinished, rest > .zero ? rest + captureGrace : grace)
         }
         guard !wasFinished else { return }
         queue.async { [input] in try? input.fileHandleForWriting.close() }

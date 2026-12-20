@@ -22,6 +22,9 @@ enum SettingCatalog {
         "serialnumber", "eosserialnumber", "manufacturer", "vendorextension", "model", "ptpversion", "dpofversion",
     ]
 
+    /// Left out of reports.
+    static let personal: Set<String> = ["serialnumber", "eosserialnumber", "ownername", "artist", "copyright", "nickname"]
+
     static func settings(_ raw: [HelperSetting]) -> [CameraSetting] {
         let byName = Dictionary(raw.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var known = hidden
@@ -44,6 +47,7 @@ enum SettingCatalog {
     }
 
     private static func setting(_ item: HelperSetting, label: String, group: String) -> CameraSetting {
-        CameraSetting(key: SettingKey(rawValue: item.name), label: label, group: group, value: item.value, choices: item.choices, isReadOnly: item.isReadOnly)
+        CameraSetting(key: SettingKey(rawValue: item.name), label: label, group: group, value: item.value, choices: item.choices, isReadOnly: item.isReadOnly,
+                      format: item.name == SettingKey.driveMode.rawValue ? .named(DriveMode.names) : nil)
     }
 }

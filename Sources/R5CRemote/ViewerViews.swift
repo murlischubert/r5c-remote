@@ -195,8 +195,8 @@ struct TransportBar: View {
                 iconButton("Grab Still (⌘G)", "photo.badge.plus") { model.grabStill() }.disabled(!model.hasPicture)
                 IconToggle(title: "Compare with Reference", symbol: "square.split.2x1", shortcut: "⌥⌘C", isOn: $model.isComparing).disabled(model.referenceName == nil)
                 separator
-                IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", isOn: panel(.scopes))
-                IconToggle(title: "Browser", symbol: "photo.on.rectangle", shortcut: "⌥⌘B", isOn: panel(.browser))
+                IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", isOn: $model.showsScopes)
+                IconToggle(title: "Filmstrip", symbol: "film.stack", shortcut: "⌥⌘B", isOn: $model.showsFilmstrip)
                 Spacer()
                 if model.has(.focusDrive) { focus }
                 Picker("Zoom", selection: $model.viewer.zoom) { ForEach(ViewerZoom.allCases) { Text($0.rawValue).tag($0) } }
@@ -214,11 +214,6 @@ struct TransportBar: View {
     }
 
     private var separator: some View { Rectangle().fill(Theme.raised).frame(width: 1, height: 20).padding(.horizontal, 4) }
-
-    /// Switches a bottom panel on, or hides the area if it is already showing.
-    private func panel(_ panel: BottomPanel) -> Binding<Bool> {
-        Binding(get: { model.bottomPanel == panel }, set: { model.bottomPanel = $0 ? panel : .hidden })
-    }
 
     private func iconButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -257,17 +252,7 @@ struct TransportBar: View {
             .help(model.isRecording ? "Stop recording (⌘R)" : "Start recording (⌘R)")
             .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
         } else if model.has(.stillCapture) {
-            Button { model.capture() } label: {
-                ZStack {
-                    Circle().strokeBorder(Theme.text, lineWidth: 2)
-                    Circle().fill(Theme.text).padding(5)
-                }
-                .frame(width: 38, height: 38).contentShape(.circle).opacity(model.isIdle ? 1 : 0.35)
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.isIdle)
-            .help("Take a photo (⌘↩)")
-            .accessibilityLabel("Take a photo")
+            if model.isSequenceRunning { SequenceButton(model: model) } else { ReleaseButtons(model: model) }
         }
     }
 
@@ -290,6 +275,100 @@ struct TransportBar: View {
         }
         .buttonStyle(.plain).help(name).accessibilityLabel(name)
     }
+}
+
+/// The release, and a second button for continuous shooting. Holding the release longer does the same.
+private struct ReleaseButtons: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HoldButton(isEnabled: model.isIdle || model.isBursting, delay: model.has(.burst) ? .milliseconds(450) : nil, tap: { model.capture() }, press: { model.beginBurst() }, release: { model.endBurst() }) { isPressed in
+                ZStack {
+                    Circle().strokeBorder(Theme.text, lineWidth: 2)
+                    Circle().fill(model.isBursting ? Theme.accent : Theme.text).padding(isPressed ? 7 : 5)
+                }
+                .frame(width: 38, height: 38).contentShape(.circle)
+            }
+            .help(model.has(.burst) ? "Take a photo (⌘↩). Hold for continuous shooting." : "Take a photo (⌘↩)")
+            .accessibilityLabel("Take a photo").accessibilityAddTraits(.isButton).accessibilityAction { model.capture() }
+            if model.has(.burst) {
+                HoldButton(isEnabled: model.isIdle || model.isBursting, delay: .zero, tap: {}, press: { model.beginBurst() }, release: { model.endBurst() }) { _ in
+                    ZStack {
+                        Circle().fill(model.isBursting ? Theme.accent : Theme.raised)
+                        if model.isBursting {
+                            Text("\(model.burstCount)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(.black)
+                        } else {
+                            Image(systemName: "square.stack.3d.down.forward.fill").font(.system(size: 12)).foregroundStyle(Theme.text)
+                        }
+                    }
+                    .frame(width: 30, height: 30).contentShape(.circle)
+                }
+                .help("Hold for continuous shooting")
+                .accessibilityLabel(model.isBursting ? "Stop continuous shooting" : "Start continuous shooting").accessibilityAddTraits(.isButton)
+                .accessibilityAction { if model.isBursting { model.endBurst() } else { model.beginBurst() } }
+            }
+        }
+    }
+}
+
+/// Knows how long it is held. Lets go in any case: gesture states are also reset when the system interrupts the gesture.
+private struct HoldButton<Label: View>: View {
+    let isEnabled: Bool
+    /// Time until a press counts as held, `nil` for never.
+    let delay: Duration?
+    let tap: () -> Void
+    let press: () -> Void
+    let release: () -> Void
+    @ViewBuilder let label: (_ isPressed: Bool) -> Label
+    @GestureState private var isDown = false
+    @State private var isHeld = false
+    @State private var isOutside = false
+
+    var body: some View {
+        label(isDown).opacity(isEnabled ? 1 : 0.35)
+            .gesture(DragGesture(minimumDistance: 0).updating($isDown) { _, state, _ in state = true }
+                .onChanged { isOutside = hypot($0.translation.width, $0.translation.height) > 40 })
+            .task(id: isDown) {
+                guard isDown, isEnabled, let delay else { return }
+                guard (try? await Task.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+                isHeld = true
+                press()
+            }
+            .onChange(of: isDown) { _, down in
+                guard !down else { return }
+                if isHeld { release() } else if isEnabled, !isOutside { tap() }
+                isHeld = false
+                isOutside = false
+            }
+            .onDisappear { if isHeld { release() } }
+    }
+}
+
+/// Replaces the release while a series is running.
+private struct SequenceButton: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { model.cancelSequence() } label: {
+                ZStack {
+                    Circle().stroke(Theme.raised, lineWidth: 3)
+                    Circle().trim(from: 0, to: share).stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.text).frame(width: 12, height: 12)
+                }
+                .frame(width: 36, height: 36).contentShape(.circle)
+            }
+            .buttonStyle(.plain).help("Stop the series (⌘.)").accessibilityLabel("Stop the series")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.progress.map { "\($0.completed) of \($0.total)" } ?? "Running").font(Theme.value).foregroundStyle(Theme.text)
+                PhaseText(phase: model.phase).font(.system(size: 10))
+            }
+            .fixedSize()
+        }
+    }
+
+    private var share: Double { model.progress.map { Double($0.completed) / Double(max(1, $0.total)) } ?? 0 }
 }
 
 struct ScopesPanel: View {

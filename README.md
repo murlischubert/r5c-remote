@@ -19,7 +19,7 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 ![The app with the simulator's studio set](docs/img/photo.webp)
 
-> **Early version.** Everything has been tested with the built-in simulator, nothing yet with a real camera or capture card. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
+> **Early version.** Photo control over USB-C works with a real R5 C, tested on an M1 Pro and an M1 Max. Bursts, brackets, merging, capture cards and control in VIDEO mode have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
 Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.
 
@@ -33,18 +33,36 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 
 ## Features
 
+| Series view | Focus bracket, merged |
+|---|---|
+| ![Seven exposures and the merged HDR picture](docs/img/series.webp) | ![A focus bracket merged to one sharp picture](docs/img/focus.webp) |
+| **Grid with stars and series** | **Cinema Setup in VIDEO mode** |
+| ![Contact sheet](docs/img/grid.webp) | ![Studio standards, slate and timecode](docs/img/studio.webp) |
+
 | | Status |
 |---|---|
+| **Shoot** (switch on PHOTO) | |
+| Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
+| Continuous shooting with a button to hold | New, works in the simulator |
+| Exposure brackets with 3 to 15 photos, in manual and automatic modes | New, works in the simulator |
+| Focus brackets over a marked range | New, works in the simulator |
+| Long exposures with BULB, interval series, start delay | New, works in the simulator |
+| **Merge** | |
+| HDR pictures (16-bit TIFF, JPEG) and 32-bit light (OpenEXR) | New, checked with calculated RAW files |
+| Focus stacking with correction of lens breathing | New, checked against the simulator's scene |
+| Time-lapse movies (HEVC, 10 bit) and star trails | New, works |
+| **Choose** | |
+| Filmstrip, grid and series view, stars as XMP for RAW files | New, works |
+| Freeze, stills, wipe comparison | Works |
+| **Measure and frame** | |
 | RGB parade, waveform, vectorscope, histogram, audio meters | Works, checked against a reference calculation |
 | Zebra, focus peaking, false color, LUTs, signal range correction | Works |
+| Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
 | Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Works |
-| Freeze, stills, wipe comparison | Works |
+| **Film** | |
 | Recording the incoming picture and sound on the Mac (HEVC, ProRes 422 LT) | Works in the simulator |
 | Picture from an HDMI capture card or USB webcam mode | Built, not tried with hardware |
-| Settings, release, copying RAW and JPEG over USB (switch on PHOTO) | Built, not tried with a camera |
-| Focus stacking, exposure brackets, interval shooting | Works in the simulator |
 | Control in VIDEO mode over the WFT-R10: recording, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
-| Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
 | Studio standards, checklist, slate and camera report | Works in the simulator |
 
 Photo and video are a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
@@ -88,13 +106,20 @@ Connect an N3 remote such as the RS-80N3 and press it. Does recording start? Use
 
 ### 4. Control over USB, switch on PHOTO
 
-1. Enter the camera's PIN, turn off its Wi-Fi, and connect it over USB.
-2. Choose “USB: Photo” and confirm the switch position.
-3. Are the settings complete? Do the dials on the camera still work?
-4. Change ISO, take a photo in RAW+JPEG, and check that both files arrive.
-5. Choose “Camera live view” in the picture menu. Does a picture appear?
-6. Try the focus buttons, then a stack with three frames.
-7. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
+Connecting, settings, release and copying RAW files already work. These steps are still open, in this order, because the first ones are the harmless ones:
+
+1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: Photo” and confirm the switch position.
+2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.
+3. Take a photo with the button on the camera. It should appear within a few seconds.
+4. Hold the burst button for two seconds, first with Low speed, then High speed, then High speed +. The camera has to stop when you let go. Compare the number of photos with the card.
+5. Take an exposure bracket with three photos and Merge to HDR.
+6. Try the focus arrows in Bracketing & Series, then mark a range and take five photos. Did the focus stay where the app put it?
+7. Set the camera to BULB and expose for five seconds, then for 40 seconds. Stop one exposure early.
+8. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst?
+9. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
+10. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+
+If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 
 If the connection fails, these commands show why. `--list-all-config` opens a remote control session on the camera, exactly like the app does.
 
@@ -117,9 +142,10 @@ swift test --sanitize=thread --scratch-path .build/tsan
 
 | Folder | Content |
 |---|---|
-| `Sources/CameraCore` | `CameraBackend` interface, simulator, capture sequences |
+| `Sources/CameraCore` | `CameraBackend` interface, simulator, brackets and series, connection report |
+| `Sources/Merging` | HDR, focus stacking, star trails and time-lapse movies, in Metal |
 | `Sources/Monitoring` | Picture sources, Metal pipeline, scopes, LUTs, movie recorder |
-| `Sources/BrowserRemote` | Control in VIDEO mode over the camera's web server, and the connection report |
+| `Sources/BrowserRemote` | Control in VIDEO mode over the camera's web server |
 | `Sources/USBLink` | USB camera backend and the connection to the helper process |
 | `Sources/GPhotoBridge`, `Sources/r5c-usb-helper` | libgphoto2 in a separate process, so a frozen camera cannot freeze the app |
 | `Sources/R5CRemote` | The SwiftUI app |
@@ -146,7 +172,7 @@ For a release, change the version in `scripts/build-app.sh`, `docs/index.html` a
 
 ## Credits
 
-Canon does not document Browser Remote. What the app knows about it comes from reading the work of [Julian Schroden](https://julianschroden.com/series/Exploring-the-Canon-Browser-Remote-API/1/) (C100 Mark II), [Bitfocus Companion](https://github.com/bitfocus/companion-module-canon-xf) (XF405, XF705) and [Canon Browser Remote Dashboard](https://github.com/bakedpanda/canon-browser-remote-dashboard). No code was taken over. The Canon Log 3 values were compared with the [colour-science](https://www.colour-science.org) library.
+Canon does not document Browser Remote. What the app knows about it comes from reading the work of [Julian Schroden](https://julianschroden.com/series/Exploring-the-Canon-Browser-Remote-API/1/) (C100 Mark II), [Bitfocus Companion](https://github.com/bitfocus/companion-module-canon-xf) (XF405, XF705) and [Canon Browser Remote Dashboard](https://github.com/bakedpanda/canon-browser-remote-dashboard). No code was taken over. Merging uses published methods: image alignment after Baker and Matthews, Laplacian pyramids after Burt and Adelson, and the guided filter of He, Sun and Tang. The Canon Log 3 values were compared with the [colour-science](https://www.colour-science.org) library.
 
 ## License
 

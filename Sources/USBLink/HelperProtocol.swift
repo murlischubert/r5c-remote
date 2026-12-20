@@ -8,19 +8,40 @@ public enum HelperRequest: Codable, Equatable, Sendable {
     case open(HelperCamera)
     case settings
     case set(name: String, value: String)
-    case capture
+    case capture(HelperFocus)
+    /// Presses the release and keeps it down until `release`. After `limit` seconds the helper lets go by itself, in case the app hangs.
+    /// Answers with files that were announced before.
+    case press(HelperHold, limit: Double)
+    case release
+    /// Files saved since the last question. Waits up to `limit` seconds for the first one.
+    case newFiles(limit: Double)
     case download(CapturedFile, path: String)
     /// Focus move as libgphoto2 names it: “Near 1” to “Far 3”.
     case focus(String)
     case preview
 }
 
+public enum HelperFocus: String, Codable, Sendable {
+    /// As the camera is set.
+    case usual
+    /// Without focusing, if the camera can do that.
+    case keep
+    /// Never with focusing, rather no photo at all.
+    case lock
+}
+
+public enum HelperHold: String, Codable, Sendable { case burst, bulb }
+
+/// What the camera offers besides its settings.
+public enum HelperFeature: String, Codable, Sendable { case focusDrive, release, bulb }
+
 public enum HelperReply: Codable, Equatable, Sendable {
     case done
     case cameras([HelperCamera])
-    case settings([HelperSetting], canDriveFocus: Bool)
+    case settings([HelperSetting], features: Set<HelperFeature>)
     case setting(HelperSetting)
-    case files([CapturedFile])
+    /// `missed` counts announcements whose details the camera was too busy to give. Those photos are only on the card.
+    case files([CapturedFile], missed: Int)
     /// The JPEG follows as payload.
     case picture
     case failure(String)

@@ -16,7 +16,13 @@ public protocol CameraBackend: Actor {
     func reload() async throws
     /// `nil` if the camera does not report its state.
     func status() async throws -> CameraStatus?
-    func capture() async throws -> CaptureResult
+    func capture(_ exposure: Exposure) async throws -> CaptureResult
+    /// Presses the release and keeps it down. The camera shoots at the speed of its drive mode until `endBurst`.
+    func startBurst() async throws
+    func endBurst() async throws
+    /// Files saved since the last question that no `capture` has returned, also from photos taken with the button on the camera.
+    /// Waits up to `limit` for the first one.
+    func newFiles(within limit: Duration) async throws -> [CapturedFile]
     /// Copies a file from the card to `destination`, which must not exist yet.
     func download(_ file: CapturedFile, to destination: URL) async throws
     func setRecording(_ recording: Bool) async throws
@@ -28,6 +34,10 @@ extension CameraBackend {
     public func step(_ key: SettingKey, up: Bool) async throws -> CameraSetting { throw CameraError.unsupported("steps for \(key.rawValue)") }
     public func reload() async throws {}
     public func status() async throws -> CameraStatus? { nil }
+    public func capture() async throws -> CaptureResult { try await capture(.standard) }
+    public func startBurst() async throws { throw CameraError.unsupported("continuous shooting") }
+    public func endBurst() async throws {}
+    public func newFiles(within limit: Duration) async throws -> [CapturedFile] { [] }
 
     public func download(_ file: CapturedFile, to destination: URL) async throws { throw CameraError.unsupported("file transfer") }
 

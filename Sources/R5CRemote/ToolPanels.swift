@@ -39,7 +39,7 @@ struct ToolSidebar: View {
                         case .exposure: ExposurePanel(model: model)
                         case .look: LookPanel(model: model)
                         case .framing: FramingPanel(model: model)
-                        case .automation: AutomationPanel(model: model)
+                        case .shooting: ShootingPanel(model: model)
                         case .session: SessionPanel(model: model)
                         }
                     }
@@ -271,78 +271,6 @@ private struct FramingPanel: View {
     }
 }
 
-private struct AutomationPanel: View {
-    @Bindable var model: AppModel
-
-    private static let english = Locale(identifier: "en_US")
-
-    private var bracketSpeeds: String {
-        guard let shutter = model.setting(.shutterSpeed), let values = try? model.bracketPlan.values(for: shutter), let first = values.first, let last = values.last else { return "–" }
-        return "\(first) to \(last)"
-    }
-
-    private var intervalDuration: String {
-        Duration.seconds(Double(max(0, model.intervalFrames - 1)) * max(0, model.intervalSeconds))
-            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated).locale(Self.english))
-    }
-
-    var body: some View {
-        if model.isSequenceRunning {
-            ToolSection(title: "Running") {
-                ProgressView(value: Double(model.progress?.completed ?? 0), total: Double(max(1, model.progress?.total ?? 1))).tint(Theme.accent)
-                Row(label: model.isCancelling ? "Returning to the start…" : "\(model.progress?.completed ?? 0) of \(model.progress?.total ?? 0) frames") {
-                    Button(model.isCancelling ? "Skip" : "Cancel") { model.cancelSequence() }.buttonStyle(FlatButtonStyle())
-                }
-            }
-        }
-        ToolSection(title: "Focus Stack") {
-            NumberField(label: "Frames", value: $model.stackPlan.frameCount, format: .number.locale(Self.english))
-            Row(label: "Direction") {
-                Picker("Direction", selection: $model.stackPlan.direction) {
-                    Text("Near to far").tag(FocusDirection.far)
-                    Text("Far to near").tag(FocusDirection.near)
-                }
-                .labelsHidden().controlSize(.small).fixedSize()
-            }
-            Row(label: "Step size") {
-                Picker("Step size", selection: $model.stackPlan.stepSize) {
-                    Text("Fine").tag(FocusStepSize.small)
-                    Text("Medium").tag(FocusStepSize.medium)
-                    Text("Coarse").tag(FocusStepSize.large)
-                }
-                .labelsHidden().controlSize(.small).fixedSize()
-            }
-            NumberField(label: "Steps per frame", value: $model.stackPlan.drivesPerFrame, format: .number.locale(Self.english))
-            NumberField(label: "Settle time (s)", value: $model.stackSettleSeconds, format: .number.locale(Self.english))
-            SwitchRow("Return to start", isOn: $model.stackPlan.returnToStart)
-            if let mode = model.setting(.focusMode)?.value, !mode.localizedCaseInsensitiveContains("manual") {
-                Note("AF operation is “\(mode)”. Set it or the lens to manual focus, otherwise the camera may refocus before every photo.")
-            }
-            Button("Start Focus Stack") { model.startFocusStack() }.buttonStyle(FlatButtonStyle(prominent: true))
-                .disabled(!model.has(.stillCapture) || !model.has(.focusDrive) || !model.isIdle)
-        }
-        ToolSection(title: "Exposure Bracket") {
-            Row(label: "Frames") {
-                Picker("Frames", selection: $model.bracketPlan.frameCount) { ForEach([3, 5, 7, 9], id: \.self) { Text("\($0)").tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            }
-            Row(label: "Step in shutter speeds") {
-                Stepper(value: $model.bracketPlan.step, in: 1...9) { Text("\(model.bracketPlan.step)").font(Theme.value).foregroundStyle(Theme.text) }.controlSize(.small)
-            }
-            Row(label: "Shutter") { Text(bracketSpeeds).font(Theme.value).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7) }
-            Button("Start Bracket") { model.startBracket() }.buttonStyle(FlatButtonStyle(prominent: true))
-                .disabled(!model.has(.stillCapture) || !model.isIdle || bracketSpeeds == "–")
-        }
-        ToolSection(title: "Interval") {
-            NumberField(label: "Frames", value: $model.intervalFrames, format: .number.locale(Self.english))
-            NumberField(label: "Interval (s)", value: $model.intervalSeconds, format: .number.locale(Self.english))
-            Row(label: "Duration") { Text(intervalDuration).font(Theme.value).foregroundStyle(Theme.text) }
-            Button("Start Interval") { model.startInterval() }.buttonStyle(FlatButtonStyle(prominent: true))
-                .disabled(!model.has(.stillCapture) || !model.isIdle)
-        }
-    }
-}
-
 private struct SessionPanel: View {
     @Bindable var model: AppModel
     @State private var freeBytes: Int64?
@@ -369,7 +297,7 @@ private struct SessionPanel: View {
         ToolSection(title: "Photos") {
             SwitchRow("Copy new photos to this Mac", isOn: $session.copiesPhotos)
             SwitchRow("Show new photos in the viewer", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)
-            Note("The original always stays on the camera's card. RAW files are copied unchanged.")
+            Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
         ToolSection(title: "Recording on This Mac") {
             Row(label: "Format") {

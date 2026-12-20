@@ -14,8 +14,9 @@ BEFORE YOU CONNECT A CAMERA
 Use USB control only while the camera's switch is on PHOTO. In VIDEO
 mode it can freeze the R5 C until you remove the battery.
 
-This is an early version. It has been tested with the built-in
-simulator, not yet with a real camera or capture card.
+This is an early version. Photo control over USB works with a real
+EOS R5 C. Control in VIDEO mode and capture cards have only been
+tested with the built-in simulator so far.
 
 Help, news and source code:
 https://murlischubert.github.io/r5c-remote/

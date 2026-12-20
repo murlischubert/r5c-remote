@@ -15,10 +15,15 @@ struct ContentView: View {
                 ToolSidebar(model: model)
                 Rectangle().fill(Theme.line).frame(width: 1)
                 VStack(spacing: 0) {
-                    ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    switch model.workspace {
+                    case .viewer: ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .grid: GridPane(model: model)
+                    case .series: SeriesPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     Hairline()
                     TransportBar(model: model)
-                    if model.bottomPanel != .hidden { BottomPanelView(model: model) }
+                    if model.showsFilmstrip { Filmstrip(model: model) }
+                    if model.showsScopes { ScopesArea(model: model) }
                 }
             }
             Hairline()

@@ -180,7 +180,7 @@ private actor MoodyCamera: CameraBackend {
     func disconnect() async {}
     func settings() async throws -> [CameraSetting] { [] }
     func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { throw CameraError.notConnected }
-    func capture() async throws -> CaptureResult { throw CameraError.notConnected }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { throw CameraError.notConnected }
     func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
     func liveViewFrame() async throws -> PixelFrame {

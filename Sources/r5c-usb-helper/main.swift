@@ -17,8 +17,22 @@ if let folder = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLas
 }
 
 let session = GPhotoSession()
+
+/// Waits for the next request. If none comes while the release is held down, the app has a problem, so the helper lets go itself,
+/// and tries again until the camera reacts.
+@MainActor func nextRequest() -> HelperRequest? {
+    while let deadline = session.releaseDeadline {
+        var input = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        // Rounded up, so that the time has really passed afterwards.
+        let left = max(0, (deadline - .now) / .milliseconds(1)) + 2
+        guard poll(&input, 1, Int32(min(left, Double(Int32.max)))) == 0 else { break }
+        session.releaseOverdue()
+    }
+    return try? HelperFraming.read(HelperRequest.self, from: .standardInput).message
+}
+
 // Ends when the app closes the pipe, also if the app crashes.
-while let (request, _) = try? HelperFraming.read(HelperRequest.self, from: .standardInput) {
+while let request = nextRequest() {
     let (reply, payload) = session.handle(request)
     do { try HelperFraming.write(reply, payload: payload, to: replies) } catch { break }
 }

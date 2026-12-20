@@ -93,7 +93,8 @@ public actor BackendLiveViewSource: VideoSource {
     }
 
     private var gate: Gate?
-    /// Single failed frames are normal, for example while the camera focuses.
+    /// Failed frames are normal, for example while the camera focuses or writes a long burst to its card.
+    /// The pauses get longer, so this covers about ten seconds.
     private static let toleratedFailures = 10
 
     deinit { task?.cancel() }
@@ -128,7 +129,7 @@ public actor BackendLiveViewSource: VideoSource {
                     } catch CameraError.deviceFailure(let reason) {
                         failures += 1
                         if failures >= Self.toleratedFailures { throw CameraError.deviceFailure(reason) }
-                        try await Task.sleep(for: .milliseconds(200))
+                        try await Task.sleep(for: .milliseconds(200 * failures))
                     }
                     if hasTestTone {
                         let count = Int((CMClockGetTime(host) - toneTime).seconds * AudioChunk.sampleRate)

@@ -52,7 +52,7 @@ public final class ConnectionLog: Sendable {
         }
     }
 
-    func add(path: String, status: Int, headers: [String: String], duration: Duration, body: Data) {
+    public func add(path: String, status: Int, headers: [String: String], duration: Duration, body: Data) {
         let known = headers.filter { ["server", "www-authenticate", "location", "content-type"].contains($0.key.lowercased()) }.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
         // Unexpected pages are the most telling part of a failed login.
         let text = String(data: body.prefix(Self.bodyLimit), encoding: .utf8) ?? "<\(body.count) bytes>"
@@ -70,7 +70,7 @@ public final class ConnectionLog: Sendable {
         return ([heading, "\(count) entries, times in seconds since the app was started"].filter { !$0.isEmpty } + lines).joined(separator: "\n\n") + "\n"
     }
 
-    static func clean(_ text: String, hiding words: Set<String>) -> String {
+    public static func clean(_ text: String, hiding words: Set<String>) -> String {
         var result = text
         // Values of private fields in JSON, and parameters in addresses.
         for (pattern, replacement) in [

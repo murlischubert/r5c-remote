@@ -23,7 +23,10 @@ body:
         - Settings and release over USB
         - Copying photos
         - Live view over USB
-        - Focus moves or stacking
+        - Continuous shooting
+        - Exposure bracket, HDR
+        - Focus moves or focus bracket
+        - Long exposure (BULB), interval series
         - N3 wired remote with the switch on VIDEO
         - Control over the WFT-R10 (please attach the connection report)
     validations: { required: true }

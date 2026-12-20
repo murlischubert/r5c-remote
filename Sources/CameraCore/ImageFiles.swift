@@ -47,11 +47,12 @@ extension PixelFrame {
                        bitmapInfo: CGBitmapInfo(rawValue: Self.layout), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    public func write(to url: URL, as type: UTType) throws {
+    /// `properties` are image metadata, with the keys of ImageIO.
+    public func write(to url: URL, as type: UTType, properties: [CFString: Any] = [:]) throws {
         guard let image = cgImage, let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: url])
         }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, properties.merging([kCGImageDestinationLossyCompressionQuality: 0.92]) { $1 } as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: url]) }
     }
 }

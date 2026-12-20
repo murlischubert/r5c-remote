@@ -386,5 +386,5 @@ public actor BrowserRemoteCamera: CameraBackend {
         return frame
     }
 
-    public func capture() async throws -> CaptureResult { throw CameraError.unsupported("still capture") }
+    public func capture(_ exposure: Exposure) async throws -> CaptureResult { throw CameraError.unsupported("still capture") }
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 – 2026-12-20
+
+Photo control over USB-C has been tested with a real R5 C. This version builds on it. The new functions have been tested with the simulator and with calculated RAW files, not yet with the camera.
+
+- **Continuous shooting:** a second button next to the release, or the release itself, shoots for as long as you hold it
+- **Exposure brackets** with 3 to 15 photos in steps of a third to three stops, in manual exposure and in Av, Tv and P, merged to a natural **HDR** picture and, if you like, a 32-bit OpenEXR file
+- **Focus brackets** over a range you mark with its near and far end, merged to one picture that is sharp everywhere, with correction of lens breathing
+- **Long exposures** in BULB with a countdown, and **interval series** with long exposures, start delay, time-lapse movie or star trails as a result
+- **Filmstrip, grid and series view:** series stay together, RAW and JPEG are one entry, stars and rejecting with single keys, saved as XMP next to RAW files
+- Photos taken with the button on the camera are copied too (not yet tried, the simulator has no such button)
+- Photos go to the card from the first moment, also if the button on the camera is pressed before the app has taken one
+- **View** and **Shooting** menus
+- Connecting over USB waits until macOS lets go of the camera
+- With formats that the camera driver does not know by name, the second file of RAW+JPEG is no longer missed
+- The connection report also covers USB
+- The About window names the author and links to the project
+
 ## 0.2.0 – 2026-12-20
 
 Control in VIDEO mode and everything around it. Built after the interface of related Canon cameras and tested against a simulated one, not yet with an R5 C.

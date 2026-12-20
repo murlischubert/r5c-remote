@@ -9,17 +9,45 @@ public final class GPhotoSession {
     private var camera: UnsafeMutablePointer<Camera>?
     private var savesToCard = false
     private var viewfinderIsOn = false
+    /// Set while the release is held down.
+    var held: (hold: HelperHold, usesButton: Bool, deadline: ContinuousClock.Instant)?
+    /// Files the camera has announced, but that no reply has contained yet.
+    private var unreported: [CapturedFile] = []
+    /// Names of the latest photos that replies have contained.
+    private var reported: [String] = []
+    /// Announcements whose details the camera was too busy to give.
+    private var missed = 0
+    /// How many files one photo had with each image format, and how often in a row there were fewer.
+    private var filesPerPhoto: [String: (count: Int, fewer: Int)] = [:]
+    /// Whether the camera takes photos without focusing, once that is known.
+    private var canKeepFocus: Bool?
 
     public init() {}
 
+    /// When the release has to be let go, `nil` if it is not held down.
+    public var releaseDeadline: ContinuousClock.Instant? { held?.deadline }
+
+    /// Lets go if nobody has asked for it in time, or if letting go has failed before.
+    public func releaseOverdue(within budget: Duration = .seconds(5)) {
+        if let held, held.deadline <= .now { try? release(within: budget) }
+    }
+
     public func handle(_ request: HelperRequest) -> (reply: HelperReply, payload: Data) {
+        // Short, because other requests have their own time limits in the app.
+        releaseOverdue(within: .seconds(1))
         do {
             switch request {
             case .detect: return (.cameras(try detect()), Data())
             case .open(let target): try open(target)
             case .settings: return (try readSettings(), Data())
             case .set(let name, let value): return (.setting(try set(name, to: value)), Data())
-            case .capture: return (.files(try capture()), Data())
+            case .capture(let focus): return (files(try capture(focus)), Data())
+            case .press(let hold, let limit):
+                try press(hold, limit: .seconds(limit))
+                defer { unreported = [] }
+                return (files(unreported), Data())
+            case .release: try release()
+            case .newFiles(let limit): return (files(try newFiles(within: .seconds(limit))), Data())
             case .download(let file, let path): try download(file, to: path)
             case .focus(let move): try driveFocus(move)
             case .preview: return (.picture, try preview())
@@ -32,13 +60,26 @@ public final class GPhotoSession {
         }
     }
 
+    private func files(_ files: [CapturedFile]) -> HelperReply {
+        defer { missed = 0 }
+        reported = Array((reported + files.map(\.stem)).suffix(400))
+        return .files(files, missed: missed)
+    }
+
     public func close() {
         guard let camera else { return }
+        try? release()
         gp_camera_exit(camera, context)
         gp_camera_free(camera)
         self.camera = nil
         savesToCard = false
         viewfinderIsOn = false
+        held = nil
+        unreported = []
+        reported = []
+        missed = 0
+        filesPerPhoto = [:]
+        canKeepFocus = nil
     }
 
     static func reply(for code: Int32) -> HelperReply {
@@ -90,6 +131,8 @@ public final class GPhotoSession {
         camera = new
         // Since 2.5.31, libgphoto2 locks the mode dial of some bodies, and others then ignore all dials (issue 1210).
         try? write("disablemodedial", "Off")
+        // Right away, because the first photo may be taken with the button on the camera.
+        try saveToCard()
     }
 
     private func readSettings() throws -> HelperReply {
@@ -97,11 +140,12 @@ public final class GPhotoSession {
         try check(gp_camera_get_config(try opened(), &root, context))
         guard let root else { throw GPhotoError(code: GP_ERROR) }
         defer { gp_widget_free(root) }
-        return .settings(try Widgets.settings(in: root), canDriveFocus: Widgets.contains("manualfocusdrive", in: root))
+        let features: [(String, HelperFeature)] = [("manualfocusdrive", .focusDrive), (Self.button, .release), ("bulb", .bulb)]
+        return .settings(try Widgets.settings(in: root), features: Set(features.filter { Widgets.contains($0.0, in: root) }.map(\.1)))
     }
 
     private func set(_ name: String, to value: String) throws -> HelperSetting {
-        try write(name, value)
+        try whileBusy { try write(name, value) }
         // The camera confirms changes with a delay, so give it up to a second.
         var current = try read(name)
         for _ in 0..<10 where current.value != value {
@@ -111,40 +155,174 @@ public final class GPhotoSession {
         return current
     }
 
-    private func capture() throws -> [CapturedFile] {
-        // Without this, libgphoto2 may keep the photo in the camera's memory, where it would be lost.
-        if !savesToCard {
-            let target = try read("capturetarget")
-            guard let card = target.choices.first(where: { $0.localizedCaseInsensitiveContains("card") }) else { throw GPhotoError(code: GP_ERROR_NOT_SUPPORTED) }
-            if target.value != card { try write("capturetarget", card) }
-            savesToCard = true
-        }
-        var path = CameraFilePath()
-        try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context))
-        let first = Self.file(path)
-        return [first] + additionalFiles(besides: first)
+    /// Without this, libgphoto2 may keep the photo in the camera's memory, where it would be lost.
+    private func saveToCard() throws {
+        guard !savesToCard else { return }
+        let target = try read("capturetarget")
+        guard let card = target.choices.first(where: { $0.localizedCaseInsensitiveContains("card") }) else { throw GPhotoError(code: GP_ERROR_NOT_SUPPORTED) }
+        if target.value != card { try write("capturetarget", card) }
+        savesToCard = true
     }
 
-    /// RAW+JPEG and recording to both cards announce their other files as events shortly after the first one.
-    private func additionalFiles(besides first: CapturedFile) -> [CapturedFile] {
+    private func capture(_ focus: HelperFocus) throws -> [CapturedFile] {
+        try release()
+        try saveToCard()
+        // libgphoto2 forgets all announcements before it takes a photo, and with them files of the photo before.
+        try keepAnnounced()
+        if focus != .usual, canKeepFocus != false {
+            let first = try captureWithButton()
+            canKeepFocus = canKeepFocus ?? (first != nil)
+            if let first { return try [first] + companions(of: first) }
+            // It has worked before, so something is wrong with this photo, and a second one would not help.
+            if canKeepFocus == true { throw CameraError.deviceFailure("The camera did not take the photo.") }
+        }
+        guard focus != .lock else {
+            throw CameraError.deviceFailure("The camera does not take photos without focusing first, which would spoil the series. Use Focus Bracketing in the Camera tool instead, if your camera lists it.")
+        }
+        var path = CameraFilePath()
+        try whileBusy { try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)) }
+        let first = Self.file(path)
+        return try [first] + companions(of: first)
+    }
+
+    /// Presses the release without autofocus. `nil` if the camera does not react.
+    private func captureWithButton() throws -> CapturedFile? {
+        guard try buttonChoice(["Press Full MF"]) != nil else { return nil }
+        do { try press(.burst, choices: ["Press Full MF"], limit: .seconds(10)) } catch let error as GPhotoError where error.code == GP_ERROR_NOT_SUPPORTED || error.code == GP_ERROR_BAD_PARAMETERS { return nil }
+        try release()
+        // Removing the noise of a long exposure takes as long as the exposure itself. In automatic modes, the camera does not name the speed.
+        let exposure = (try? read("shutterspeed")).flatMap { ShutterSpeed.seconds($0.value) } ?? 30
+        let deadline = ContinuousClock.now + .seconds(2 * exposure + 15)
+        while let file = try nextFile(until: deadline) {
+            // A second file of an earlier photo, or one the camera has announced late.
+            if reported.contains(file.stem) || unreported.contains(where: { $0.stem == file.stem }) { unreported.append(file) } else { return file }
+        }
+        return nil
+    }
+
+    /// RAW+JPEG and recording to both cards announce their other files shortly after the first one.
+    private func companions(of first: CapturedFile) throws -> [CapturedFile] {
+        let format = ["imageformat", "imageformatsd", "imageformatcf"].compactMap { try? read($0).value }.joined(separator: " / ")
+        // libgphoto2 does not know the names of all formats, so the photo before tells how many files to expect.
+        let known = filesPerPhoto[format], expected = known?.count ?? (format.contains("+") ? 2 : nil)
+        let deadline = ContinuousClock.now + .seconds(4)
         var files: [CapturedFile] = []
-        // “RAW + JPEG” and the like. The second file can take a while to be written.
-        let expectsPair = ["imageformat", "imageformatsd", "imageformatcf"].contains { (try? read($0))?.value.contains("+") == true }
-        let deadline = ContinuousClock.now + (expectsPair ? .seconds(4) : .milliseconds(1500))
-        while let camera, ContinuousClock.now < deadline {
-            var type = GP_EVENT_UNKNOWN, data: UnsafeMutableRawPointer?
-            guard gp_camera_wait_for_event(camera, 300, &type, &data, context) >= 0 else { break }
-            defer { free(data) }
-            if type == GP_EVENT_TIMEOUT {
-                if expectsPair && files.isEmpty { continue }
-                break
+        while files.count + 1 < expected ?? .max, let file = try nextFile(until: min(deadline, .now + (expected == nil ? .seconds(2) : .seconds(4)))) {
+            guard file != first, !files.contains(file) else { continue }
+            // Another name is another photo, as with continuous shooting.
+            if file.stem == first.stem { files.append(file) } else { unreported.append(file) }
+        }
+        // One late file is no reason to expect fewer from now on, but three in a row mean that the camera is set differently.
+        let count = files.count + 1, fewer = count < known?.count ?? 0 ? (known?.fewer ?? 0) + 1 : 0
+        filesPerPhoto[format] = fewer == 0 || fewer == 3 ? (count, 0) : (known?.count ?? count, fewer)
+        return files
+    }
+
+    // MARK: - Holding the release
+
+    private static let button = "eosremoterelease"
+    private static let letGo = ["Release", "Release Full"]
+
+    /// Names of libgphoto2 2.5.34, then those of earlier versions.
+    private func buttonChoice(_ names: [String]) throws -> String? {
+        guard let choices = try? read(Self.button).choices else { return nil }
+        return names.first(where: choices.contains)
+    }
+
+    private func press(_ hold: HelperHold, limit: Duration) throws {
+        try release()
+        try saveToCard()
+        try keepAnnounced()
+        try press(hold, choices: hold == .bulb ? ["Press Full MF", "Press Full"] : ["Press Full AF", "Press Full"], limit: limit)
+    }
+
+    private func press(_ hold: HelperHold, choices: [String], limit: Duration) throws {
+        // Noted first: a press that fails half way has to be taken back too.
+        held = (hold, hold == .burst, .now + limit)
+        do {
+            if hold == .bulb {
+                do { return try whileBusy { try write("bulb", "On") } } catch let error as GPhotoError where Self.reply(for: error.code) != .lost {
+                    // Some bodies only open the shutter with the button.
+                    held?.usesButton = true
+                }
             }
-            if type == GP_EVENT_FILE_ADDED, let data {
-                let file = Self.file(data.load(as: CameraFilePath.self))
-                if file != first && !files.contains(file) { files.append(file) }
+            guard let press = try buttonChoice(choices) else { throw GPhotoError(code: GP_ERROR_NOT_SUPPORTED) }
+            try whileBusy { try write(Self.button, press) }
+        } catch {
+            try? release()
+            throw error
+        }
+    }
+
+    /// A release that stays down would fill the card, so failing is never the end: the release stays noted,
+    /// and the helper tries again every second until it works or the connection is gone.
+    private func release(within budget: Duration = .seconds(8)) throws {
+        guard let held else { return }
+        let end = ContinuousClock.now + budget
+        while true {
+            do {
+                try write(held.usesButton ? Self.button : "bulb", held.usesButton ? buttonChoice(Self.letGo) ?? "Release" : "Off")
+                self.held = nil
+                return
+            } catch let error as GPhotoError {
+                if Self.reply(for: error.code) == .lost {
+                    self.held = nil
+                    throw error
+                }
+                if .now >= end {
+                    self.held?.deadline = .now + .seconds(1)
+                    throw CameraError.deviceFailure("The camera does not react to letting go of the release. The app keeps trying. Switch the camera off if it does not stop.")
+                }
+                usleep(50_000)
             }
         }
+    }
+
+    /// Right after a photo, the camera may refuse a command for a moment.
+    private func whileBusy(_ action: () throws -> Void) throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            do { return try action() } catch let error as GPhotoError where error.code == GP_ERROR_CAMERA_BUSY && .now < deadline { usleep(50_000) }
+        }
+    }
+
+    // MARK: - Announced files
+
+    private func newFiles(within limit: Duration) throws -> [CapturedFile] {
+        var files = unreported
+        unreported = []
+        var deadline = files.isEmpty ? ContinuousClock.now + limit : .now
+        while files.count < 100, let file = try nextFile(until: deadline) {
+            if !files.contains(file) { files.append(file) }
+            deadline = .now
+        }
         return files
+    }
+
+    private func keepAnnounced() throws {
+        while let file = try nextFile(until: .now) { if !unreported.contains(file) { unreported.append(file) } }
+    }
+
+    /// The next file the camera announces, `nil` if none does in time. Reads what is already waiting in any case.
+    private func nextFile(until deadline: ContinuousClock.Instant) throws -> CapturedFile? {
+        // Other announcements must not keep this going forever.
+        let end = max(deadline, .now) + .milliseconds(500)
+        while .now < end {
+            let left = max(0, (deadline - .now) / .milliseconds(1))
+            var type = GP_EVENT_UNKNOWN, data: UnsafeMutableRawPointer?
+            let code = gp_camera_wait_for_event(try opened(), Int32(min(left, 300)), &type, &data, context)
+            defer { free(data) }
+            if code < 0 {
+                if Self.reply(for: code) == .lost { throw GPhotoError(code: code) }
+                // The announcement is used up, although the camera did not say more about the file.
+                missed += 1
+                usleep(20_000)
+                continue
+            }
+            if type == GP_EVENT_FILE_ADDED, let data { return Self.file(data.load(as: CameraFilePath.self)) }
+            if type == GP_EVENT_TIMEOUT, left == 0 { return nil }
+        }
+        return nil
     }
 
     private func download(_ file: CapturedFile, to path: String) throws {
@@ -172,7 +350,7 @@ public final class GPhotoSession {
     private func driveFocus(_ move: String) throws {
         // Canon cameras normally accept focus moves only with live view running.
         if !viewfinderIsOn { viewfinderIsOn = (try? write("viewfinder", "On")) != nil }
-        try write("manualfocusdrive", move)
+        try whileBusy { try write("manualfocusdrive", move) }
     }
 
     private func preview() throws -> Data {
@@ -208,7 +386,11 @@ public final class GPhotoSession {
         }
     }
 
+    /// Takes the place of the camera in tests.
+    var writer: ((_ name: String, _ value: String) throws -> Void)?
+
     private func write(_ name: String, _ value: String) throws {
+        if let writer { return try writer(name, value) }
         try withWidget(name) { widget in
             try Widgets.write(value, to: widget)
             try check(gp_camera_set_single_config(try opened(), name, widget, context))

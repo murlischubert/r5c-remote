@@ -36,7 +36,7 @@ private actor BodyCamera: CameraBackend {
         commands.append(recording ? "start" : "stop")
         isRecording = recording
     }
-    func capture() async throws -> CaptureResult { throw CameraError.unsupported("still capture") }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { throw CameraError.unsupported("still capture") }
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
 }
 

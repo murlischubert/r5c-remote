@@ -16,6 +16,10 @@ public struct SettingKey: RawRepresentable, Hashable, Sendable {
     public static let whiteBalance = SettingKey(rawValue: "whitebalance")
     public static let focusMode = SettingKey(rawValue: "focusmode")
     public static let battery = SettingKey(rawValue: "batterylevel")
+    public static let exposureMode = SettingKey(rawValue: "autoexposuremode")
+    public static let modeDial = SettingKey(rawValue: "autoexposuremodedial")
+    public static let exposureCompensation = SettingKey(rawValue: "exposurecompensation")
+    public static let driveMode = SettingKey(rawValue: "drivemode")
     // VIDEO mode. `shutterSpeed` holds the shutter value there too, as angle, speed or frequency.
     public static let shutterMode = SettingKey(rawValue: "shuttermode")
     public static let isoMode = SettingKey(rawValue: "isomode")
@@ -74,8 +78,8 @@ public struct CameraSetting: Identifiable, Equatable, Sendable {
         self.format = format ?? (key == .aperture ? .aperture : .plain)
     }
 
-    public func with(value: String) -> CameraSetting {
-        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly, isStepped: isStepped, format: format)
+    public func with(value: String, isReadOnly: Bool? = nil) -> CameraSetting {
+        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly ?? self.isReadOnly, isStepped: isStepped, format: format)
     }
 }
 
@@ -126,6 +130,10 @@ public struct CameraCapabilities: OptionSet, Sendable {
     public static let liveView = CameraCapabilities(rawValue: 1 << 3)
     public static let focusDrive = CameraCapabilities(rawValue: 1 << 4)
     public static let fileTransfer = CameraCapabilities(rawValue: 1 << 5)
+    /// The release can be held down, for continuous shooting.
+    public static let burst = CameraCapabilities(rawValue: 1 << 6)
+    /// The shutter can be opened and closed at will, if the camera is in BULB mode.
+    public static let bulb = CameraCapabilities(rawValue: 1 << 7)
 }
 
 public struct CameraInfo: Equatable, Sendable {
@@ -149,6 +157,21 @@ public struct CapturedFile: Codable, Hashable, Sendable {
         self.folder = folder
         self.name = name
     }
+
+    /// The same for all files of one photo: RAW and JPEG, or copies on both cards.
+    public var stem: String { (name as NSString).deletingPathExtension }
+}
+
+/// How a photo is taken.
+public enum Exposure: Hashable, Sendable {
+    /// With the settings of the camera, which focuses first if autofocus is on.
+    case standard
+    /// With the settings of the camera, if possible without focusing again, so that a series stays consistent.
+    case keepingFocus
+    /// With the settings of the camera, and never with focusing: the app has put the focus where it is.
+    case lockedFocus
+    /// The shutter stays open this long. The camera has to be in BULB mode.
+    case bulb(Duration)
 }
 
 /// One release. RAW+JPEG or recording to both cards produces several files.
@@ -163,7 +186,34 @@ public struct CaptureResult: Equatable, Sendable {
     }
 }
 
+extension [CameraSetting] {
+    /// The shutter opens and closes with the release. On the R5 C, BULB is a mode of its own.
+    public var isBulb: Bool { contains { [.exposureMode, .modeDial, .shutterSpeed].contains($0.key) && $0.value.lowercased() == "bulb" } }
+}
+
+public enum DriveMode {
+    /// Canon's names for the words of libgphoto2.
+    public static let names = [
+        "Super high speed continuous shooting": "High speed +", "Continuous high speed": "High speed", "Continuous low speed": "Low speed",
+        "Timer 10 sec": "Self-timer 10 s", "Timer 2 sec": "Self-timer 2 s", "Continuous timer": "Self-timer, series",
+    ]
+
+    /// Modes that keep shooting while the release is held, fastest first.
+    public static func burstModes(_ choices: [String]) -> [String] {
+        func rank(_ name: String) -> Int { name.contains("super") ? 0 : name.contains("high") || name.contains(" hs ") ? 1 : name.contains("low") || name.contains(" ls ") ? 3 : 2 }
+        return choices.filter { $0.lowercased().contains("continuous") && !$0.lowercased().contains("timer") }
+            .enumerated().sorted { (rank($0.element.lowercased()), $0.offset) < (rank($1.element.lowercased()), $1.offset) }.map(\.element)
+    }
+}
+
 public enum ShutterSpeed {
+    /// The value closest to `seconds`, if there is one within a fifth of a stop.
+    public static func closest(to seconds: Double, in choices: [String]) -> String? {
+        guard seconds > 0 else { return nil }
+        let distances = choices.compactMap { choice in self.seconds(choice).map { (choice, abs(log2($0 / seconds))) } }
+        return distances.min { $0.1 < $1.1 }.flatMap { $0.1 <= 0.2 ? $0.0 : nil }
+    }
+
     /// Seconds for values such as “1/125” or “0.5”, `nil` for “Auto” or “Bulb”.
     public static func seconds(_ value: String) -> Double? {
         let parts = value.split(separator: "/", omittingEmptySubsequences: false).map { Double($0) }

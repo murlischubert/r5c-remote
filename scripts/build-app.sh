@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds dist/R5C Remote.app (release, ad-hoc signed) with everything it needs inside.
 set -euo pipefail
-version=0.2.0
+version=0.3.0
 root=${0:A:h:h}
 app="$root/dist/R5C Remote.app"
 contents="$app/Contents"
@@ -55,13 +55,13 @@ cat > "$contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSHumanReadableCopyright</key><string>Copyright © 2026 R5C Remote contributors. MIT License.</string>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 murlischubert and contributors. MIT License.</string>
 <key>NSCameraUsageDescription</key><string>Shows the picture of your camera from an HDMI capture card or over USB.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Connects to the web server of your camera, to control it in VIDEO mode.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

@@ -1,5 +1,6 @@
 import AppKit
 import BrowserRemote
+import CameraCore
 import SwiftUI
 import WebKit
 

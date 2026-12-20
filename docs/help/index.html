@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>R5C Remote Help</title>
-<meta name="description" content="Manual for R5C Remote: setting up the Canon EOS R5 C, HDMI and USB, scopes, LUTs, focus stacking and troubleshooting.">
+<meta name="description" content="Manual for R5C Remote: setting up the Canon EOS R5 C, HDMI and USB, scopes, LUTs, HDR and focus brackets, time-lapse and troubleshooting.">
 <link rel="canonical" href="https://murlischubert.github.io/r5c-remote/help/">
 <link rel="icon" href="../img/icon.png">
 <link rel="stylesheet" href="../style.css">
@@ -16,7 +16,8 @@
   <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
   <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#video">Control in VIDEO</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
-  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#recording">Recording on the Mac</a><a href="#stack">Focus stacking</a><a href="#bracket">Exposure bracket</a><a href="#interval">Interval</a>
+  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#recording">Recording on the Mac</a>
+  <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#interval">Interval, astro, time-lapse</a><a href="#merge">Merging</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
 <main>
@@ -24,7 +25,7 @@
   <h1>First steps</h1>
   <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>The app has not been tested with a real R5 C yet. Try it before you rely on it for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>Photo control over USB has been tested with a real R5 C: settings, release and copying RAW files. Control in VIDEO mode, capture cards and the functions that are new in version 0.3 have only been tested with the simulator. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
 </section>
 <section id="install">
   <h2>Install and update</h2>
@@ -52,9 +53,10 @@
   <h2>The window</h2>
   <div class="scroll"><table><tbody>
     <tr><th>Top bar</th><td>Camera, picture and sound source on the left. ISO, shutter, iris and white balance in the middle: click a value to change it. Recording time and battery on the right.</td></tr>
-    <tr><th>Tools</th><td>The icons on the left edge: Camera, Cinema Setup, Exposure &amp; Focus Aids, Look, Framing, Automation and Session.</td></tr>
-    <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. Release or record button and recording on the Mac in the middle. Focus moves and zoom on the right.</td></tr>
-    <tr><th>Scopes and browser</th><td>Switch between the two at the bottom, drag the upper edge to change the height, or click the highlighted icon to hide the area.</td></tr>
+    <tr><th>Tools</th><td>The icons on the left edge: Camera, Bracketing &amp; Series, Cinema Setup, Exposure &amp; Focus Aids, Look, Framing and Session.</td></tr>
+    <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. In the middle the release with the burst button next to it, or the record button, and recording on the Mac. Focus moves and zoom on the right.</td></tr>
+    <tr><th>Filmstrip</th><td>All photos of the session, with series kept together. The switch on its left changes between viewer, grid and series. See <a href="#filmstrip">Filmstrip and views</a>.</td></tr>
+    <tr><th>Scopes</th><td>Below the filmstrip. Drag the upper edge to change the height. The icons in the transport bar hide scopes and filmstrip.</td></tr>
     <tr><th>Status bar</th><td>Last action on the left. Clipped share, picture size and frame rate on the right.</td></tr>
   </tbody></table></div>
 </section>
@@ -98,7 +100,7 @@
   <ol>
     <li>Set the switch to PHOTO, switch off Wi-Fi in the camera, and enter the password if the camera asks for it.</li>
     <li>Connect the camera with a USB data cable. Quit Photos, Image Capture, Preview and EOS Utility.</li>
-    <li>Choose <strong>USB: Photo</strong> and confirm the switch position.</li>
+    <li>Choose <strong>USB: Photo</strong> and confirm the switch position. macOS looks at every new camera itself first, so the app tries again for a few seconds.</li>
   </ol>
   <p>The Camera tool shows every setting your camera offers. Step through values with the arrows or click a value for the full list. Text such as the copyright line is sent when you press Return. Changes you make on the camera itself appear within a few seconds; choose Camera › Reload Settings to see them at once.</p>
   <p>Disconnect before you unplug the cable. The app does this by itself when you quit it or when the Mac goes to sleep. A session that is cut off in the middle can leave the camera blocked.</p>
@@ -185,7 +187,7 @@
 <section id="stills">
   <h2>Freeze and compare</h2>
   <p><strong>Freeze Picture</strong> holds the current frame. All aids and scopes keep working on it. Recording and the clean output continue with the live picture.</p>
-  <p><strong>Grab Still</strong> saves the picture as a PNG file with the LUT but without aids, and makes it the reference. Turn on <strong>Compare</strong> and drag the edge to wipe between reference and live picture. In the browser, right-click any photo and choose Compare with Live Picture to use it instead.</p>
+  <p><strong>Grab Still</strong> saves the picture as a PNG file with the LUT but without aids, and makes it the reference. Turn on <strong>Compare</strong> and drag the edge to wipe between reference and live picture. In the filmstrip, right-click any photo and choose Compare with Live Picture to use it instead.</p>
   <p>A red notice appears if the source is connected but has stopped sending pictures.</p>
 </section>
 <section id="output">
@@ -194,34 +196,83 @@
 </section>
 <section id="photos">
   <h2>Photos and RAW</h2>
-  <p>Choose RAW, cRAW, JPEG or a combination under Image in the Camera tool. With <strong>Copy new photos to this Mac</strong> in the Session tool, every new file is copied unchanged, RAW files included. The original stays on the card. During fast sequences, copying continues in the background, and the app asks before you quit too early.</p>
-  <p>Click a photo in the browser to open it in the viewer with all aids and scopes. RAW files are developed by macOS for this view; the file itself is not changed. An SD card symbol marks photos that are only on the card, and a warning triangle marks failed copies. Right-click to copy them again.</p>
+  <p>Choose RAW, cRAW, JPEG or a combination under Image in the Camera tool. With <strong>Copy new photos to this Mac</strong> in the Session tool, every new file is copied unchanged, RAW files included. The original stays on the card. During fast series, copying continues in the background, and the app asks before you quit too early.</p>
+  <p>Photos you take with the button on the camera are copied too. They appear within a few seconds.</p>
   <p>Files go to a folder per day, by default in Pictures › R5C Remote. Existing files are never overwritten, and the app never deletes files.</p>
+</section>
+<section id="filmstrip">
+  <h2>Filmstrip and views</h2>
+  <p>The filmstrip shows everything from this session in the order it was taken. RAW and JPEG of the same photo are one entry. Photos of a burst, bracket or interval series share a frame with a title; click the arrow to fold a long series into one picture.</p>
+  <p>The switch on the left of the filmstrip, also in the View menu, changes what fills the window:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Viewer</th><td>The live picture or one photo, with all aids and scopes</td></tr>
+    <tr><th>Grid</th><td>All photos as a contact sheet, for choosing. The slider changes the size.</td></tr>
+    <tr><th>Series</th><td>All frames of one series side by side, as large as the window allows</td></tr>
+  </tbody></table></div>
+  <p>Click a photo to mark it, double-click to open it in the viewer. The arrow keys move on, <kbd>1</kbd> to <kbd>5</kbd> give stars, <kbd>0</kbd> clears them, and <kbd>X</kbd> rejects a photo. The filter then shows only your choice. Rejected photos are never deleted.</p>
+  <p>For RAW files, stars are saved as an XMP file next to the photo. Lightroom, Bridge and Capture One read them, depending on their settings. The app leaves XMP files alone that another program has written. Stars on JPEG files only last until you quit.</p>
+  <p>An SD card symbol marks photos that are only on the card, and a warning triangle marks failed copies. Right-click to copy them again.</p>
 </section>
 <section id="recording">
   <h2>Recording on the Mac</h2>
   <p>The <strong>Mac</strong> button next to the release records the incoming picture as a QuickTime movie, without LUT and aids. It works with every picture source and does not touch the camera. Choose HEVC for small files or ProRes 422 LT for editing in the Session tool.</p>
   <p>Use it as a proxy or backup. The camera's own recording has more resolution and color depth: the app records 8 bit. The movie is written in fragments, so a crash costs a few seconds at most. Recording stops by itself when the disk is almost full, when the picture format changes, or when you change the picture or sound source. What has been recorded is kept.</p>
 </section>
-<section id="stack">
-  <h2>Focus stacking</h2>
-  <ol>
-    <li>Use a tripod, manual exposure and manual focus. With autofocus on, the camera may refocus before every photo.</li>
-    <li>Drive focus to the nearest point that should be sharp.</li>
-    <li>In the Automation tool, set the number of frames, direction and step size.</li>
-    <li>Start with few frames and check how far one step moves. This depends on the lens.</li>
-    <li>Choose <strong>Start Focus Stack</strong>, and merge the photos later in software of your choice.</li>
-  </ol>
-  <p>Settle time is the pause before each photo so vibrations can die down. When the stack ends or you cancel it, focus returns to the start; choose Skip to leave it where it is. The return is close but not exact, because lenses have some play.</p>
-  <p>If focus moves over USB do not work with your camera, try Focus Bracketing in the Camera tool. The camera then does the stack by itself.</p>
+<section id="shooting">
+  <h2>Bracketing and series</h2>
+  <p>The <strong>Bracketing &amp; Series</strong> tool holds everything that takes more than one photo, or one very long one. It works with the switch on PHOTO. While a series is running, the release turns into a stop button with the progress around it. Stopping is always safe: the app puts back the exposure, focus and drive mode it has changed.</p>
+  <p>Use a tripod for brackets, and take one series before an important job. How a camera reacts depends on its settings, its lens and the speed of the card.</p>
+</section>
+<section id="burst">
+  <h2>Continuous shooting</h2>
+  <p>Hold the <strong>burst button</strong> next to the release. The camera shoots until you let go. Holding the release itself for half a second does the same, and a short click takes one photo. The counter on the button shows how many photos have arrived.</p>
+  <p>Choose the speed in the Bracketing &amp; Series tool. High speed + takes up to 12 photos per second, High speed about 8 and Low speed about 3; with the electronic shutter, the camera always shoots at up to 20. The app sets the drive mode for the burst and puts it back afterwards. If the drive mode on the camera is already right, the burst starts without delay.</p>
+  <p>The camera keeps writing to its card for a while after a long burst, so the last photos can take some seconds to appear. For safety, a burst ends after 30 seconds, when you switch to another app, and when the connection breaks. If the camera does not react to letting go, the app keeps trying every second and tells you. Switch the camera off if it does not stop; the photos are on the card.</p>
 </section>
 <section id="bracket">
-  <h2>Exposure bracket</h2>
-  <p>Set the camera to manual exposure with a fixed shutter speed. The bracket changes only the shutter, centered on the current value. The step counts entries in the camera's list: with third stops, 3 equals one stop. The original shutter speed is restored at the end, also if you cancel.</p>
+  <h2>Exposure bracket and HDR</h2>
+  <ol>
+    <li>Set the exposure for the middle of the picture. In manual exposure (M), choose a fixed ISO.</li>
+    <li>Choose the number of photos and the step. The scale shows the frames, and the shutter speeds of the darkest and the brightest one.</li>
+    <li>Switch on <strong>Merge to HDR</strong> if you want a finished picture right away.</li>
+    <li>Choose <strong>Start Exposure Bracket</strong>.</li>
+  </ol>
+  <p>In M the bracket changes the shutter speed only. In Av, Tv and P it uses exposure compensation, which reaches three stops to each side. The camera focuses once before the first photo. The original value is restored at the end, also if you stop.</p>
+</section>
+<section id="stack">
+  <h2>Focus bracket</h2>
+  <ol>
+    <li>Use a tripod and manual exposure. Leave the switch on the lens on AF, so that the app can move the focus.</li>
+    <li>Choose a step size. Focus on the nearest part that has to be sharp and click <strong>Near end</strong>.</li>
+    <li>Move the focus to the farthest part with the arrows in the tool and click <strong>Far end</strong>.</li>
+    <li>Enter the number of photos. They are spread evenly over the range.</li>
+    <li>Switch on <strong>Merge for full sharpness</strong> if you like, and start.</li>
+  </ol>
+  <p>Canon only allows moves relative to the current position, so the range is counted in steps of one size. Another step size, a turn of the focus ring or autofocus makes the count worthless; mark the range again then. Without a range, the series starts where the focus is and moves by a fixed number of steps per photo.</p>
+  <p>Settle time is the pause before each photo so vibrations can die down. At the end, focus returns to where it was; choose Skip to leave it where it is. The return is close but not exact, because lenses have some play.</p>
+  <p>How far one step moves depends on the lens. If the merged picture has soft stripes, use more photos or a smaller aperture such as f/5.6 to f/11. If focus moves over USB do not work with your lens, try Focus Bracketing in the Camera tool. The camera then does the series by itself.</p>
+</section>
+<section id="long">
+  <h2>Long exposure</h2>
+  <p>Enter the time in seconds. Up to 30 seconds the app uses the shutter speeds of the camera. For more, set the mode of the camera to <strong>BULB</strong>; the app then opens and closes the shutter itself and shows a countdown. Stopping closes the shutter early and keeps the photo.</p>
+  <p>If long exposure noise reduction is on, the camera needs the same time again before the photo appears. There is no live view while the shutter is open.</p>
 </section>
 <section id="interval">
-  <h2>Interval</h2>
-  <p>Set the number of frames and the time between them. If an exposure takes longer than the interval, the app skips to the next regular time. A single failed photo does not end the sequence, three in a row do. The Mac stays awake until the sequence is done. Use external power, and turn off Auto Power Off on the camera.</p>
+  <h2>Interval, astro and time-lapse</h2>
+  <p>Set the number of photos and the time between them. With <strong>Long exposure</strong>, every photo is exposed for the time you enter, followed by a short pause. The tool shows how long the series takes and how long the movie will be.</p>
+  <p>Under <strong>Result</strong>, choose a time-lapse movie (HEVC with 10 bits, up to 3840 pixels wide) or star trails, which keep the brightest value of every pixel. You can stop at any time: the result is made from the photos taken until then.</p>
+  <p>If an exposure takes longer than the interval, the app skips to the next regular time. A single failed photo does not end the series, three in a row do. The Mac stays awake until the series is done. Use external power, turn off Auto Power Off on the camera, and for star trails use a pause of one second or less and no noise reduction, so the lines have no gaps.</p>
+</section>
+<section id="merge">
+  <h2>Merging</h2>
+  <p>Merging runs in the background on the graphics processor, so you can keep shooting. It needs up to 3 GB of free memory for photos with 45 megapixels, however long the series is. Progress is shown above the filmstrip. To merge a series later, click the wand above it, use the buttons in the series view, or the Shooting menu. If photos are still on the card, they are copied first.</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>HDR</th><td>Measures the light of the scene from all frames, then gives bright areas less exposure and dark ones more. Edges stay clean, without halos. Things that move between the frames can appear twice.</td></tr>
+    <tr><th>Focus</th><td>Takes every detail from the frame that shows it sharpest, and averages smooth areas, which lowers the noise. It corrects the small change of the picture angle that most lenses have while focusing.</td></tr>
+    <tr><th>Star trails</th><td>Keeps the brightest value of each pixel. The frames are not moved.</td></tr>
+  </tbody></table></div>
+  <p>The result is a new file next to the photos: TIFF with 16 bits or JPEG, in Display P3. RAW files are used if there are any, developed by macOS, all with the same white balance. The originals are never changed.</p>
+  <p><strong>Also save 32-bit light (EXR)</strong> writes an OpenEXR file with the measured light in proportion to the scene, without any tone curve. Use it in DaVinci Resolve, Affinity Photo, Photoshop or Nuke, or to light 3D scenes.</p>
 </section>
 <section id="keys">
   <h2>Keyboard shortcuts</h2>
@@ -231,17 +282,20 @@
     <tr><th>Record on this Mac</th><td><kbd>⌥ ⌘ R</kbd></td></tr>
     <tr><th>Set studio standards</th><td><kbd>⇧ ⌘ D</kbd></td></tr>
     <tr><th>Focus nearer, farther</th><td><kbd>⌥ ⌘ ←</kbd> <kbd>⌥ ⌘ →</kbd></td></tr>
-    <tr><th>Cancel sequence</th><td><kbd>⌘ .</kbd></td></tr>
+    <tr><th>Start exposure bracket, focus bracket, interval</th><td><kbd>⇧ ⌘ E</kbd> <kbd>⇧ ⌘ F</kbd> <kbd>⌥ ⌘ I</kbd></td></tr>
+    <tr><th>Stop series</th><td><kbd>⌘ .</kbd></td></tr>
     <tr><th>Reload settings</th><td><kbd>⇧ ⌘ R</kbd></td></tr>
     <tr><th>Freeze, back to live</th><td><kbd>⌘ L</kbd></td></tr>
-    <tr><th>Newer, older photo</th><td><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd></td></tr>
+    <tr><th>Viewer, grid, series</th><td><kbd>⌥ ⌘ 1</kbd> <kbd>⌥ ⌘ 2</kbd> <kbd>⌥ ⌘ 3</kbd></td></tr>
+    <tr><th>Previous, next photo</th><td><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd>, or <kbd>←</kbd> <kbd>→</kbd> after clicking a photo</td></tr>
+    <tr><th>Stars, clear, reject</th><td><kbd>1</kbd> to <kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd> after clicking a photo</td></tr>
     <tr><th>Grab still</th><td><kbd>⌘ G</kbd></td></tr>
     <tr><th>Compare with reference</th><td><kbd>⌥ ⌘ C</kbd></td></tr>
     <tr><th>Zebra</th><td><kbd>⌥ ⌘ Z</kbd></td></tr>
     <tr><th>Focus peaking</th><td><kbd>⌥ ⌘ P</kbd></td></tr>
     <tr><th>False color</th><td><kbd>⌥ ⌘ F</kbd></td></tr>
     <tr><th>LUT on or off, import LUTs</th><td><kbd>⌥ ⌘ L</kbd> <kbd>⇧ ⌘ I</kbd></td></tr>
-    <tr><th>Scopes, browser</th><td><kbd>⌥ ⌘ S</kbd> <kbd>⌥ ⌘ B</kbd></td></tr>
+    <tr><th>Scopes, filmstrip</th><td><kbd>⌥ ⌘ S</kbd> <kbd>⌥ ⌘ B</kbd></td></tr>
     <tr><th>Clean output window</th><td><kbd>⌥ ⌘ O</kbd></td></tr>
     <tr><th>Zoom to fit, 1:1, 2:1</th><td><kbd>⌘ 0</kbd> <kbd>⌘ 1</kbd> <kbd>⌘ 2</kbd></td></tr>
     <tr><th>Help</th><td><kbd>⌘ ?</kbd></td></tr>
@@ -270,6 +324,8 @@
     <li>If the camera gets too hot, it ends the network connection by itself.</li>
     <li>If it still fails, use Camera › Canon's Browser Remote Page and save a connection report.</li>
   </ul>
+  <h3>A burst takes only one photo, or photos are missing</h3>
+  <p>The photos are on the card in any case. Check that the drive mode can be changed in the Camera tool, and that the lens can focus: without focus, the camera does not shoot. Then choose Camera › Save Connection Report and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">send it to us</a>. It lists commands, replies and settings, but no names, serial numbers or photos.</p>
   <h3 id="access">No access to video devices or sound</h3>
   <p>Open System Settings › Privacy &amp; Security and allow R5C Remote under Camera, and under Microphone if you record sound. Then start the app again.</p>
   <h3>The capture card is there, but the picture stays black</h3>

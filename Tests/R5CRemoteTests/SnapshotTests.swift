@@ -40,16 +40,64 @@ func snapshots() async throws {
     model.options.peaking = true
     try await save("photo")
     model.options.peaking = false
-    model.bottomPanel = .browser
-    model.tool = .automation
-    model.bracketPlan = BracketPlan(frameCount: 7, step: 1)
+    model.showsScopes = false
+    // Switches are drawn with the state they had when they appeared.
+    (model.plan.mergesExposures, model.plan.mergesFocus) = (true, true)
+    model.tool = .shooting
+
+    // A single photo, then an exposure bracket that is merged.
+    model.capture()
+    try await eventually("captured") { model.isIdle && model.session.items.first?.url != nil }
+    model.plan.bracketFrames = 7
+    model.plan.bracketThirds = 3
     model.startBracket()
-    try await eventually("bracket copied") { model.session.items.count == 7 && model.session.items.allSatisfy { $0.url != nil } && model.isIdle }
-    model.show(model.session.items[2])
-    try await eventually("photo shown") { model.viewing != .live }
-    try await save("browser")
+    try await eventually("bracket merged") { model.session.items.first?.kind == .merged && model.isIdle && model.waitingCopies == 0 }
+    model.show(model.session.items[0])
+    try await eventually("result shown") { model.viewing != .live }
+    try await save("bracket")
+    model.workspace = .series
+    try await save("series")
+
+    // A focus bracket over a marked range.
+    model.workspace = .viewer
     model.showLive()
-    model.bottomPanel = .scopes
+    for (name, value) in [(SettingKey.aperture, "2.8"), (.iso, "200")] { model.set(try #require(model.setting(name)), to: value) }
+    try await eventually("set") { model.setting(.iso)?.value == "200" && model.setting(.aperture)?.value == "2.8" && model.status.contains(":") }
+    func drive(_ count: Int) async throws {
+        let goal = model.focusMarks.position + count
+        for _ in 0..<abs(count) { model.driveFocus(count > 0 ? .far : .near, .small) }
+        try await eventually("focus moved") { model.focusMarks.position == goal }
+    }
+    // The medium moves from before do not count, so this is the distance of the front spheres.
+    try await drive(-16)
+    model.markFocus(.near)
+    try await drive(18)
+    model.markFocus(.far)
+    model.plan.focusFrames = 10
+    model.plan.settleSeconds = 0
+    model.startFocusStack()
+    try await eventually("stack merged") { model.session.items.first?.kind == .merged && model.isIdle && model.waitingCopies == 0 && model.session.items.first?.detail.hasPrefix("Focus") == true }
+    let stack = try #require(model.session.items.first)
+    model.show(stack)
+    try await eventually("stack shown") { model.viewing == .item(stack.id) }
+    try await save("focus")
+
+    // A burst, some ratings, and the contact sheet.
+    model.plan.burstMode = "Super high speed continuous shooting"
+    model.beginBurst()
+    try await eventually("burst") { model.burstCount >= 8 }
+    model.endBurst()
+    try await eventually("burst copied") { model.isIdle && model.status.hasPrefix("Burst finished") && model.waitingCopies == 0 }
+    for (index, shot) in model.session.groups.flatMap(\.shots).enumerated() { model.session.rate(shot: shot.id, [0, 3, 0, 4, 0, 0, 2, 0, 5, 0, -1][index % 11]) }
+    model.thumbnailWidth = 190
+    model.workspace = .grid
+    try await save("grid")
+    model.workspace = .viewer
+    model.showLive()
+    for _ in 0..<2 { model.driveFocus(.far, .small) }
+    model.set(try #require(model.setting(.aperture)), to: "4")
+    model.showsScopes = true
+    model.showsFilmstrip = false
     model.grabStill()
     try await eventually("still") { model.referenceName != nil }
     model.set(try #require(model.setting(.iso)), to: "800")
@@ -84,12 +132,17 @@ func snapshots() async throws {
     // The smallest window has to hold everything too.
     window.setContentSize(NSSize(width: 1180, height: 700))
     model.tool = .cinema
+    model.showsFilmstrip = true
     try await save("small")
 
+    let photoModel = try AppModel(defaults: temporaryDefaults())
+    photoModel.select(connection: .simulatedPhoto)
+    try await eventually("second model") { photoModel.info != nil }
+    photoModel.plan.result = .movie
     for (name, view) in [("guide-video", AnyView(ModeGuide(target: .video, model: model))), ("guide-photo", AnyView(ModeGuide(target: .photo, model: model))), ("network", AnyView(NetworkSheet(model: model)))] {
         try await panel(view).write(to: folder.appending(path: name + ".png"))
     }
-    for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ] {
+    for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ("tool-shooting", AnyView(ShootingPanel(model: photoModel)))] {
         try await panel(AnyView(VStack(spacing: 0) { tool }.frame(width: 272).background(Theme.panel).preferredColorScheme(.dark))).write(to: folder.appending(path: name + ".png"))
     }
 }
@@ -114,10 +167,12 @@ private func panel(_ view: AnyView) async throws -> Data {
 @MainActor
 private func picture(of host: NSView, renderer: MonitorRenderer) throws -> Data {
     func find(_ view: NSView) -> MonitorMTKView? { view as? MonitorMTKView ?? view.subviews.lazy.compactMap(find).first }
-    let root = try #require(host.superview), monitor = try #require(find(host))
+    let root = try #require(host.superview)
     root.layoutSubtreeIfNeeded()
     let interface = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
     root.cacheDisplay(in: root.bounds, to: interface)
+    // The grid and the series view come without it.
+    guard let monitor = find(host) else { return try #require(interface.representation(using: .png, properties: [:])) }
     let scale = Double(interface.pixelsWide) / root.bounds.width
     var area = monitor.convert(monitor.bounds, to: root)
     if root.isFlipped { area.origin.y = root.bounds.height - area.maxY }

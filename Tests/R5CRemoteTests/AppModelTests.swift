@@ -4,10 +4,10 @@ import Monitoring
 import Testing
 @testable import R5CRemote
 
-/// Waits for a condition instead of a fixed time.
+/// Waits for a condition instead of a fixed time. Merging gets a longer `limit`, because it is many times slower with the thread sanitizer.
 @MainActor
-func eventually(_ what: Comment, _ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
+func eventually(_ what: Comment, within limit: Duration = .seconds(10), _ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + limit
     while !condition() {
         try #require(ContinuousClock.now < deadline, what)
         try await Task.sleep(for: .milliseconds(5))
@@ -140,9 +140,9 @@ struct AppModelTests {
         #expect(model.viewing == .item(try #require(model.session.items.first).id))
         model.capture()
         try await eventually("second photo shown") { model.session.items.count == 2 && model.viewing == .item(model.session.items[0].id) }
-        model.showNeighbor(1)
+        model.selectNeighbor(-1)
         try await eventually("older photo") { model.viewing == .item(model.session.items[1].id) }
-        model.showNeighbor(1)
+        model.selectNeighbor(-1)
         #expect(model.viewing == .item(model.session.items[1].id))
         model.showLive()
         try await eventually("live again") { model.imageSize == CGSize(width: 960, height: 540) }
@@ -186,24 +186,25 @@ struct AppModelTests {
         model.startBracket()
         try await eventually("finished") { !model.isSequenceRunning }
         #expect(model.status == "Exposure bracket finished: 3 frames")
-        #expect(model.session.items.map(\.detail) == ["ISO 400 · 1/15 · f/4", "ISO 400 · 1/125 · f/4", "ISO 400 · 1/1000 · f/4"])
+        #expect(model.session.items.map(\.detail) == ["ISO 400 · 1/30 · f/4 · +2 EV", "ISO 400 · 1/125 · f/4 · 0 EV", "ISO 400 · 1/500 · f/4 · −2 EV"])
         #expect(model.setting(.shutterSpeed)?.value == "1/125")
     }
 
     @Test func focusStackReportsProgressAndFinishes() async throws {
         try await connect(.simulatedPhoto)
-        model.stackPlan.frameCount = 3
-        model.stackSettleSeconds = 0
+        model.plan.focusFrames = 3
+        model.plan.settleSeconds = 0
         model.startFocusStack()
         #expect(!model.isIdle)
         try await eventually("sequence finished") { !model.isSequenceRunning }
         #expect(model.progress?.completed == 3)
         #expect(model.session.items.count == 3)
-        #expect(model.status == "Focus stack finished: 3 frames")
+        #expect(model.status == "Focus bracket finished: 3 frames")
     }
 
     @Test func switchingCameraStopsSequence() async throws {
         try await connect(.simulatedPhoto)
+        model.plan.delaySeconds = 0
         model.startInterval()
         try await eventually("first frame") { model.progress != nil }
         model.select(connection: .simulatedVideo)
@@ -358,6 +359,251 @@ struct AppModelTests {
         try await eventually("full size") { model.imageSize == CGSize(width: 5000, height: 2500) }
     }
 
+    // MARK: - Bursts, brackets and series
+
+    @Test func holdingTheReleaseMakesOneSeries() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.burstMode = "Super high speed continuous shooting"
+        model.beginBurst()
+        #expect(model.isBursting && !model.isIdle)
+        try await eventually("several photos") { model.burstCount >= 4 }
+        model.endBurst()
+        try await eventually("finished") { model.status.hasPrefix("Burst finished") }
+        let group = try #require(model.session.groups.last)
+        #expect(model.session.groups.count == 1 && group.series?.kind == .burst)
+        #expect(group.shots.count == model.burstCount && group.shots.count >= 4)
+        // In the order they were taken, and the drive mode is back.
+        #expect(group.shots.map(\.lead.name) == group.shots.map(\.lead.name).sorted())
+        #expect(model.setting(.driveMode)?.value == "Single")
+        #expect(model.isIdle && model.errorText == nil)
+    }
+
+    @Test func shortPressStillTakesAPhoto() async throws {
+        try await connect(.simulatedPhoto)
+        model.beginBurst()
+        model.endBurst()
+        try await eventually("finished") { model.status.hasPrefix("Burst finished") }
+        #expect(model.session.items.count >= 1)
+    }
+
+    @Test func disconnectingLetsGoOfTheRelease() async throws {
+        try await connect(.simulatedPhoto)
+        model.beginBurst()
+        try await eventually("shooting") { model.burstCount > 0 }
+        model.select(connection: .none)
+        try await eventually("disconnected") { model.info == nil && model.isIdle }
+        #expect(model.errorText == nil)
+    }
+
+    @Test func seriesUseSingleShooting() async throws {
+        try await connect(.simulatedPhoto)
+        model.set(try #require(model.setting(.driveMode)), to: "Continuous high speed")
+        try await eventually("set") { model.status == "Drive mode: High speed" }
+        model.startBracket()
+        try await eventually("switched") { model.setting(.driveMode)?.value == "Single" }
+        #expect(model.isSequenceRunning)
+        try await eventually("finished") { model.isIdle }
+        #expect(model.setting(.driveMode)?.value == "Continuous high speed")
+        #expect(model.session.items.count == 3)
+    }
+
+    @Test func bracketIsMergedInTheBackground() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.mergesExposures = true
+        model.plan.savesLight = true
+        model.session.showsNewPhotos = true
+        model.startBracket()
+        try await eventually("merged", within: .seconds(90)) { model.session.items.first?.kind == .merged }
+        let item = try #require(model.session.items.first), url = try #require(item.url)
+        #expect(item.name == "SIM_0001-HDR.tif" && item.detail == "HDR from 3 frames")
+        #expect(FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension("exr").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path).allSatisfy { !$0.contains(".part") })
+        // Frames and result are one group.
+        let group = try #require(model.session.groups.last)
+        #expect(group.series?.kind == .bracket && group.shots.count == 4)
+        #expect(model.session.shots(of: try #require(group.series).id).count == 3)
+        try await eventually("result shown") { model.viewing == .item(item.id) }
+    }
+
+    @Test func mergingLaterCopiesWhatIsMissing() async throws {
+        try await connect(.simulatedPhoto)
+        model.session.copiesPhotos = false
+        model.session.mergesToJPEG = true
+        model.plan.focusFrames = 3
+        model.plan.settleSeconds = 0
+        model.startFocusStack()
+        try await eventually("finished") { model.isIdle && model.session.items.count == 3 }
+        #expect(model.session.items.allSatisfy { $0.state == .onCard })
+        let series = try #require(model.selectedSeries)
+        model.merge(series.id, try #require(model.recipes(for: series).first).recipe)
+        try await eventually("merged", within: .seconds(90)) { model.session.items.first?.kind == .merged }
+        #expect(model.session.items.first?.name == "SIM_0001-Focus.jpg")
+    }
+
+    @Test func stoppedTimeLapseStillBecomesAMovie() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.seriesFrames = 500
+        model.plan.intervalSeconds = 0.01
+        model.plan.delaySeconds = 0
+        model.plan.result = .movie
+        model.startInterval()
+        try await eventually("some photos") { (model.progress?.completed ?? 0) >= 4 }
+        model.cancelSequence()
+        try await eventually("movie", within: .seconds(90)) { model.session.items.first?.kind == .movie }
+        #expect(model.session.items.first?.name == "SIM_0001-Timelapse.mov")
+        #expect(model.session.groups.count == 1)
+    }
+
+    @Test func longExposureNeedsBulbAboveThirtySeconds() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.exposureSeconds = 20
+        #expect(model.longExposure?.speed == "20")
+        model.plan.exposureSeconds = 60
+        #expect(model.longExposure == nil)
+        model.set(try #require(model.setting(.exposureMode)), to: "Bulb")
+        try await eventually("bulb") { model.settings.isBulb }
+        #expect(model.longExposure?.exposure == .bulb(.seconds(60)))
+        model.plan.exposureSeconds = 0.5
+        model.plan.delaySeconds = 0
+        model.startLongExposure()
+        try await eventually("exposing") { if case .exposing = model.phase { true } else { false } }
+        try await eventually("finished") { model.status == "Long exposure finished" }
+        #expect(model.session.items.first?.detail == "ISO 400 · 0.5 s · f/4")
+        #expect(model.session.groups.last?.series == nil)
+    }
+
+    @Test func focusRangeIsMeasuredInOneStepSize() async throws {
+        try await connect(.simulatedPhoto)
+        func drive(_ direction: FocusDirection, _ size: FocusStepSize, _ count: Int) async throws {
+            let goal = model.focusMarks.position + (size == model.plan.stepSize ? (direction == .far ? count : -count) : 0)
+            for _ in 0..<count { model.driveFocus(direction, size) }
+            try await eventually("moved") { model.focusMarks.position == goal }
+        }
+        model.plan.focusStep = "medium"
+        try await drive(.near, .medium, 2)
+        model.markFocus(.near)
+        try await drive(.far, .medium, 6)
+        model.markFocus(.far)
+        try await drive(.near, .medium, 1)
+        #expect(model.focusMarks.range == -2...4)
+        #expect(model.focusStack.range == 6 && model.focusStack.approach == 5)
+        model.plan.focusesNear = true
+        #expect(model.focusStack.approach == 1)
+        // A move of unknown length makes the count worthless.
+        model.driveFocus(.far, .large)
+        try await eventually("cleared") { model.focusMarks.range == nil }
+    }
+
+    @Test func finishAndQuitWaitsForTheMerge() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.mergesExposures = true
+        model.startBracket()
+        try await eventually("finished") { model.isIdle && model.isMerging }
+        await model.shutdown(finishingCopies: true)
+        #expect(model.session.items.first?.kind == .merged && !model.isMerging)
+    }
+
+    @Test func driveModeIsBackBeforeTheCameraIsLetGo() async throws {
+        let camera = SimulatedCamera(mode: .photo)
+        let model = try AppModel(defaults: defaults) { _ in camera }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil }
+        model.beginBurst()
+        try await eventually("shooting") { model.burstCount > 0 }
+        #expect(model.setting(.driveMode)?.value == "Continuous high speed")
+        await model.shutdown()
+        _ = try await camera.connect()
+        #expect(try await camera.settings().first { $0.key == .driveMode }?.value == "Single")
+    }
+
+    /// The bracket has to wait until the files of the burst are in, otherwise they would be taken for its frames.
+    @Test func bracketRightAfterABurstGetsItsOwnPhotos() async throws {
+        try await connect(.simulatedPhoto)
+        model.beginBurst()
+        try await eventually("shooting") { model.burstCount >= 3 }
+        model.endBurst()
+        try await eventually("let go") { model.isIdle }
+        model.startBracket()
+        try await eventually("finished") { model.isIdle && model.status.hasPrefix("Exposure bracket finished") }
+        let groups = model.session.groups
+        #expect(groups.map { $0.series?.kind } == [.burst, .bracket])
+        #expect(groups.last?.shots.count == 3 && groups.last?.shots.allSatisfy { $0.lead.detail.hasSuffix("EV") } == true)
+    }
+
+    @Test func longSeriesStayCompleteAndFast() {
+        let store = model.session, series = store.begin(.interval), clock = ContinuousClock()
+        for index in 0..<12_000 { store.add(.photo, name: "IMG_\(index).CR3", detail: "", series: index < 8000 ? series : nil, state: .onCard) }
+        #expect(store.shots(of: series).count == 8000)
+        var sections: [ShotGroup] = []
+        let time = clock.measure { sections = store.sections }
+        #expect(sections.map(\.shots.count) == [8000, 4000])
+        #expect(time < .seconds(1), "\(time)")
+        // Asking again costs nothing until something changes.
+        #expect(clock.measure { for _ in 0..<100 { _ = store.groups.count } } < .milliseconds(50))
+    }
+
+    @Test func holdingAnArrowKeyEndsAtTheRightPhoto() async throws {
+        try await connect(.simulatedPhoto)
+        for expected in 1...6 {
+            model.capture()
+            try await eventually("captured") { model.isIdle && model.waitingCopies == 0 && model.session.items.count == expected }
+        }
+        for _ in 0..<5 { model.selectNeighbor(-1) }
+        let shot = try #require(model.selectedShot)
+        try await eventually("shown") { model.viewing == .item(shot.lead.id) }
+        #expect(shot.lead.name == "SIM_0002.JPG")
+    }
+
+    @Test func rawAndJPEGAreOnePhoto() async throws {
+        let camera = PairCamera()
+        let model = try AppModel(defaults: defaults) { _ in camera }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil }
+        model.capture()
+        try await eventually("captured") { model.isIdle && model.session.items.count == 2 }
+        let shot = try #require(model.session.groups.first?.shots.first)
+        #expect(model.session.groups.count == 1 && shot.items.count == 2)
+        #expect(shot.lead.name == "IMG_1.JPG")
+        // Stars are written next to the RAW file once it has been copied.
+        try await eventually("copied") { model.waitingCopies == 0 }
+        model.selection = shot.id
+        model.rate(4)
+        let raw = try #require(model.session.items.first { $0.isRAW }?.url), sidecar = Sidecar.url(for: raw)
+        #expect(try String(contentsOf: sidecar, encoding: .utf8).contains("xmp:Rating=\"4\""))
+        model.rate(-1)
+        #expect(try String(contentsOf: sidecar, encoding: .utf8).contains("xmp:Rating=\"-1\""))
+        // Settings of other programs are left alone.
+        try Data("<other/>".utf8).write(to: sidecar)
+        model.rate(2)
+        #expect(try String(contentsOf: sidecar, encoding: .utf8) == "<other/>")
+        model.session.filter = .stars(3)
+        #expect(model.session.groups.isEmpty)
+        model.session.filter = .keepers
+        #expect(model.session.groups.count == 1)
+    }
+
+    @Test func collapsedSeriesCountAsOneStep() async throws {
+        try await connect(.simulatedPhoto)
+        model.startBracket()
+        try await eventually("finished") { model.isIdle && model.waitingCopies == 0 && model.session.items.count == 3 }
+        model.capture()
+        try await eventually("captured") { model.isIdle && model.session.items.count == 4 }
+        let series = try #require(model.session.groups.first?.series)
+        #expect(model.session.visibleShots.count == 4)
+        model.session.collapsed.insert(series.id)
+        #expect(model.session.visibleShots.count == 2)
+        model.selectNeighbor(1)
+        model.selectNeighbor(-1)
+        #expect(model.selectedSeries?.id == series.id)
+    }
+
+    @Test func seriesTilesUseTheWindow() {
+        #expect(SeriesPane.cellWidth(count: 1, in: CGSize(width: 1000, height: 700)) > 900)
+        let three = SeriesPane.cellWidth(count: 3, in: CGSize(width: 1000, height: 400))
+        #expect(three > 300 && three < 330)
+        #expect(SeriesPane.cellWidth(count: 200, in: CGSize(width: 1000, height: 400)) == 170)
+    }
+
     @Test func freeSpaceOfOtherVolumes() {
         #expect(SessionStore.usableBytes(important: 0, plain: 500) == 500)
         #expect(SessionStore.usableBytes(important: 900, plain: 500) == 900)
@@ -368,12 +614,15 @@ struct AppModelTests {
         model.options.zebra = true
         model.viewer.guide = .scope
         model.waveformMode = .luma
-        model.bottomPanel = .browser
+        model.showsScopes = false
+        model.workspace = .grid
+        model.plan.bracketFrames = 7
         let next = try AppModel(defaults: defaults)
         #expect(next.options == model.options)
         #expect(next.viewer == model.viewer)
         #expect(next.waveformMode == .luma)
-        #expect(next.bottomPanel == .browser)
+        #expect(!next.showsScopes && next.showsFilmstrip && next.workspace == .grid)
+        #expect(next.plan == model.plan)
     }
 
     @Test func brokenLUTKeepsPreviousOne() async throws {
@@ -445,7 +694,7 @@ private actor SlowCamera: CameraBackend {
         return try await settings()[0]
     }
 
-    func capture() async throws -> CaptureResult {
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
         if captureHangs {
             await withCheckedContinuation { pending = $0 }
             throw CameraError.connectionLost("The camera stopped responding.")
@@ -458,5 +707,22 @@ private actor SlowCamera: CameraBackend {
         try await Task.sleep(for: .milliseconds(80))
     }
 
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+/// Delivers RAW and JPEG under the same name.
+private actor PairCamera: CameraBackend {
+    nonisolated let displayName = "Pair"
+    private var count = 0
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.settings, .stillCapture, .fileTransfer]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { [] }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { throw CameraError.unsupported(key.rawValue) }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
+        count += 1
+        return CaptureResult(files: ["CR3", "JPG"].map { CapturedFile(folder: "/", name: "IMG_\(count).\($0)") }, date: Date())
+    }
+    func download(_ file: CapturedFile, to destination: URL) async throws { try Data(file.name.utf8).write(to: destination) }
+    func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
 }

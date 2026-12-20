@@ -3,6 +3,7 @@ import CGPhoto2
 import CoreGraphics
 import Foundation
 import ImageIO
+import os
 import Testing
 @testable import GPhotoBridge
 @testable import USBLink
@@ -47,7 +48,7 @@ private func widget(_ type: CameraWidgetType, _ name: String, in parent: OpaqueP
 
 @Test func requestsWithoutCameraFailCleanly() {
     let session = GPhotoSession()
-    for request in [HelperRequest.settings, .capture, .download(CapturedFile(folder: "/", name: "a"), path: "/nonexistent/a"), .preview, .focus("Near 1"), .set(name: "iso", value: "100")] {
+    for request in [HelperRequest.settings, .capture(.usual), .capture(.keep), .capture(.lock), .press(.burst, limit: 1), .press(.bulb, limit: 1), .newFiles(limit: 0), .download(CapturedFile(folder: "/", name: "a"), path: "/nonexistent/a"), .preview, .focus("Near 1"), .set(name: "iso", value: "100")] {
         guard case .failure = session.handle(request).reply else { Issue.record("\(request) should fail"); continue }
     }
     session.close()
@@ -115,9 +116,9 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
                 HelperSetting(name: "serialnumber", label: "Serial Number", value: "123", choices: [], isReadOnly: true),
                 HelperSetting(name: "strangething", label: "Strange Thing", value: "a", choices: ["a", "b"], isReadOnly: false),
                 HelperSetting(name: "iso", label: "ISO Speed", value: "400", choices: ["400", "800"], isReadOnly: false),
-            ], canDriveFocus: true), Data())
+            ], features: [.focusDrive, .release, .bulb]), Data())
         case .set(let name, let value): (.setting(HelperSetting(name: name, label: "", value: value, choices: ["400", "800"], isReadOnly: false)), Data())
-        case .capture: (.files([CapturedFile(folder: "/card/DCIM", name: "IMG_0001.CR3"), CapturedFile(folder: "/card/DCIM", name: "IMG_0001.JPG")]), Data())
+        case .capture: (.files([CapturedFile(folder: "/card/DCIM", name: "IMG_0001.CR3"), CapturedFile(folder: "/card/DCIM", name: "IMG_0001.JPG")], missed: 0), Data())
         case .preview: (.picture, jpeg)
         default: (.done, Data())
         }
@@ -161,7 +162,7 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
         default: (.inUse, Data())
         }
     }
-    await #expect(throws: CameraError.inUse) { try await USBCamera { helper }.connect() }
+    await #expect(throws: CameraError.inUse) { try await USBCamera(claimPause: .milliseconds(1)) { helper }.connect() }
     #expect(helper.isFinished)
 }
 
@@ -174,7 +175,7 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
 
 @Test func hangingHelperDoesNotHoldUpTheApp() async throws {
     let helper = try HelperProcess(executable: URL(filePath: "/bin/sleep"), arguments: ["60"], grace: .milliseconds(100), captureGrace: .milliseconds(600))
-    let pending = Task { try await helper.send(.capture, timeout: .seconds(150)) }
+    let pending = Task { try await helper.send(.capture(.usual), timeout: .seconds(150)) }
     try await Task.sleep(for: .milliseconds(50))
     let clock = ContinuousClock(), start = clock.now
     await helper.finish()
@@ -189,7 +190,7 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
         switch request {
         case .detect: (.cameras([r5c]), Data())
         case .open: (.done, Data())
-        case .settings: (.settings([], canDriveFocus: false), Data())
+        case .settings: (.settings([], features: []), Data())
         default: (.lost, Data())
         }
     }
@@ -198,6 +199,204 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
     await #expect { try await camera.capture() } throws: { if case CameraError.connectionLost = $0 { true } else { false } }
     #expect(helper.isFinished)
     await #expect(throws: CameraError.notConnected) { try await camera.settings() }
+}
+
+// MARK: - Holding the release
+
+/// A helper with a shutter: photos are announced after the release, the JPEG a little later than the RAW.
+private final class ShutterHelper: HelperTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [HelperRequest] = [], opened: ContinuousClock.Instant?, announced: [[CapturedFile]]
+    private(set) var exposure: Duration?
+    private let pressFails: Bool, earlier: [CapturedFile]
+    private var failingReleases: Int
+    init(announces: [[CapturedFile]] = [], earlier: [CapturedFile] = [], pressFails: Bool = false, failingReleases: Int = 0) {
+        announced = announces
+        self.earlier = earlier
+        self.pressFails = pressFails
+        self.failingReleases = failingReleases
+    }
+    var requests: [HelperRequest] { lock.withLock { log } }
+    func finish() async {}
+    func send(_ request: HelperRequest, timeout: Duration) async throws -> (reply: HelperReply, payload: Data) {
+        let reply: HelperReply = lock.withLock {
+            log.append(request)
+            switch request {
+            case .detect: return .cameras([r5c])
+            case .settings: return .settings([], features: [.release, .bulb])
+            case .press:
+                opened = .now
+                return pressFails ? .failure("The camera is busy.") : .files(earlier, missed: 0)
+            case .release:
+                if failingReleases > 0 {
+                    failingReleases -= 1
+                    return .failure("The camera does not react.")
+                }
+                exposure = opened.map { .now - $0 }
+                opened = nil
+                return .done
+            case .newFiles: return .files(opened == nil && !announced.isEmpty ? announced.removeFirst() : [], missed: 0)
+            case .download, .open: return .done
+            default: return .failure("unexpected")
+            }
+        }
+        // Like the real helper, which completes a request even if nobody waits for it any more.
+        if case .newFiles(let limit) = request { await Task.detached { try? await Task.sleep(for: .seconds(min(limit, 0.02))) }.value }
+        return (reply, Data())
+    }
+}
+
+private func file(_ name: String) -> CapturedFile { CapturedFile(folder: "/card/DCIM", name: name) }
+
+@Test func longExposureWaitsForItsPhoto() async throws {
+    let helper = ShutterHelper(announces: [[], [file("IMG_7.CR3")], [file("IMG_7.JPG"), file("IMG_6.JPG")]]), camera = USBCamera { helper }
+    let info = try await camera.connect()
+    #expect(info.capabilities.contains([.burst, .bulb]))
+    let shot = try await camera.capture(.bulb(.milliseconds(300)))
+    #expect(shot.files == [file("IMG_7.CR3"), file("IMG_7.JPG")])
+    let exposure = try #require(helper.exposure)
+    #expect(exposure >= .milliseconds(300) && exposure < .milliseconds(450))
+    // Nothing gets lost: the file of another photo is handed over with the next question.
+    #expect(try await camera.newFiles(within: .zero) == [file("IMG_6.JPG")])
+}
+
+/// A photo taken with the button on the camera just before must not be taken for the long exposure.
+@Test func earlierFilesAreNotTheLongExposure() async throws {
+    let helper = ShutterHelper(announces: [[], [file("IMG_9.CR3")]], earlier: [file("IMG_8.CR3")]), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    #expect(try await camera.capture(.bulb(.milliseconds(50))).files == [file("IMG_9.CR3")])
+    #expect(try await camera.newFiles(within: .zero) == [file("IMG_8.CR3")])
+}
+
+@Test func lettingGoIsTriedAgain() async throws {
+    let helper = ShutterHelper(failingReleases: 1), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    try await camera.startBurst()
+    try await camera.endBurst()
+    #expect(helper.requests.count { $0 == .release } == 2)
+    let stuck = USBCamera { ShutterHelper(failingReleases: 9) }
+    _ = try await stuck.connect()
+    try await stuck.startBurst()
+    await #expect(throws: CameraError.deviceFailure("The camera does not react.")) { try await stuck.endBurst() }
+    // The helper goes on by itself. The app must not be blocked by it.
+    _ = try await stuck.settings()
+}
+
+@Test func focusIsHandledAsTheSeriesNeeds() async throws {
+    let helper = cameraHelper(), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    for (exposure, focus) in [(Exposure.standard, HelperFocus.usual), (.keepingFocus, .keep), (.lockedFocus, .lock)] {
+        _ = try await camera.capture(exposure)
+        #expect(helper.requests.last == .capture(focus))
+    }
+}
+
+/// Other requests would delay closing the shutter, for example a copy of 50 MB.
+@Test func nothingIsSentWhileTheShutterIsOpen() async throws {
+    let helper = ShutterHelper(announces: [[file("IMG_1.CR3")]]), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    async let shot = camera.capture(.bulb(.milliseconds(250)))
+    try await Task.sleep(for: .milliseconds(60))
+    async let copy: Void = camera.download(file("IMG_0.CR3"), to: URL(filePath: "/tmp/x"))
+    async let settings = camera.settings()
+    _ = try await (shot, copy, settings)
+    let requests = helper.requests, press = try #require(requests.firstIndex { if case .press = $0 { true } else { false } })
+    #expect(requests[press + 1] == .release)
+    #expect(requests.contains { if case .download = $0 { true } else { false } })
+}
+
+@Test func cancellingClosesTheShutterAndKeepsThePhoto() async throws {
+    let helper = ShutterHelper(announces: [[file("IMG_1.CR3")]]), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    let start = ContinuousClock.now, task = Task { try await camera.capture(.bulb(.seconds(30))) }
+    try await Task.sleep(for: .milliseconds(100))
+    task.cancel()
+    #expect(try await task.value.files == [file("IMG_1.CR3")])
+    #expect(ContinuousClock.now - start < .seconds(5))
+    #expect(helper.requests.contains(.release))
+}
+
+@Test func burstIsReleasedAndOtherRequestsWait() async throws {
+    let helper = ShutterHelper(), camera = USBCamera { helper }
+    _ = try await camera.connect()
+    try await camera.startBurst()
+    async let copy: Void = camera.download(file("IMG_0.CR3"), to: URL(filePath: "/tmp/x"))
+    _ = try await camera.newFiles(within: .milliseconds(20))
+    try await camera.endBurst()
+    try await copy
+    let requests = helper.requests
+    #expect(try #require(requests.firstIndex(of: .release)) < #require(requests.firstIndex { if case .download = $0 { true } else { false } }))
+    // A failed press must not leave everything waiting.
+    let busy = USBCamera { ShutterHelper(pressFails: true) }
+    _ = try await busy.connect()
+    await #expect(throws: CameraError.self) { try await busy.startBurst() }
+    #expect(try await busy.settings().isEmpty)
+}
+
+/// macOS opens a new camera itself for a moment.
+@Test func takenCameraIsTriedAgain() async throws {
+    let attempts = OSAllocatedUnfairLock(initialState: 0)
+    let helper = FakeHelper { request in
+        switch request {
+        case .detect: return (.cameras([r5c]), Data())
+        case .open: return (attempts.withLock { $0 += 1; return $0 } < 3 ? .inUse : .done, Data())
+        default: return (.settings([], features: []), Data())
+        }
+    }
+    _ = try await USBCamera(claimPause: .milliseconds(5)) { helper }.connect()
+    #expect(attempts.withLock { $0 } == 3)
+}
+
+@Test func reportNamesSettingsButNothingPersonal() async throws {
+    let log = ConnectionLog(), helper = cameraHelper(), camera = USBCamera(log: log) { helper }
+    _ = try await camera.connect()
+    _ = try await camera.capture()
+    _ = try await camera.set(SettingKey(rawValue: "artist"), to: "Jane Doe")
+    try await camera.download(file("IMG_0001.CR3"), to: URL(filePath: "/Users/jane/IMG_0001.CR3"))
+    let report = log.report()
+    for text in ["iso = 400", "400 | 800", "Offers: bulb, focusDrive, release", "capture → IMG_0001.CR3, IMG_0001.JPG", "copy IMG_0001.CR3 → ok"] { #expect(report.contains(text), "\(text)") }
+    for text in ["123", "Jane", "jane"] { #expect(!report.contains(text), "\(text)") }
+}
+
+/// Letting go must never be forgotten, whatever the camera answers.
+@Test func failedReleaseStaysNotedUntilItWorks() throws {
+    let session = GPhotoSession()
+    var answers: [Int32] = [], written: [String] = []
+    session.writer = { name, value in
+        written.append("\(name)=\(value)")
+        if let code = answers.isEmpty ? nil : answers.removeFirst() { throw GPhotoError(code: code) }
+    }
+    // A few errors are covered by one request.
+    session.held = (.burst, true, .now + .seconds(60))
+    answers = [GP_ERROR, GP_ERROR_CAMERA_BUSY, GP_ERROR]
+    guard case .done = session.handle(.release).reply else { Issue.record("should have worked in the end"); return }
+    #expect(written == Array(repeating: "eosremoterelease=Release", count: 4) && session.releaseDeadline == nil)
+
+    // If it keeps failing, the helper has to come back to it soon.
+    written = []
+    session.held = (.bulb, false, .now)
+    answers = Array(repeating: GP_ERROR, count: 10_000)
+    session.releaseOverdue(within: .milliseconds(120))
+    #expect(try #require(session.releaseDeadline) - .now <= .seconds(1))
+    #expect(written.first == "bulb=Off" && written.count >= 2)
+    answers = []
+    session.held?.deadline = .now
+    session.releaseOverdue()
+    #expect(session.releaseDeadline == nil)
+
+    // Without a connection there is nothing left to hold.
+    session.held = (.burst, true, .now + .seconds(60))
+    answers = [GP_ERROR_IO_USB_FIND]
+    #expect(session.handle(.release).reply == .lost)
+    #expect(session.releaseDeadline == nil)
+}
+
+/// The helper process itself lets go of the release when the app no longer answers. Without a camera there is nothing to hold.
+@Test func sessionHoldsNothingWithoutCamera() {
+    let session = GPhotoSession()
+    _ = session.handle(.press(.burst, limit: 60))
+    #expect(session.releaseDeadline == nil)
+    guard case .done = session.handle(.release).reply else { Issue.record("releasing must always be possible"); return }
 }
 
 @Test func liveViewJPEGIsDecoded() async throws {

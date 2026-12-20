@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 /// Simulated R5 C. In VIDEO mode it offers what Canon's manual lists for Browser Remote. In PHOTO mode the values are examples.
@@ -13,7 +14,8 @@ public actor SimulatedCamera: CameraBackend {
     private var isConnected = false
     private var shotCount = 0
     /// Look of each photo at the moment it was taken, so a later copy matches it.
-    private var shots: [String: StudioScene.Look] = [:]
+    private struct Shot { let look: StudioScene.Look; let seconds: Double; let number: Int }
+    private var shots: [String: Shot] = [:]
     private static let rememberedShots = 1000
     /// Focus position zero is on the large sphere.
     private static let startDistance: Float = 13.5
@@ -26,6 +28,9 @@ public actor SimulatedCamera: CameraBackend {
     /// Timecode in “Rec Run”: it only runs while recording.
     private var recordedSeconds = 0.0
     private var recordingSince: ContinuousClock.Instant?
+    /// While the release is held down: when it was pressed, and how many photos have been handed over.
+    private var burst: (start: ContinuousClock.Instant, taken: Int)?
+    private var unseen: [CapturedFile] = []
 
     public init(mode: CameraMode, captureDuration: Duration = .milliseconds(150)) {
         self.mode = mode
@@ -49,7 +54,7 @@ public actor SimulatedCamera: CameraBackend {
     }
 
     private var capabilities: CameraCapabilities {
-        mode == .photo ? [.settings, .liveView, .focusDrive, .stillCapture, .fileTransfer] : [.settings, .liveView, .focusDrive, .movieRecording]
+        mode == .photo ? [.settings, .liveView, .focusDrive, .stillCapture, .fileTransfer, .burst, .bulb] : [.settings, .liveView, .focusDrive, .movieRecording]
     }
 
     public func connect() async throws -> CameraInfo {
@@ -61,6 +66,7 @@ public actor SimulatedCamera: CameraBackend {
         isConnected = false
         stopClock()
         isRecording = false
+        burst = nil
     }
 
     public func settings() async throws -> [CameraSetting] {
@@ -75,6 +81,10 @@ public actor SimulatedCamera: CameraBackend {
         guard !old.isReadOnly else { throw CameraError.readOnly(key) }
         guard old.choices.contains(value) else { throw CameraError.invalidValue(key, value) }
         table[index] = old.with(value: value)
+        if key == .exposureMode {
+            let speed = value == "Bulb" ? table.first { $0.key == .shutterSpeed }?.with(value: "Bulb", isReadOnly: true) : Self.photoSettings.first { $0.key == .shutterSpeed }
+            speed.map(replace)
+        }
         if key == .shutterMode { replace(CinemaValues.shutter(mode: value, frameRate: frameRate)) }
         if key == .whiteBalance, let preset = CinemaValues.presets[value] {
             table = table.map { $0.key == .colorTemperature ? $0.with(value: preset) : $0 }
@@ -89,20 +99,67 @@ public actor SimulatedCamera: CameraBackend {
                             slots: [.init(name: "A", state: .ready, minutes: max(0, 156 - Int(seconds / 60)), isSelected: true), .init(name: "B", state: .empty, minutes: nil, isSelected: false)])
     }
 
-    public func capture() async throws -> CaptureResult {
+    public func capture(_ exposure: Exposure) async throws -> CaptureResult {
         try require(.stillCapture, "still capture")
+        var seconds: Double?
+        if case .bulb(let duration) = exposure {
+            guard table.isBulb else { throw CameraError.deviceFailure("Turn the camera to BULB first.") }
+            try await Task.sleep(for: duration)
+            seconds = duration / .seconds(1)
+        }
         try await Task.sleep(for: captureDuration)
+        return CaptureResult(files: [shoot(seconds: seconds)], date: Date())
+    }
+
+    private func shoot(seconds: Double? = nil) -> CapturedFile {
         shotCount += 1
         let name = String(format: "SIM_%04d.JPG", shotCount)
-        shots[name] = look
+        shots[name] = Shot(look: mode == .photo ? photoLook(seconds: seconds) : videoLook, seconds: seconds ?? ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1, number: shotCount)
         if shotCount > Self.rememberedShots { shots[String(format: "SIM_%04d.JPG", shotCount - Self.rememberedShots)] = nil }
-        return CaptureResult(files: [CapturedFile(folder: "/SIM", name: name)], date: Date())
+        return CapturedFile(folder: "/SIM", name: name)
+    }
+
+    public func startBurst() async throws {
+        try require(.burst, "continuous shooting")
+        burst = (.now, 1)
+        unseen.append(shoot())
+    }
+
+    public func endBurst() async throws {
+        try requireConnection()
+        shootBurst()
+        burst = nil
+    }
+
+    public func newFiles(within limit: Duration) async throws -> [CapturedFile] {
+        try requireConnection()
+        shootBurst()
+        if unseen.isEmpty, limit > .zero {
+            try await Task.sleep(for: limit)
+            shootBurst()
+        }
+        defer { unseen = [] }
+        return unseen
+    }
+
+    /// Takes the photos that are due at the speed of the drive mode.
+    private func shootBurst() {
+        guard let burst else { return }
+        let rate = switch value(.driveMode) { case "Super high speed continuous shooting": 12.0; case "Continuous high speed": 8.0; case "Continuous low speed": 3.0; default: 0.0 }
+        let due = 1 + Int((ContinuousClock.now - burst.start) / .seconds(1) * rate)
+        for _ in burst.taken..<max(burst.taken, due) { unseen.append(shoot()) }
+        self.burst?.taken = max(burst.taken, due)
     }
 
     public func download(_ file: CapturedFile, to destination: URL) async throws {
         try require(.fileTransfer, "file transfer")
         guard let shot = shots[file.name] else { throw CameraError.deviceFailure("\(file.name) is no longer on the card.") }
-        try Self.photoScene.frame(shot).write(to: destination, as: .jpeg)
+        try Self.photoScene.frame(shot.look).write(to: destination, as: .jpeg, properties: [
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifExposureTime: shot.seconds, kCGImagePropertyExifFNumber: shot.look.aperture, kCGImagePropertyExifISOSpeedRatings: [Int(shot.look.iso)],
+            ],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Simulator", kCGImagePropertyTIFFModel: "Simulated R5 C"],
+        ])
     }
 
     public func setRecording(_ recording: Bool) async throws {
@@ -153,7 +210,7 @@ public actor SimulatedCamera: CameraBackend {
     private func value(_ key: SettingKey) -> String { table.first { $0.key == key }?.value ?? "" }
 
     /// Exposure relative to ISO 400, f/4, 1/125 s. “Auto” counts as ISO 400.
-    private var look: StudioScene.Look { mode == .photo ? photoLook : videoLook }
+    private var look: StudioScene.Look { mode == .photo ? photoLook() : videoLook }
 
     /// Exposure relative to the lower base ISO, f/4 and 180° at 25 frames.
     private var videoLook: StudioScene.Look {
@@ -168,11 +225,13 @@ public actor SimulatedCamera: CameraBackend {
         return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973, curve: curve)
     }
 
-    private var photoLook: StudioScene.Look {
+    /// In BULB mode, a dark filter in front of the lens makes four seconds the normal exposure.
+    private func photoLook(seconds: Double? = nil) -> StudioScene.Look {
         frameCount += 1
         let iso = Float(value(.iso)) ?? 400, aperture = Float(value(.aperture)) ?? 4
-        let seconds = Float(ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1 / 125)
-        let exposure = iso / 400 * (16 / (aperture * aperture)) * (seconds * 125)
+        // Shutters work in exact thirds of a stop. Only the values written on them are rounded.
+        let stops = seconds.map { log2($0 / 4) } ?? ShutterSpeed.seconds(value(.shutterSpeed)).map { (log2($0 * 128) * 3).rounded() / 3 } ?? 0
+        let exposure = iso / 400 * (16 / (aperture * aperture)) * Float(exp2(stops))
         // Blue, green, red. The set is lit with daylight, so other presets shift its colours.
         let balance: SIMD3<Float> = switch value(.whiteBalance) {
         case "Shade": SIMD3(0.82, 1, 1.13)
@@ -186,11 +245,16 @@ public actor SimulatedCamera: CameraBackend {
     }
 
     private static let photoSettings = [
+        CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "Manual", choices: ["Manual", "Bulb"]),
         CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: "400",
                       choices: ["Auto", "100", "200", "400", "800", "1600", "3200", "6400", "12800", "25600", "51200"]),
         CameraSetting(key: .aperture, label: "Aperture", group: "Exposure", value: "4", choices: ["2.8", "4", "5.6", "8", "11", "16", "22"]),
         CameraSetting(key: .shutterSpeed, label: "Shutter", group: "Exposure", value: "1/125",
-                      choices: ["1/8000", "1/4000", "1/2000", "1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8", "1/4", "1/2", "1"]),
+                      choices: ["30", "25", "20", "15", "13", "10", "8", "6", "5", "4", "3.2", "2.5", "2", "1.6", "1.3", "1", "0.8", "0.6", "0.5", "0.4", "0.3", "1/4", "1/5", "1/6",
+                                "1/8", "1/10", "1/13", "1/15", "1/20", "1/25", "1/30", "1/40", "1/50", "1/60", "1/80", "1/100", "1/125", "1/160", "1/200", "1/250", "1/320", "1/400",
+                                "1/500", "1/640", "1/800", "1/1000", "1/1250", "1/1600", "1/2000", "1/2500", "1/3200", "1/4000", "1/5000", "1/6400", "1/8000"]),
+        CameraSetting(key: .driveMode, label: "Drive mode", group: "Drive", value: "Single",
+                      choices: ["Single", "Super high speed continuous shooting", "Continuous high speed", "Continuous low speed"], format: .named(DriveMode.names)),
         CameraSetting(key: .whiteBalance, label: "White balance", group: "Color", value: "Auto",
                       choices: ["Auto", "Daylight", "Shade", "Cloudy", "Tungsten", "Fluorescent", "Flash", "Manual"]),
         CameraSetting(key: .battery, label: "Battery", group: "Status", value: "100%", choices: [], isReadOnly: true),

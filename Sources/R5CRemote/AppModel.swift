@@ -2,8 +2,10 @@ import AppKit
 import AVFoundation
 import BrowserRemote
 import CameraCore
+import Merging
 import Monitoring
 import Observation
+import os
 import UniformTypeIdentifiers
 import USBLink
 
@@ -48,7 +50,7 @@ enum VideoChoice: Hashable {
 }
 
 enum Tool: String, CaseIterable, Identifiable {
-    case camera = "Camera", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", automation = "Automation", session = "Session"
+    case camera = "Camera", shooting = "Bracketing & Series", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", session = "Session"
     var id: Self { self }
 
     var symbol: String {
@@ -58,15 +60,24 @@ enum Tool: String, CaseIterable, Identifiable {
         case .exposure: "circle.lefthalf.filled"
         case .look: "camera.filters"
         case .framing: "rectangle.dashed"
-        case .automation: "square.stack.3d.down.right"
+        case .shooting: "square.stack.3d.down.right"
         case .session: "folder"
         }
     }
 }
 
-enum BottomPanel: String, CaseIterable, Codable, Identifiable {
-    case scopes = "Scopes", browser = "Browser", hidden = "Hidden"
+/// What fills the middle of the window.
+enum Workspace: String, CaseIterable, Codable, Identifiable {
+    case viewer = "Viewer", grid = "Grid", series = "Series"
     var id: Self { self }
+
+    var symbol: String {
+        switch self {
+        case .viewer: "rectangle"
+        case .grid: "square.grid.3x2"
+        case .series: "square.stack"
+        }
+    }
 }
 
 /// What the viewer shows: the live picture, the last frame before freezing, or a file.
@@ -98,7 +109,7 @@ final class AppModel {
     /// Values that have been chosen but not confirmed by the camera yet.
     private var requested: [SettingKey: String] = [:]
     /// Shows chosen values right away, so quick steps add up instead of repeating the same one.
-    var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map(item.with(value:)) ?? item } }
+    var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map { item.with(value: $0) } ?? item } }
     private(set) var status = "Ready"
     var isConfirmingUSB = false
     var isConnectingNetwork = false
@@ -127,18 +138,32 @@ final class AppModel {
     // Capture
     let session: SessionStore
     private(set) var isCapturing = false
+    /// The release is held down for continuous shooting.
+    private(set) var isBursting = false
+    /// Photos of the last burst that have arrived.
+    private(set) var burstCount = 0
     private(set) var isSequenceRunning = false
     /// The sequence has been cancelled and is cleaning up, for example driving focus back.
     private(set) var isCancelling = false
     private(set) var isSwitchingRecording = false
     private(set) var progress: SequenceProgress?
+    /// What the sequence is doing between two photos.
+    private(set) var phase: SequencePhase?
     private(set) var recordingStart: Date?
     private(set) var macRecordingStart: Date?
-    var stackPlan = FocusStackPlan()
-    var stackSettleSeconds = 0.5
-    var intervalFrames = 100
-    var intervalSeconds = 5.0
-    var bracketPlan = BracketPlan()
+    var plan = ShootingPlan() {
+        didSet {
+            store(plan, "shooting")
+            // Positions are counted in moves of one size.
+            if plan.focusStep != oldValue.focusStep { focusMarks = FocusMarks() }
+        }
+    }
+    private(set) var focusMarks = FocusMarks()
+    /// Focus moves that the camera has not made yet. Until then, nobody knows where a series would start.
+    private(set) var pendingMoves = 0
+    let merges = MergeQueue()
+    /// Merges that wait for the copies of their photos.
+    private var preparing: [UUID: Task<Void, Never>] = [:]
 
     // Picture
     /// Size of the picture in the viewer, `nil` without one.
@@ -171,7 +196,12 @@ final class AppModel {
 
     // Layout
     var tool = Tool.camera
-    var bottomPanel = BottomPanel.scopes { didSet { store(bottomPanel, "bottomPanel") } }
+    var workspace = Workspace.viewer { didSet { store(workspace, "workspace") } }
+    var showsScopes = true { didSet { store(showsScopes, "showsScopes") } }
+    var showsFilmstrip = true { didSet { store(showsFilmstrip, "showsFilmstrip") } }
+    var thumbnailWidth = 220.0 { didSet { store(thumbnailWidth, "thumbnailWidth") } }
+    /// Photo that is marked in the filmstrip and the grid.
+    var selection: UUID?
     var bottomHeight = 200.0 { didSet { store(bottomHeight, "bottomHeight") } }
     var isImportingLUT = false
 
@@ -192,6 +222,15 @@ final class AppModel {
     @ObservationIgnored private var sequence: Task<Void, Never>?
     @ObservationIgnored private var sequenceControl = SequenceControl()
     @ObservationIgnored private var sequenceToken = 0
+    @ObservationIgnored private var burst: Task<Void, Never>?
+    @ObservationIgnored private var isReleaseDown = false
+    /// The last burst, while the camera may still be writing its photos to the card.
+    @ObservationIgnored private var lateSeries: PhotoSeries.ID?
+    /// Drive mode to put back after a burst.
+    @ObservationIgnored private var originalDriveMode: String?
+    /// Photos of this connection by name, so that files arriving later find their photo.
+    @ObservationIgnored private var recentShots: [String: (shot: UUID, series: PhotoSeries.ID?, date: Date)] = [:]
+    @ObservationIgnored private var knownFiles: Set<CapturedFile> = []
     @ObservationIgnored private var lastSettingsRead = ContinuousClock.now
     /// An earlier camera that is still completing its last command.
     @ObservationIgnored private var releasing: Task<Void, Never>?
@@ -205,6 +244,7 @@ final class AppModel {
     @ObservationIgnored private var videoToken = 0
     @ObservationIgnored private var still: VideoFrame?
     @ObservationIgnored private var stillToken = 0
+    @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var isRenderingStill = false
     @ObservationIgnored private var stillIsOutdated = false
     @ObservationIgnored private var macRecorder: MovieRecorder?
@@ -214,6 +254,8 @@ final class AppModel {
     private nonisolated static let pollInterval = Duration.seconds(5)
     private static let watchInterval = Duration.milliseconds(200)
     private static let stallLimit = Duration.seconds(2)
+    /// No burst is this long on purpose.
+    private static let burstLimit = Duration.seconds(30)
     /// Recording on the Mac stops before the disk is completely full.
     private static let reservedBytes: Int64 = 2_000_000_000
 
@@ -229,7 +271,11 @@ final class AppModel {
         options = load("analysis") ?? options
         waveformMode = load("waveform") ?? waveformMode
         viewer = load("viewer") ?? viewer
-        bottomPanel = load("bottomPanel") ?? bottomPanel
+        plan = load("shooting") ?? plan
+        workspace = load("workspace") ?? workspace
+        showsScopes = load("showsScopes") ?? showsScopes
+        showsFilmstrip = load("showsFilmstrip") ?? showsFilmstrip
+        thumbnailWidth = load("thumbnailWidth") ?? thumbnailWidth
         bottomHeight = load("bottomHeight") ?? bottomHeight
         luts = load("luts") ?? luts
         project = load("project") ?? project
@@ -240,7 +286,7 @@ final class AppModel {
         if let makeBackend { return makeBackend(choice) }
         switch choice {
         case .none: return nil
-        case .usbPhoto: return USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"))
+        case .usbPhoto: return USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"), log: connectionLog)
         case .networkVideo: return access.map { BrowserRemoteCamera(access: $0, log: connectionLog) }
         case .simulatedPhoto: return SimulatedCamera(mode: .photo)
         case .simulatedVideo: return SimulatedCamera(mode: .video)
@@ -270,7 +316,7 @@ final class AppModel {
 
     func has(_ capability: CameraCapabilities) -> Bool { info?.capabilities.contains(capability) ?? false }
     var isSimulated: Bool { connection == .simulatedPhoto || connection == .simulatedVideo }
-    var isIdle: Bool { !isCapturing && !isSequenceRunning }
+    var isIdle: Bool { !isCapturing && !isBursting && !isSequenceRunning }
     var isRecording: Bool { recordingStart != nil }
     var isRecordingOnMac: Bool { macRecordingStart != nil }
     /// PHOTO or VIDEO, as needed by the current connection.
@@ -280,10 +326,17 @@ final class AppModel {
     func setting(_ key: SettingKey) -> CameraSetting? { settings.first { $0.key == key } }
 
     /// Exposure at a glance, for example “ISO 400 · 1/125 · f/4”.
-    private func exposureSummary(shutterSpeed: String? = nil) -> String {
+    private func exposureSummary(shutter: String? = nil, change: BracketPlan.Frame? = nil) -> String {
         let balance = mode == .video ? (setting(.whiteBalance)?.value == "awb" ? "AWB" : setting(.colorTemperature)?.displayValue) : nil
         let iso = setting(.iso).map { $0.format == .gain ? $0.displayValue : "ISO \($0.value)" }
-        return [iso, shutterSpeed ?? setting(.shutterSpeed)?.displayValue, setting(.aperture)?.displayValue, balance].compactMap(\.self).joined(separator: " · ")
+        let speed = shutter ?? (change?.key == .shutterSpeed ? change?.value : nil) ?? setting(.shutterSpeed)?.displayValue
+        return [iso, speed, setting(.aperture)?.displayValue, balance, change.map { Self.stops($0.stops) }].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// For example “−1⅓ EV”.
+    static func stops(_ value: Double) -> String {
+        let thirds = Int((value * 3).rounded())
+        return thirds == 0 ? "0 EV" : (thirds < 0 ? "−" : "+") + ShootingPlan.stopsLabel(abs(thirds))
     }
 
     /// Runs independently of any window, because other windows may stay open without the main one.
@@ -291,6 +344,10 @@ final class AppModel {
         guard background == nil else { return }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.prepareForSleep() }
+        }
+        // Without this, switching to another app while holding the button would keep the camera shooting.
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endBurst() }
         }
         background = Task { await run() }
     }
@@ -327,6 +384,8 @@ final class AppModel {
         do {
             let current = try await camera.settings()
             if isCurrent(camera), requested.isEmpty { update(current) }
+            // Photos taken with the button on the camera, and files that came late.
+            if isCurrent(camera), isIdle { collect(try await camera.newFiles(within: .zero), in: lateSeries) }
         } catch {
             if case CameraError.connectionLost = error, isCurrent(camera) { report(error) }
         }
@@ -407,7 +466,8 @@ final class AppModel {
     }
 
     private func checkSignal() {
-        let stalled = isLive && (pump.timeSinceNewestFrame ?? .zero) > Self.stallLimit
+        // While the shutter is open or the release is held, the camera sends no picture.
+        let stalled = isLive && isIdle && (pump.timeSinceNewestFrame ?? .zero) > Self.stallLimit
         if isStalled != stalled { isStalled = stalled }
     }
 
@@ -421,7 +481,7 @@ final class AppModel {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
         // Sleep would end the connection to a real camera, and recordings would no longer be noted.
-        guard isLive || isSequenceRunning || isRecordingOnMac || (info != nil && connection.isHardware) else { return }
+        guard isLive || isSequenceRunning || isRecordingOnMac || merges.isBusy || (info != nil && connection.isHardware) else { return }
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, isLive ? .idleDisplaySleepDisabled : .idleSystemSleepDisabled], reason: "Monitoring, capturing or controlling a camera")
     }
@@ -429,13 +489,24 @@ final class AppModel {
     /// Ends everything in an orderly way before the app quits.
     func shutdown(finishingCopies: Bool = false) async {
         await stopSequence()
+        await stopBurst()
         await stopMacRecording()
         await savingMovie?.value
         await source?.stop()
-        if finishingCopies { await copying?.value }
+        if finishingCopies {
+            await copying?.value
+            for task in preparing.values { await task.value }
+            await merges.finish()
+        } else {
+            for task in preparing.values { task.cancel() }
+            await merges.cancelAll()
+        }
         await camera?.disconnect()
         await releasing?.value
     }
+
+    /// A merge is running, or waits for its photos.
+    var isMerging: Bool { merges.isBusy || !preparing.isEmpty }
 
     /// Photos that have not arrived on this Mac yet.
     var waitingCopies: Int { session.items.count { $0.state == .copying } }
@@ -492,6 +563,7 @@ final class AppModel {
 
     private func apply(connection choice: ConnectionChoice, token: Int) async {
         await stopSequence()
+        await stopBurst()
         if video == .backend {
             video = .none
             await apply(video: .none)
@@ -511,8 +583,15 @@ final class AppModel {
         reported = []
         requested = [:]
         progress = nil
+        phase = nil
         recordingStart = nil
         isCapturing = false
+        isBursting = false
+        lateSeries = nil
+        originalDriveMode = nil
+        recentShots = [:]
+        knownFiles = []
+        focusMarks = FocusMarks()
         isSwitchingRecording = false
         status = "Not connected"
         updateActivity()
@@ -617,31 +696,58 @@ final class AppModel {
         present(still: frame, as: .frozen)
     }
 
-    /// Shows a photo or grabbed still in the viewer, with all aids and scopes. Movies open in their default app.
+    /// Marks a photo and shows it in the viewer, with all aids and scopes. Movies open in their default app.
     func show(_ item: SessionItem) {
+        selection = item.shot
         guard let url = item.url else { return }
         guard item.kind != .movie else {
             NSWorkspace.shared.open(url)
             return
         }
         stillToken += 1
-        let token = stillToken
-        Task {
+        let token = stillToken, previous = loading
+        // One after another, so holding an arrow key does not start dozens of RAW conversions at once. Photos passed on the way are left out.
+        loading = Task {
+            await previous?.value
+            guard token == stillToken else { return }
             let frame = await Self.load(url, maxPixelSize: viewer.zoom == .fit ? Self.previewSize : Self.fullSize)
             guard token == stillToken else { return }
             if let frame { present(still: frame, as: .item(item.id)) } else { cannotDisplay(item) }
         }
     }
 
-    /// Moves to the next newer (`-1`) or older (`1`) picture that is on this Mac.
-    func showNeighbor(_ offset: Int) {
-        let pictures = session.items.filter { $0.url != nil && $0.kind != .movie }
-        guard !pictures.isEmpty else { return }
-        if case .item(let id) = viewing, let index = pictures.firstIndex(where: { $0.id == id }) {
-            if pictures.indices.contains(index + offset) { show(pictures[index + offset]) }
-        } else {
-            show(pictures[0])
-        }
+    /// Marks the photo to the left (`-1`) or right (`1`) in the filmstrip. The viewer follows.
+    func selectNeighbor(_ offset: Int) {
+        let shots = session.visibleShots
+        guard !shots.isEmpty else { return }
+        let current = shots.firstIndex { $0.id == selection }
+        let next = current.map { min(shots.count - 1, max(0, $0 + offset)) } ?? shots.count - 1
+        guard next != current else { return }
+        select(shots[next])
+    }
+
+    func select(_ shot: Shot) {
+        selection = shot.id
+        if workspace == .viewer, shot.lead.kind != .movie { show(shot.lead) }
+    }
+
+    /// Opens a photo from the grid in the viewer.
+    func open(_ shot: Shot) {
+        workspace = .viewer
+        show(shot.lead)
+    }
+
+    var selectedShot: Shot? { selection.flatMap { id in session.groups.lazy.flatMap(\.shots).first { $0.id == id } } }
+
+    /// The marked series, or else the latest one.
+    var selectedSeries: PhotoSeries? {
+        if let shot = selectedShot { return shot.lead.series.flatMap { session.series[$0] } }
+        return session.groups.last { $0.series != nil }?.series
+    }
+
+    func rate(_ rating: Int) {
+        guard let selection else { return }
+        session.rate(shot: selection, rating)
     }
 
     func showLive() {
@@ -806,6 +912,8 @@ final class AppModel {
     func set(_ setting: CameraSetting, to value: String) {
         guard let camera else { return }
         let key = setting.key, isSending = requested[key] != nil
+        // The new choice counts, not the one from before the burst.
+        if key == .driveMode { originalDriveMode = nil }
         requested[key] = value
         guard !isSending else { return }
         Task {
@@ -841,13 +949,107 @@ final class AppModel {
         isCapturing = true
         perform { camera in
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
+            await self.restoreDriveMode(camera)
+            await self.collectEarlierFiles(camera)
             let result = try await camera.capture()
             guard self.isCurrent(camera) else { return }
             // The dials may have been turned since the last update, and the list should show the real exposure.
             if let current = try? await camera.settings(), self.isCurrent(camera) { self.update(current) }
             self.status = "Captured \(result.fileName)"
-            self.record(result)
+            // While the camera is still writing a burst, nobody can tell which of the files is the new one.
+            self.record(result.files, date: result.date, series: self.lateSeries)
         }
+    }
+
+    /// Files that are already waiting belong to photos from before.
+    private func collectEarlierFiles(_ camera: any CameraBackend) async {
+        if let files = try? await camera.newFiles(within: .zero), isCurrent(camera) { collect(files, in: lateSeries) }
+    }
+
+    // MARK: - Continuous shooting
+
+    /// Presses the release. The camera shoots until `endBurst`, at the speed of its drive mode.
+    func beginBurst() {
+        guard let camera, isIdle, has(.burst) else { return }
+        isBursting = true
+        isReleaseDown = true
+        burstCount = 0
+        status = "Shooting"
+        updateActivity()
+        burst = Task {
+            let series = session.begin(.burst)
+            do {
+                await collectEarlierFiles(camera)
+                lateSeries = series
+                try await prepareDriveMode(camera)
+                try await camera.startBurst()
+                let end = ContinuousClock.now + Self.burstLimit
+                while isReleaseDown, isCurrent(camera), ContinuousClock.now < end { collect(try await camera.newFiles(within: .milliseconds(60)), in: series) }
+                try await camera.endBurst()
+            } catch {
+                try? await camera.endBurst()
+                if isCurrent(camera) { report(error) }
+            }
+            isReleaseDown = false
+            guard isCurrent(camera) else { return }
+            isBursting = false
+            updateActivity()
+            await collectLate(camera, series)
+        }
+    }
+
+    func endBurst() { isReleaseDown = false }
+
+    /// The camera announces each photo once it is on the card, which can take several seconds after a long burst.
+    private func collectLate(_ camera: any CameraBackend, _ series: PhotoSeries.ID) async {
+        let patience = connection.isHardware ? Duration.seconds(4) : .milliseconds(300)
+        var last = ContinuousClock.now
+        while isCurrent(camera), lateSeries == series, !isBursting, ContinuousClock.now - last < patience {
+            guard let files = try? await camera.newFiles(within: .milliseconds(200)) else { break }
+            if !files.isEmpty, isCurrent(camera) {
+                last = .now
+                collect(files, in: series)
+            }
+        }
+        guard isCurrent(camera), lateSeries == series, !isBursting else { return }
+        lateSeries = nil
+        if isIdle { await restoreDriveMode(camera) }
+        let count = session.shots(of: series).count
+        status = "Burst finished: \(count) photo\(count == 1 ? "" : "s")"
+    }
+
+    /// Single shooting would only take one photo, however long the release is held.
+    private func prepareDriveMode(_ camera: any CameraBackend) async throws {
+        guard let drive = setting(.driveMode), !drive.isReadOnly else { return }
+        let modes = DriveMode.burstModes(drive.choices)
+        guard let wanted = modes.first(where: { $0 == plan.burstMode }) ?? (modes.contains(drive.value) ? drive.value : modes.first { $0 == "Continuous high speed" } ?? modes.first), wanted != drive.value else { return }
+        if originalDriveMode == nil { originalDriveMode = drive.value }
+        update(drive.with(value: try await camera.set(.driveMode, to: wanted).value))
+    }
+
+    /// In a continuous mode, every step of a bracket could become several photos.
+    private func prepareSingleShots(_ camera: any CameraBackend) async {
+        guard let drive = setting(.driveMode), !drive.isReadOnly, DriveMode.burstModes(drive.choices).contains(drive.value), drive.choices.contains("Single") else { return }
+        if originalDriveMode == nil { originalDriveMode = drive.value }
+        if let updated = try? await camera.set(.driveMode, to: "Single"), isCurrent(camera) { update(drive.with(value: updated.value)) }
+    }
+
+    private func restoreDriveMode(_ camera: any CameraBackend) async {
+        guard let mode = originalDriveMode, let updated = try? await camera.set(.driveMode, to: mode), isCurrent(camera) else { return }
+        if updated.value == mode { originalDriveMode = nil }
+        if let drive = setting(.driveMode) { update(drive.with(value: updated.value)) }
+    }
+
+    private func update(_ setting: CameraSetting) { update(reported.map { $0.key == setting.key ? setting : $0 }) }
+
+    /// Ends a burst and puts the drive mode back, before the camera is let go.
+    private func stopBurst() async {
+        if let burst, isBursting {
+            endBurst()
+            _ = await burst.finishes(within: .seconds(5), or: { !self.isBursting })
+        }
+        guard originalDriveMode != nil, let camera else { return }
+        _ = await Task { await restoreDriveMode(camera) }.finishes(within: .seconds(5))
     }
 
     func toggleRecording() {
@@ -928,8 +1130,22 @@ final class AppModel {
     }
 
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) {
-        perform { try await $0.driveFocus(direction, size) }
+        guard camera != nil else { return }
+        pendingMoves += 1
+        perform { camera in
+            defer { self.pendingMoves -= 1 }
+            try await camera.driveFocus(direction, size)
+            guard self.isCurrent(camera) else { return }
+            if size == self.plan.stepSize { self.focusMarks.position += direction == .far ? 1 : -1 } else if self.focusMarks.near != nil || self.focusMarks.far != nil {
+                // Nobody knows how many fine moves a coarse one has, because that depends on the lens.
+                self.focusMarks = FocusMarks()
+                self.status = "The focus range was cleared, because the focus moved by another step size"
+            }
+        }
     }
+
+    func markFocus(_ end: FocusDirection) { if end == .near { focusMarks.near = focusMarks.position } else { focusMarks.far = focusMarks.position } }
+    func clearFocusMarks() { focusMarks = FocusMarks() }
 
     private func perform(_ action: @escaping @MainActor (any CameraBackend) async throws -> Void) {
         guard let camera else { return }
@@ -940,11 +1156,25 @@ final class AppModel {
 
     // MARK: - Copying photos
 
-    private func record(_ result: CaptureResult, shutterSpeed: String? = nil) {
+    private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil) {
         let copies = session.copiesPhotos && has(.fileTransfer)
-        for file in result.files {
-            let id = session.add(.photo, name: file.name, date: result.date, detail: exposureSummary(shutterSpeed: shutterSpeed), file: file, state: copies ? .copying : .onCard)
+        for file in files where knownFiles.insert(file).inserted {
+            // RAW and JPEG have the same name. After 9999 photos, names start again.
+            let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < 600 ? $0 : nil }
+            let id = session.add(.photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
+                                 state: copies ? .copying : .onCard)
+            if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }
             if copies { copy(file, id: id) }
+        }
+    }
+
+    /// Files that were announced without a question.
+    private func collect(_ files: [CapturedFile], in series: PhotoSeries.ID?) {
+        guard !files.isEmpty else { return }
+        record(files, series: series)
+        if series != nil, series == lateSeries {
+            burstCount = session.shots(of: series!).count
+            status = "\(burstCount) photos"
         }
     }
 
@@ -982,25 +1212,68 @@ final class AppModel {
         }
     }
 
-    // MARK: - Automation
+    // MARK: - Bracketing and series
+
+    func startBracket() {
+        let bracket = plan.bracket
+        startSequence(named: "Exposure bracket", kind: .bracket, recipe: plan.mergesExposures ? .exposure(savesLight: plan.savesLight) : nil) { camera, progress, _ in
+            try await SequenceRunner.run(bracket, on: camera, progress: progress)
+        }
+    }
+
+    /// Uses the marked range if there is one, otherwise starts where the focus is.
+    var focusStack: FocusStackPlan {
+        let direction = plan.focusesNear ? FocusDirection.near : .far
+        var stack = FocusStackPlan(frameCount: plan.focusFrames, direction: direction, stepSize: plan.stepSize, drivesPerFrame: plan.focusMoves, settle: .seconds(plan.settleSeconds), returnToStart: plan.returnsFocus)
+        if let range = focusMarks.range {
+            stack.range = range.upperBound - range.lowerBound
+            stack.approach = direction == .far ? focusMarks.position - range.lowerBound : range.upperBound - focusMarks.position
+        }
+        return stack
+    }
 
     func startFocusStack() {
-        var plan = stackPlan
-        plan.settle = .seconds(stackSettleSeconds)
-        let control = SequenceControl()
+        guard pendingMoves == 0 else { return }
+        let control = SequenceControl(), stack = focusStack
         sequenceControl = control
-        startSequence(named: "Focus stack") { [plan] in try await SequenceRunner.run(plan, on: $0, control: control, progress: $1) }
+        startSequence(named: "Focus bracket", kind: .focus, recipe: plan.mergesFocus ? .focus : nil) { camera, progress, _ in
+            try await SequenceRunner.run(stack, on: camera, control: control, progress: progress)
+        } ended: { isComplete in
+            guard !stack.returnToStart || control.wasSkipped else { return }
+            if isComplete, !control.wasSkipped { self.focusMarks.position += (stack.position(of: stack.frameCount - 1) - stack.approach) * (stack.direction == .far ? 1 : -1) } else { self.focusMarks = FocusMarks() }
+        }
+    }
+
+    /// How a long exposure is made. The camera's own speeds are the better way as long as they reach.
+    var longExposure: (exposure: Exposure, speed: String?)? {
+        if settings.isBulb { return has(.bulb) ? (.bulb(.seconds(plan.exposureSeconds)), nil) : nil }
+        guard let shutter = setting(.shutterSpeed), !shutter.isReadOnly else { return nil }
+        return ShutterSpeed.closest(to: plan.exposureSeconds, in: shutter.choices).map { (.standard, $0) }
+    }
+
+    func startLongExposure() {
+        guard let long = longExposure else { return }
+        startSeries("Long exposure", IntervalPlan(frameCount: 1, interval: .zero, isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: .seconds(plan.delaySeconds)), kind: nil)
     }
 
     func startInterval() {
-        let plan = IntervalPlan(frameCount: intervalFrames, interval: .seconds(intervalSeconds))
-        startSequence(named: "Interval") { try await SequenceRunner.run(plan, on: $0, progress: $1) }
+        var interval = IntervalPlan(frameCount: plan.seriesFrames, interval: .seconds(plan.intervalSeconds), exposure: .standard, delay: .seconds(plan.delaySeconds))
+        if plan.usesLongExposure {
+            guard let long = longExposure else { return }
+            interval = IntervalPlan(frameCount: plan.seriesFrames, interval: .seconds(plan.pauseSeconds), isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: .seconds(plan.delaySeconds))
+        }
+        startSeries("Interval", interval, kind: .interval)
     }
 
-    func startBracket() {
-        let plan = bracketPlan
-        startSequence(named: "Exposure bracket") { try await SequenceRunner.run(plan, on: $0, progress: $1) }
+    private func startSeries(_ name: String, _ interval: IntervalPlan, kind: PhotoSeries.Kind?) {
+        let results: [ShootingPlan.SeriesResult: MergeRecipe] = [.movie: .movie(rate: plan.movieRate), .trails: .trails], recipe = kind == nil ? nil : results[plan.result]
+        let shutter: String? = if case .bulb(let time) = interval.exposure { Self.seconds(time / .seconds(1)) } else { interval.shutterSpeed }
+        startSequence(named: name, kind: kind, recipe: recipe, shutter: shutter) { camera, progress, phase in
+            try await SequenceRunner.run(interval, on: camera, progress: progress, phase: phase)
+        }
     }
+
+    private static func seconds(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))) + " s" }
 
     /// A second call also skips returning to the start.
     func cancelSequence() {
@@ -1025,38 +1298,63 @@ final class AppModel {
     }
 
     private func startSequence(
-        named name: String,
-        _ body: @escaping @Sendable (any CameraBackend, @escaping SequenceRunner.ProgressHandler) async throws -> [CaptureResult]
+        named name: String, kind: PhotoSeries.Kind?, recipe: MergeRecipe? = nil, shutter: String? = nil,
+        _ body: @escaping @Sendable (any CameraBackend, @escaping SequenceRunner.ProgressHandler, @escaping SequenceRunner.PhaseHandler) async throws -> [CaptureResult],
+        ended: @escaping @MainActor (_ isComplete: Bool) -> Void = { _ in }
     ) {
         guard let camera, isIdle else { return }
         isSequenceRunning = true
         isCancelling = false
         updateActivity()
         progress = nil
+        phase = nil
         status = "\(name) running"
         sequenceToken += 1
-        let token = sequenceToken
+        let token = sequenceToken, series = kind.map(session.begin)
         sequence = Task {
+            var merges = false
             do {
-                let shots = try await body(camera) { progress in await self.sequenceAdvanced(progress, token: token, camera: camera) }
+                // A file of the last burst must not be taken for a frame of this series.
+                while lateSeries != nil, isCurrent(camera) { try await Task.sleep(for: .milliseconds(50)) }
+                await restoreDriveMode(camera)
+                await prepareSingleShots(camera)
+                await collectEarlierFiles(camera)
+                let shots = try await body(camera, { progress in
+                    await self.sequenceAdvanced(progress, token: token, camera: camera, series: series, shutter: shutter)
+                }, { phase in
+                    await MainActor.run { if token == self.sequenceToken { self.phase = phase } }
+                })
+                // A second file of the last photo may come late, and merging prefers RAW.
+                if let files = try? await camera.newFiles(within: .zero), token == sequenceToken { record(files, series: series, shutter: shutter) }
                 guard token == sequenceToken else { return }
                 let missed = (progress?.total ?? shots.count) - shots.count
-                status = "\(name) finished: \(shots.count) frames" + (missed > 0 ? ", \(missed) failed" : "")
+                status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed > 0 ? ", \(missed) failed" : "")
+                merges = true
+                ended(true)
             } catch is CancellationError {
                 guard token == sequenceToken else { return }
-                status = "\(name) cancelled after \(progress?.completed ?? 0) frames"
+                let count = progress?.completed ?? 0
+                status = "\(name) cancelled after \(count) frame\(count == 1 ? "" : "s")"
+                // Stopping is the usual way to end a time-lapse, but half a bracket is of no use.
+                merges = kind == .interval && count > 1
+                ended(false)
             } catch {
                 guard token == sequenceToken else { return }
                 status = "\(name) failed"
+                ended(false)
                 if isCurrent(camera) { report(error) }
             }
+            if isCurrent(camera) { await restoreDriveMode(camera) }
+            guard token == sequenceToken else { return }
             isSequenceRunning = false
             isCancelling = false
+            phase = nil
             updateActivity()
+            if merges, let series, let recipe { merge(series, recipe, isAutomatic: true) }
         }
     }
 
-    private func sequenceAdvanced(_ progress: SequenceProgress, token: Int, camera: any CameraBackend) async {
+    private func sequenceAdvanced(_ progress: SequenceProgress, token: Int, camera: any CameraBackend, series: PhotoSeries.ID?, shutter: String?) async {
         guard token == sequenceToken else { return }
         // Battery and dials also change during long sequences.
         if ContinuousClock.now - lastSettingsRead > Self.pollInterval, requested.isEmpty, let current = try? await camera.settings() {
@@ -1064,7 +1362,108 @@ final class AppModel {
             update(current)
         }
         self.progress = progress
-        record(progress.last, shutterSpeed: progress.shutterSpeed)
+        record(progress.last.files, date: progress.last.date, series: series, shutter: shutter, change: progress.change)
+    }
+
+    // MARK: - Merging
+
+    enum MergeRecipe: Equatable {
+        case exposure(savesLight: Bool), focus, trails, movie(rate: Int)
+
+        var name: String {
+            switch self {
+            case .exposure: "HDR"
+            case .focus: "Focus"
+            case .trails: "Trails"
+            case .movie: "Timelapse"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .exposure: "Merging to HDR"
+            case .focus: "Merging the focus bracket"
+            case .trails: "Drawing star trails"
+            case .movie: "Making the time-lapse movie"
+            }
+        }
+    }
+
+    /// What can be made from a series, the most obvious one first.
+    func recipes(for series: PhotoSeries) -> [(label: String, recipe: MergeRecipe)] {
+        let movie = ("Make Time-Lapse Movie", MergeRecipe.movie(rate: plan.movieRate)), trails = ("Draw Star Trails", MergeRecipe.trails)
+        return switch series.kind {
+        case .bracket: [("Merge to HDR", .exposure(savesLight: plan.savesLight))]
+        case .focus: [("Merge Focus", .focus)]
+        case .interval: plan.result == .trails ? [trails, movie] : [movie, trails]
+        case .burst: [movie]
+        }
+    }
+
+    /// Waits for the copies, then merges in the background.
+    func merge(_ series: PhotoSeries.ID, _ recipe: MergeRecipe, isAutomatic: Bool = false) {
+        let items = session.shots(of: series).map { shot in shot.items.first(where: \.isRAW) ?? shot.lead }
+        guard items.count >= 2 else { return report(MergeError.tooFew) }
+        for item in items { copyToMac(item) }
+        let job = UUID()
+        preparing[job] = Task {
+            defer { preparing[job] = nil }
+            var states: [SessionItem.State] = [], copies = 1
+            while copies > 0 {
+                states = session.states(of: items.map(\.id))
+                copies = states.count { $0 == .copying }
+                guard copies > 0 else { break }
+                status = "\(recipe.title): waiting for \(copies) cop\(copies == 1 ? "y" : "ies")"
+                guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            }
+            let photos = states.compactMap { state in if case .onMac(let url) = state { url } else { nil } }
+            // A gap in a movie is harmless, but a bracket needs all its frames.
+            guard photos.count == items.count || (photos.count >= 2 && [.interval, .burst].contains(session.series[series]?.kind)) else {
+                return report(CameraError.deviceFailure("Not all photos of the series could be copied to this Mac, so they were not merged. The originals are on the card."))
+            }
+            enqueueMerge(photos, series, recipe, shows: !isAutomatic || session.showsNewPhotos || viewing != .live || !isLive)
+        }
+    }
+
+    private func enqueueMerge(_ photos: [URL], _ series: PhotoSeries.ID, _ recipe: MergeRecipe, shows: Bool) {
+        let base = photos[0].deletingPathExtension().lastPathComponent + "-" + recipe.name, unaligned = OSAllocatedUnfairLock(initialState: 0)
+        do {
+            let kind: MergeKind? = switch recipe { case .exposure: .exposure; case .focus: .focus; case .trails: .lightest; case .movie: nil }
+            let url = try session.destination(for: base + (kind == nil ? ".mov" : session.mergesToJPEG ? ".jpg" : ".tif"))
+            let light = recipe == .exposure(savesLight: true) ? try session.destination(for: base + ".exr") : nil
+            // Only complete files get their final name.
+            let partial: @Sendable (URL) -> URL = { $0.deletingPathExtension().appendingPathExtension("part").appendingPathExtension($0.pathExtension) }
+            let targets = [url, light].compactMap(\.self)
+            merges.add(.init(title: recipe.title, photos: photos) { progress in
+                for target in targets { try? FileManager.default.removeItem(at: partial(target)) }
+                if let kind {
+                    let summary = try PhotoMerger().merge(MergeJob(kind: kind, frames: photos, output: partial(url), lightOutput: light.map(partial)), progress: progress)
+                    unaligned.withLock { $0 = summary.unaligned }
+                } else if case .movie(let rate) = recipe {
+                    try await TimeLapse.write(photos, to: partial(url), framesPerSecond: rate, progress: progress)
+                }
+                for target in targets { try FileManager.default.moveItem(at: partial(target), to: target) }
+            } finish: { [weak self] result in
+                for target in targets { try? FileManager.default.removeItem(at: partial(target)) }
+                self?.merged(result, targets, photos.count, series, recipe, unaligned: unaligned.withLock { $0 }, shows: shows)
+            })
+            status = recipe.title
+            updateActivity()
+        } catch { report(error) }
+    }
+
+    private func merged(_ result: Result<Void, any Error>, _ targets: [URL], _ count: Int, _ series: PhotoSeries.ID, _ recipe: MergeRecipe, unaligned: Int, shows: Bool) {
+        for target in targets { session.release(target) }
+        defer { updateActivity() }
+        switch result {
+        case .success:
+            let url = targets[0], isMovie = if case .movie = recipe { true } else { false }
+            let id = session.add(isMovie ? .movie : .merged, name: url.lastPathComponent, detail: "\(recipe.name) from \(count) frames", series: series, state: .onMac(url))
+            status = "Saved \(targets.map(\.lastPathComponent).joined(separator: " and "))" + (unaligned > 0 ? ". \(unaligned) frame\(unaligned == 1 ? "" : "s") could not be aligned" : "")
+            if shows, !isMovie, isIdle, let item = session.items.first(where: { $0.id == id }) { show(item) }
+        case .failure(is CancellationError): status = "\(recipe.title) cancelled"
+        case .failure(let error): report(error)
+        }
     }
 
     // MARK: - LUTs
@@ -1144,7 +1543,7 @@ extension AppModel {
 
 /// Anchors in docs/help/index.html.
 enum HelpTopic: String, CaseIterable {
-    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture, network, modes, cinema
+    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture, network, modes, cinema, shooting, photos
 
     init?(_ error: any Error) {
         switch error {
@@ -1154,12 +1553,24 @@ enum HelpTopic: String, CaseIterable {
         case CameraError.sessionTaken, CameraError.loginFailed, CameraError.unreachable: self = .network
         case MonitorError.accessDenied, MonitorError.audioAccessDenied: self = .access
         case MonitorError.deviceUnavailable: self = .picture
+        case CameraError.invalidPlan, is MergeError: self = .shooting
         default: return nil
         }
     }
 }
 
 extension Task where Success == Void, Failure == Never {
+    /// Waits for the task or until `isEnough`, but not longer than `limit`.
+    @MainActor
+    fileprivate func finishes(within limit: Duration, or isEnough: @escaping @MainActor () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + limit
+        while ContinuousClock.now < end {
+            if isEnough() { return true }
+            if await finishes(within: .milliseconds(20)) { return true }
+        }
+        return false
+    }
+
     /// Waits for the task, but not longer than `limit`.
     fileprivate func finishes(within limit: Duration) async -> Bool {
         let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)

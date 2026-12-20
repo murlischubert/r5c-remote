@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import CameraCore
 
@@ -92,28 +93,146 @@ private func connected(_ mode: CameraMode = .photo) async throws -> SimulatedCam
 
 @Test func bracketShootsAroundCurrentSpeedAndRestoresIt() async throws {
     let camera = try await connected()
-    let shutter = try #require(try await camera.settings().first { $0.key == .shutterSpeed })
-    #expect(try BracketPlan(frameCount: 5, step: 1).values(for: shutter) == ["1/500", "1/250", "1/125", "1/60", "1/30"])
-    #expect(try await SequenceRunner.run(BracketPlan(frameCount: 3, step: 2), on: camera).count == 3)
+    let settings = try await camera.settings()
+    #expect(try BracketPlan(frameCount: 5, thirds: 3).frames(for: settings).map(\.value) == ["1/500", "1/250", "1/125", "1/60", "1/30"])
+    #expect(try BracketPlan(frameCount: 3, thirds: 1).frames(for: settings).map(\.value) == ["1/160", "1/125", "1/100"])
+    #expect(try BracketPlan(frameCount: 3, thirds: 7).frames(for: settings).map(\.stops) == [-7.0 / 3, 0, 7.0 / 3])
+    #expect(try await SequenceRunner.run(BracketPlan(frameCount: 3, thirds: 6), on: camera).count == 3)
     #expect(try await camera.settings().first { $0.key == .shutterSpeed }?.value == "1/125")
+}
+
+/// All full-stop steps of a real camera's list, whose values are rounded in both directions.
+@Test func everyShutterSpeedFindsItsNeighbours() async throws {
+    let shutter = try #require(try await connected().settings().first { $0.key == .shutterSpeed })
+    for value in shutter.choices.dropFirst(3).dropLast(3) {
+        let frames = try BracketPlan(frameCount: 3, thirds: 3).frames(for: [shutter.with(value: value)]), index = try #require(shutter.choices.firstIndex(of: value))
+        #expect(frames.map(\.value) == [shutter.choices[index + 3], value, shutter.choices[index - 3]], "\(value)")
+    }
 }
 
 @Test func cancelledBracketRestoresShutter() async throws {
     let camera = try await connected()
     let task = Task {
-        try await SequenceRunner.run(BracketPlan(frameCount: 5, step: 1), on: camera) { _ in withUnsafeCurrentTask { $0?.cancel() } }
+        try await SequenceRunner.run(BracketPlan(frameCount: 5, thirds: 3), on: camera) { _ in withUnsafeCurrentTask { $0?.cancel() } }
     }
     await #expect(throws: CancellationError.self) { try await task.value }
     #expect(try await camera.settings().first { $0.key == .shutterSpeed }?.value == "1/125")
 }
 
 @Test func impossibleBracketsAreRejected() async throws {
-    let camera = try await connected()
-    let shutter = try #require(try await camera.settings().first { $0.key == .shutterSpeed })
-    #expect(throws: CameraError.self) { try BracketPlan(frameCount: 9, step: 9).values(for: shutter) }
+    let settings = try await connected().settings()
+    #expect(throws: CameraError.self) { try BracketPlan(frameCount: 9, thirds: 9).frames(for: settings) }
     #expect(throws: CameraError.self) { try BracketPlan(frameCount: 4).validate() }
     let auto = CameraSetting(key: .shutterSpeed, label: "", group: "", value: "Auto", choices: ["Auto", "1/125"])
-    #expect(throws: CameraError.self) { try BracketPlan().values(for: auto) }
+    #expect(throws: CameraError.self) { try BracketPlan().frames(for: [auto]) }
+    // Auto ISO would even out the differences.
+    #expect(throws: CameraError.self) { try BracketPlan().frames(for: settings.map { $0.key == .iso ? $0.with(value: "Auto") : $0 }) }
+    #expect(throws: CameraError.self) { try BracketPlan().frames(for: settings.map { $0.key == .exposureMode ? $0.with(value: "Bulb") : $0 }) }
+}
+
+/// In Av, Tv and P the camera would make up for another shutter speed.
+@Test func automaticModesBracketWithCompensation() throws {
+    let compensation = CameraSetting(key: .exposureCompensation, label: "", group: "", value: "0.3", choices: ["-3", "-2.6", "-2.3", "-2", "-1.6", "-1.3", "-1", "-0.6", "-0.3", "0", "0.3", "0.6", "1", "1.3", "1.6", "2", "2.3", "2.6", "3"])
+    let mode = CameraSetting(key: .exposureMode, label: "", group: "", value: "AV", choices: ["AV", "Manual"])
+    let frames = try BracketPlan(frameCount: 5, thirds: 3).frames(for: [mode, compensation])
+    #expect(frames.map(\.value) == ["-1.6", "-0.6", "0.3", "1.3", "2.3"])
+    #expect(frames.allSatisfy { $0.key == .exposureCompensation })
+    #expect(throws: CameraError.self) { try BracketPlan(frameCount: 5, thirds: 6).frames(for: [mode, compensation]) }
+    #expect(throws: CameraError.self) { try BracketPlan().frames(for: [mode]) }
+}
+
+@Test func focusRangeIsSpreadOverAllFrames() async throws {
+    let plan = FocusStackPlan(frameCount: 5, range: 10, approach: 3, settle: .zero)
+    #expect((0..<5).map(plan.position(of:)) == [0, 3, 5, 8, 10])
+    let camera = try await connected(), positions = OSAllocatedUnfairLock(initialState: [Int]())
+    for _ in 0..<3 { try await camera.driveFocus(.far, .small) }
+    _ = try await SequenceRunner.run(plan, on: camera) { _ in
+        let position = await camera.focusPosition
+        positions.withLock { $0.append(position) }
+    }
+    // Starts at the near end and comes back to where the focus was.
+    #expect(positions.withLock { $0 } == [0, 3, 5, 8, 10])
+    #expect(await camera.focusPosition == 3)
+    #expect(throws: CameraError.self) { try FocusStackPlan(frameCount: 12, range: 10).validate() }
+    #expect(throws: CameraError.self) { try FocusStackPlan(frameCount: 2, range: 0).validate() }
+}
+
+@Test func focusSeriesNeverRefocus() async throws {
+    let camera = ScriptedCamera { _ in }
+    _ = try await SequenceRunner.run(FocusStackPlan(frameCount: 3, settle: .zero), on: camera)
+    #expect(await camera.exposures == [.lockedFocus, .lockedFocus, .lockedFocus])
+}
+
+/// Accepts a new shutter speed too late to confirm it.
+private actor SluggishCamera: CameraBackend {
+    nonisolated let displayName = "Sluggish"
+    private(set) var speed = "1/125"
+    private func setting(_ value: String) -> CameraSetting { CameraSetting(key: .shutterSpeed, label: "", group: "", value: value, choices: ["20", "1/125"]) }
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.stillCapture]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { [setting(speed)] }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        defer { speed = value }
+        return setting(speed)
+    }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [], date: Date()) }
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+@Test func unconfirmedSpeedIsPutBackToo() async throws {
+    let camera = SluggishCamera()
+    await #expect(throws: CameraError.self) { try await SequenceRunner.run(IntervalPlan(frameCount: 2, interval: .milliseconds(5), shutterSpeed: "20"), on: camera) }
+    #expect(await camera.speed == "1/125")
+}
+
+@Test func longExposuresNeedBulb() async throws {
+    let camera = try await connected()
+    await #expect(throws: CameraError.self) { try await camera.capture(.bulb(.milliseconds(20))) }
+    _ = try await camera.set(.exposureMode, to: "Bulb")
+    #expect(try await camera.settings().isBulb)
+    let phases = OSAllocatedUnfairLock(initialState: [SequencePhase]()), clock = ContinuousClock(), start = clock.now
+    let shots = try await SequenceRunner.run(IntervalPlan(frameCount: 2, interval: .milliseconds(40), isPause: true, exposure: .bulb(.milliseconds(500))), on: camera) { _ in } phase: { phase in phases.withLock { $0.append(phase) } }
+    #expect(shots.count == 2)
+    #expect(clock.now - start >= .milliseconds(1040))
+    #expect(phases.withLock { $0.count { if case .exposing = $0 { true } else { false } } } == 2)
+    #expect(throws: CameraError.self) { try IntervalPlan(exposure: .bulb(.zero)).validate() }
+}
+
+@Test func timedExposuresPutTheSpeedBack() async throws {
+    let camera = try await connected(), speeds = OSAllocatedUnfairLock(initialState: [String]())
+    _ = try await SequenceRunner.run(IntervalPlan(frameCount: 2, interval: .milliseconds(5), shutterSpeed: "20"), on: camera) { _ in
+        let value = try? await camera.settings().first { $0.key == .shutterSpeed }?.value
+        speeds.withLock { $0.append(value ?? "") }
+    }
+    #expect(speeds.withLock { $0 } == ["20", "20"])
+    #expect(try await camera.settings().first { $0.key == .shutterSpeed }?.value == "1/125")
+    #expect(ShutterSpeed.closest(to: 20, in: ["30", "20", "1/125"]) == "20")
+    #expect(ShutterSpeed.closest(to: 60, in: ["30", "20", "1/125"]) == nil)
+}
+
+@Test func startDelayIsKept() async throws {
+    let camera = ScriptedCamera { _ in }, start = ContinuousClock.now
+    _ = try await SequenceRunner.run(IntervalPlan(frameCount: 2, interval: .milliseconds(10), delay: .milliseconds(120)), on: camera)
+    #expect(try #require(await camera.starts.first) - start >= .milliseconds(120))
+}
+
+@Test func burstsShootAtTheSpeedOfTheDriveMode() async throws {
+    let camera = try await connected()
+    _ = try await camera.set(.driveMode, to: "Super high speed continuous shooting")
+    try await camera.startBurst()
+    var files = try await camera.newFiles(within: .milliseconds(10))
+    #expect(files.count == 1)
+    try await Task.sleep(for: .milliseconds(400))
+    try await camera.endBurst()
+    files += try await camera.newFiles(within: .zero)
+    #expect(files.count >= 5 && Set(files).count == files.count)
+    #expect(try await camera.newFiles(within: .zero).isEmpty)
+}
+
+@Test func burstModesAreSorted() {
+    let choices = ["Single", "Continuous low speed", "Timer 10 sec", "Continuous high speed", "Continuous timer", "Super high speed continuous shooting", "Continuous"]
+    #expect(DriveMode.burstModes(choices) == ["Super high speed continuous shooting", "Continuous high speed", "Continuous", "Continuous low speed"])
 }
 
 @Test func photosCanBeCopied() async throws {
@@ -167,6 +286,7 @@ private actor ScriptedCamera: CameraBackend {
     private let onCapture: @Sendable (Int) async throws -> Void
     private(set) var starts: [ContinuousClock.Instant] = []
     private(set) var moves = 0
+    private(set) var exposures: [Exposure] = []
     init(_ onCapture: @escaping @Sendable (Int) async throws -> Void) { self.onCapture = onCapture }
 
     func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.stillCapture, .focusDrive]) }
@@ -175,8 +295,9 @@ private actor ScriptedCamera: CameraBackend {
     func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { throw CameraError.notConnected }
     func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws { moves += 1 }
-    func capture() async throws -> CaptureResult {
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
         starts.append(.now)
+        exposures.append(exposure)
         try await onCapture(starts.count)
         return CaptureResult(files: [CapturedFile(folder: "/", name: "\(starts.count)")], date: Date())
     }
