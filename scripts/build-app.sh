@@ -23,6 +23,8 @@ cp "$libs"/lib/{libgphoto2.6,libgphoto2_port.12,libltdl.7,libusb-1.0.0}.dylib "$
 cp "$libs"/lib/libgphoto2/*/ptp2.so "$contents/PlugIns/camlibs/"
 cp "$libs"/lib/libgphoto2_port/*/usb1.so "$contents/PlugIns/iolibs/"
 cp -R "$root/docs" "$contents/Resources/docs"
+# View settings that Finder leaves behind in every folder it opens.
+find "$contents" -name .DS_Store -delete
 cp "$root/LICENSE" "$contents/Resources/Licenses/LICENSE.txt"
 cp "$root"/licenses/* "$contents/Resources/Licenses/"
 cp "$root/scripts/Credits.html" "$contents/Resources/"
