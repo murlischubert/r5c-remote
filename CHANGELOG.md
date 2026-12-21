@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 – 2026-12-21
+
+Movies from photos, and more help with series.
+
+- **Fixed:** an exposure bracket with 15 photos or a focus bracket with 10 ended with an error message, although all photos were taken. After many photos the camera keeps writing to its card for a while and refuses commands. The app now waits up to 90 seconds before it puts back the exposure or the focus, and a complete series is never reported as failed; it is merged in any case. Live view no longer gives up during long series either
+- **Movies from series:** every series in PHOTO can become a movie on this Mac. A time-lapse from an interval series, a stop-motion movie from a burst, a focus pull from a focus bracket, an exposure ramp from an exposure bracket. As HEVC, ProRes 422 or ProRes 422 HQ, from 1 to 60 fps, in HD, UHD or 8K, as taken, reversed or there and back. Automatically after a series, or later with Make Movie… in the context menu
+- **Movies play in the viewer,** next to the photos
+- **Space:** before a movie or a merged picture is written, the app checks the free space of the disk it goes to. Photos are no longer copied when the disk is almost full
+- **Help for series:** every section of Bracketing & Series says in its (i) which camera modes it needs and what works best. Below the settings, the tool says what keeps a series from starting, and gives tips where another setting usually works better
+- An exposure bracket that does not fit into the exposure compensation of the camera says how many photos would fit, for example 7 at 1 EV in P
+- Every explanation names the unit of its value. Exposure compensation is shown as “+⅓ EV”, long shutter speeds as “30 s”, and Auto Power Off as “10 min”
+- New page on the project site: Movies in PHOTO
+
 ## 0.5.1 – 2026-12-21
 
 Clear words for the two sides of the camera.

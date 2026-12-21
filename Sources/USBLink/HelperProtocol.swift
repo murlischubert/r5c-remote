@@ -45,6 +45,8 @@ public enum HelperReply: Codable, Equatable, Sendable {
     /// The JPEG follows as payload.
     case picture
     case failure(String)
+    /// The camera is still working and refuses commands for the moment.
+    case busy
     /// macOS or another app holds the USB connection.
     case inUse
     /// The cable was pulled or the camera switched off.

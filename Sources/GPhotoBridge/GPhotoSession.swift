@@ -86,7 +86,7 @@ public final class GPhotoSession {
         switch code {
         case GP_ERROR_IO_USB_CLAIM, GP_ERROR_IO_LOCK: .inUse
         case GP_ERROR_IO, GP_ERROR_IO_READ, GP_ERROR_IO_WRITE, GP_ERROR_IO_USB_FIND: .lost
-        case GP_ERROR_CAMERA_BUSY: .failure("The camera is busy.")
+        case GP_ERROR_CAMERA_BUSY: .busy
         default: .failure(String(cString: gp_result_as_string(code)))
         }
     }
@@ -225,7 +225,11 @@ public final class GPhotoSession {
 
     /// Names of libgphoto2 2.5.34, then those of earlier versions.
     private func buttonChoice(_ names: [String]) throws -> String? {
-        guard let choices = try? read(Self.button).choices else { return nil }
+        var choices: [String] = []
+        do { try whileBusy { choices = try read(Self.button).choices } } catch let error as GPhotoError where error.code == GP_ERROR_CAMERA_BUSY {
+            // Still busy after waiting: that says nothing about the button, so it must not be taken for a camera without one.
+            throw error
+        } catch { return nil }
         return names.first(where: choices.contains)
     }
 

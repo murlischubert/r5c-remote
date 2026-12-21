@@ -70,6 +70,9 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Works |
 | **Film** | |
 | Filming in PHOTO: the live view over USB recorded on the Mac, while you keep shooting | Tested with an R5 C |
+| Movies from series: time-lapse, stop motion, focus pull, exposure ramp, as HEVC or ProRes from 1 to 60 fps | New, works in the simulator |
+| Movies play in the viewer | New, works in the simulator |
+| Which camera modes each series needs, with tips, in the tool | New, works in the simulator |
 | Recording on this Mac from a capture card (HEVC, ProRes 422 LT, with sound) | Works in the simulator |
 | Picture from a webcam | Works |
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
@@ -159,9 +162,10 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 9. Quit the app and open it again. Today's photos should be there, with series and stars.
 10. Delete a photo and a series, check the Trash, and bring them back with ⌘Z. The photos on the card must still be there.
 11. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst? In M with a fixed ISO, change the shutter speed by three stops: does the live view get darker? If not, look at Exposure simulation in the shooting menu of the camera, and note whether the app shows its hint.
-12. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
-13. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
-14. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+12. Take an exposure bracket with 15 photos at ⅓ EV in M, and a focus bracket with 10 photos. Both should end without an error message, also while live view is on. Then right-click one of the series, choose Make Movie…, and play the movie in the viewer.
+13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
+14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
+15. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

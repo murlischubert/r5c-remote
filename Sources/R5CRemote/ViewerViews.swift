@@ -16,6 +16,7 @@ struct ViewerPane: View {
     var body: some View {
         MonitorView(renderer: model.renderer, look: look)
             .overlay { if let image = model.imageSize { guides(image: image) } else { StartPanel(model: model) } }
+            .overlay { if case .movie = model.viewing, let player = model.player { MoviePlayerView(player: player).background(.black) } }
             .gesture(DragGesture().onChanged { drag in
                 guard model.viewer.zoom != .fit else { return }
                 let start = panStart ?? model.pan
@@ -67,7 +68,11 @@ struct ViewerPane: View {
     }
 
     private var title: String {
-        if case .item(let id) = model.viewing { model.session.items.first { $0.id == id }?.name ?? "Photo" } else { "Frozen" }
+        switch model.viewing {
+        case .item(let id): model.session.items.first { $0.id == id }?.name ?? "Photo"
+        case .movie(let id): model.session.items.first { $0.id == id }?.name ?? "Movie"
+        default: "Frozen"
+        }
     }
 
     private func wipeHandle(image: CGSize) -> some View {

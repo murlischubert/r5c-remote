@@ -8,3 +8,7 @@ R5C_SNAPSHOT="$folder" swift test --package-path "$root" -c release -Xswiftc -en
 for name in photo maclive cinema framing compare studio bracket series focus grid; do
   cwebp -quiet -q 86 -resize 2400 0 "$folder/$name.png" -o "$root/docs/img/$name.webp"
 done
+# Small views keep their own size.
+for name in movie-sheet; do
+  cwebp -quiet -q 90 "$folder/$name.png" -o "$root/docs/img/$name.webp"
+done

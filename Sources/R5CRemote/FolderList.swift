@@ -140,6 +140,7 @@ struct SeriesActions: View {
         Menu("Kind of Series") {
             ForEach(PhotoSeries.Kind.allCases, id: \.self) { kind in Toggle(kind.rawValue, isOn: Binding(get: { series.kind == kind }, set: { _ in model.session.change(series.id, to: kind) })) }
         }
+        Button("Make Movie…") { model.askForMovie(series.id) }.disabled(model.session.shots(of: series.id).count < 2)
         Button("Break Up Series") { model.ungroup(series.id) }
         Button("Delete Series…") { model.askToDelete(model.visibleShots(of: series.id)) }
     }

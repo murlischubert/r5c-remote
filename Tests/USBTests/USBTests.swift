@@ -58,7 +58,7 @@ private func widget(_ type: CameraWidgetType, _ name: String, in parent: OpaqueP
     #expect(GPhotoSession.reply(for: GP_ERROR_IO_USB_FIND) == .lost)
     #expect(GPhotoSession.reply(for: GP_ERROR_IO_READ) == .lost)
     #expect(GPhotoSession.reply(for: GP_ERROR_IO_USB_CLAIM) == .inUse)
-    #expect(GPhotoSession.reply(for: GP_ERROR_CAMERA_BUSY) == .failure("The camera is busy."))
+    #expect(GPhotoSession.reply(for: GP_ERROR_CAMERA_BUSY) == .busy)
 }
 
 // MARK: - Helper process

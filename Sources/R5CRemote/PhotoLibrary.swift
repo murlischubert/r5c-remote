@@ -303,9 +303,9 @@ struct MergedName: Equatable {
     let kind: PhotoSeries.Kind
 
     init?(_ stem: String) {
-        guard let match = stem.wholeMatch(of: /(.+)-(HDR|Focus|Trails|Timelapse)(-\d+)?/) else { return nil }
+        guard let match = stem.wholeMatch(of: /(.+)-(HDR|Focus|Trails|Timelapse|FocusPull|StopMotion|ExposureRamp)(-\d+)?/) else { return nil }
         first = String(match.1)
-        kind = switch match.2 { case "HDR": .bracket; case "Focus": .focus; default: .interval }
+        kind = switch match.2 { case "HDR", "ExposureRamp": .bracket; case "Focus", "FocusPull": .focus; case "StopMotion": .burst; default: .interval }
     }
 }
 

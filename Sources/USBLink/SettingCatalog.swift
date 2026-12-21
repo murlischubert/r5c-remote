@@ -28,6 +28,12 @@ enum SettingCatalog {
     /// Every setting that has a label of its own, for tests of the help texts.
     static var named: [String] { groups.flatMap { $0.settings.map(\.key) } }
 
+    /// Values that are shown with their unit, because the camera gives bare numbers.
+    private static let formats: [String: ValueFormat] = [
+        SettingKey.driveMode.rawValue: .named(DriveMode.names), SettingKey.exposureCompensation.rawValue: .stops, SettingKey.shutterSpeed.rawValue: .shutter,
+        "autopoweroff": .duration, "colortemperature": .kelvin,
+    ]
+
     /// Left out of reports.
     static let personal: Set<String> = ["serialnumber", "eosserialnumber", "ownername", "artist", "copyright", "nickname"]
 
@@ -64,7 +70,6 @@ enum SettingCatalog {
     }
 
     private static func setting(_ item: HelperSetting, label: String, group: String) -> CameraSetting {
-        CameraSetting(key: SettingKey(rawValue: item.name), label: label, group: group, value: item.value, choices: item.choices, isReadOnly: item.isReadOnly,
-                      format: item.name == SettingKey.driveMode.rawValue ? .named(DriveMode.names) : nil)
+        CameraSetting(key: SettingKey(rawValue: item.name), label: label, group: group, value: item.value, choices: item.choices, isReadOnly: item.isReadOnly, format: formats[item.name])
     }
 }

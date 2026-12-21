@@ -78,7 +78,12 @@ public actor BackendLiveViewSource: VideoSource {
     /// Frames are processed here, because waiting for the GPU must not block the threads shared by all Swift tasks.
     private let frameQueue = DispatchQueue(label: "r5c.liveview.frames", qos: .userInteractive)
 
-    public init(camera: any CameraBackend, framesPerSecond: Int = 25, hasTestTone: Bool = false) {
+    /// `longestPause` is the longest wait between two attempts while the camera sends no pictures.
+    /// While `isCameraWorking` says so, for example during a series, failed frames never count; otherwise live view gives up after a while.
+    public init(camera: any CameraBackend, framesPerSecond: Int = 25, hasTestTone: Bool = false, longestPause: Duration = .seconds(2),
+                isCameraWorking: @escaping @Sendable () -> Bool = { false }) {
+        self.longestPause = longestPause
+        self.isCameraWorking = isCameraWorking
         self.camera = camera
         name = "Live view: \(camera.displayName)"
         self.hasTestTone = hasTestTone
@@ -93,9 +98,13 @@ public actor BackendLiveViewSource: VideoSource {
     }
 
     private var gate: Gate?
-    /// Failed frames are normal, for example while the camera focuses or writes a long burst to its card.
-    /// The pauses get longer, so this covers about ten seconds.
-    private static let toleratedFailures = 10
+    /// Failed frames are normal, for example while the camera focuses, takes a series or writes it to its card.
+    /// So live view never gives up because of them: it asks less often, and the viewer says that no new pictures arrive.
+    /// Only a lost connection ends it.
+    private let longestPause: Duration
+    private let isCameraWorking: @Sendable () -> Bool
+    /// Failed frames in a row while the camera is idle and not merely busy, for example in a mode without live view.
+    private static let toleratedFailures = 15
 
     deinit { task?.cancel() }
 
@@ -115,10 +124,10 @@ public actor BackendLiveViewSource: VideoSource {
             }
         }
         await deliver(try VideoFrame(try await camera.liveViewFrame()))
-        task = Task { [camera, interval, hasTestTone] in
+        task = Task { [camera, interval, hasTestTone, longestPause, isCameraWorking] in
             do {
                 let clock = ContinuousClock(), host = CMClockGetHostTimeClock()
-                var next = clock.now, tone = TestTone(), toneTime = CMClockGetTime(host), failures = 0
+                var next = clock.now, tone = TestTone(), toneTime = CMClockGetTime(host), failures = 0, counted = 0
                 while true {
                     // Keeps the rate even when fetching a frame takes a while, without trying to catch up.
                     next = max(next.advanced(by: interval), clock.now)
@@ -126,10 +135,14 @@ public actor BackendLiveViewSource: VideoSource {
                     do {
                         await deliver(try VideoFrame(try await camera.liveViewFrame()))
                         failures = 0
-                    } catch CameraError.deviceFailure(let reason) {
+                        counted = 0
+                    } catch let error as CameraError where error != .notConnected && !error.isConnectionLost {
                         failures += 1
-                        if failures >= Self.toleratedFailures { throw CameraError.deviceFailure(reason) }
-                        try await Task.sleep(for: .milliseconds(200 * failures))
+                        if error != .busy, !isCameraWorking() {
+                            counted += 1
+                            if counted >= Self.toleratedFailures { throw error }
+                        }
+                        try await Task.sleep(for: min(longestPause, .milliseconds(200 * failures)))
                     }
                     if hasTestTone {
                         let count = Int((CMClockGetTime(host) - toneTime).seconds * AudioChunk.sampleRate)

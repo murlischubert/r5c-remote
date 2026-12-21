@@ -33,8 +33,28 @@ public struct SettingKey: RawRepresentable, Hashable, Sendable {
 /// How the raw values of a setting are written for people. The camera always gets the raw value.
 public enum ValueFormat: Equatable, Sendable {
     case plain, aperture, angle, kelvin, hertz, gain
+    /// Exposure compensation in stops, written in thirds as on the camera, for example “+⅓ EV”.
+    case stops
+    /// Shutter speeds of one second and more get their unit, for example “30 s”.
+    case shutter
+    /// A time given in seconds, written in minutes where that is easier, for example “10 min”.
+    case duration
     /// Readable names for code words such as “awb”.
     case named([String: String])
+
+    private static func stops(_ value: String) -> String {
+        guard let number = Double(value) else { return value }
+        let size = abs(number), whole = Int(size.rounded(.down)), rest = size - Double(whole), sign = number < 0 ? "−" : "+"
+        // Cameras set to half stops list 0.5, 1.5 and so on; in thirds they write 0.3 and 0.6.
+        if abs(rest - 0.5) < 0.05 { return sign + (whole == 0 ? "½" : "\(whole)½") + " EV" }
+        let thirds = Int((size * 3).rounded()), full = thirds / 3, part = ["", "⅓", "⅔"][thirds % 3]
+        return thirds == 0 ? "0 EV" : sign + (full == 0 ? part : "\(full)\(part)") + " EV"
+    }
+
+    private static func duration(_ value: String) -> String {
+        guard let seconds = Int(value), seconds > 0, seconds < 86_400 else { return value }
+        return seconds < 60 || seconds % 60 != 0 ? "\(seconds) s" : seconds % 3600 == 0 ? "\(seconds / 3600) h" : "\(seconds / 60) min"
+    }
 
     public func text(_ value: String) -> String {
         switch self {
@@ -46,6 +66,9 @@ public enum ValueFormat: Equatable, Sendable {
         case .hertz: Double(value) != nil ? "\(value) Hz" : value
         case .gain: Double(value) != nil ? "\(value) dB" : value
         case .named(let names): names[value] ?? value
+        case .stops: Self.stops(value)
+        case .shutter: Double(value) != nil ? "\(value) s" : value
+        case .duration: Self.duration(value)
         }
     }
 
@@ -260,8 +283,13 @@ public enum CameraError: Error, Equatable, LocalizedError {
     case invalidValue(SettingKey, String)
     case invalidPlan(String)
     case deviceFailure(String)
+    /// The camera is still working, for example writing photos to its card. Asking again later helps.
+    case busy
     /// The connection is gone and has to be set up again.
     case connectionLost(String)
+
+    public var isConnectionLost: Bool { if case .connectionLost = self { true } else { false } }
+    public var isDeviceFailure: Bool { if case .deviceFailure = self { true } else { false } }
 
     public var errorDescription: String? {
         switch self {
@@ -275,6 +303,7 @@ public enum CameraError: Error, Equatable, LocalizedError {
         case .readOnly(let key): "“\(key.rawValue)” is read-only."
         case .invalidValue(let key, let value): "“\(value)” is not a valid value for “\(key.rawValue)”."
         case .invalidPlan(let reason): reason
+        case .busy: "The camera is busy, for example still writing photos to its card. Try again in a moment."
         case .deviceFailure(let reason), .connectionLost(let reason): reason
         }
     }

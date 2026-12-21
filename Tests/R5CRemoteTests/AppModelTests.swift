@@ -1,6 +1,8 @@
 import AVFoundation
 import CameraCore
+import Merging
 import Monitoring
+import os
 import Testing
 @testable import R5CRemote
 
@@ -445,7 +447,7 @@ struct AppModelTests {
         model.plan.seriesFrames = 500
         model.plan.intervalSeconds = 0.01
         model.plan.delaySeconds = 0
-        model.plan.result = .movie
+        model.plan.intervalMovie = true
         model.startInterval()
         try await eventually("some photos") { (model.progress?.completed ?? 0) >= 4 }
         model.cancelSequence()
@@ -610,6 +612,69 @@ struct AppModelTests {
         #expect(SessionStore.usableBytes(important: nil, plain: nil) == nil)
     }
 
+    // MARK: - Movies from series
+
+    @Test func everySeriesCanBecomeAMovie() async throws {
+        try await connect(.simulatedPhoto)
+        model.plan.movie = MovieSettings(framesPerSecond: 12, format: .hevc, size: .hd, order: .thereAndBack)
+        (model.plan.focusFrames, model.plan.settleSeconds, model.plan.focusMovie) = (4, 0, true)
+        model.startFocusStack()
+        try await eventually("movie", within: .seconds(90)) { model.session.items.first?.kind == .movie }
+        let movie = try #require(model.session.items.first)
+        #expect(movie.name == "SIM_0001-FocusPull.mov" && movie.detail == "Focus pull from 4 photos · 12 fps · HEVC" && movie.series == model.session.groups.first?.series?.id)
+        #expect(MergedName("SIM_0001-FocusPull")?.kind == .focus && MergedName("A-StopMotion-2")?.kind == .burst && MergedName("A-ExposureRamp")?.kind == .bracket)
+        // Later, with other choices, from the context menu.
+        model.askForMovie(try #require(movie.series))
+        var request = try #require(model.movieRequest)
+        #expect(request.photos == 4 && request.kind == .focus && request.settings == model.plan.movie)
+        request.settings.format = .prores
+        model.makeMovie(request)
+        try await eventually("second movie", within: .seconds(90)) { model.session.items.first?.name == "SIM_0001-FocusPull-2.mov" }
+        #expect(model.plan.movie.format == .prores && model.session.items.first?.detail.hasSuffix("ProRes 422") == true)
+        // It plays in the viewer.
+        model.workspace = .viewer
+        model.select(try #require(model.session.groups.first?.shots.last))
+        try await eventually("playing") { if case .movie = model.viewing { model.player != nil } else { false } }
+        // Another photo stops the movie, with its sound.
+        model.select(try #require(model.session.groups.first?.shots.first))
+        try await eventually("photo shown") { if case .item = model.viewing { true } else { false } }
+        #expect(model.player == nil)
+        model.select(try #require(model.session.groups.first?.shots.last))
+        try await eventually("playing again") { model.player != nil }
+        model.showLive()
+        #expect(model.player == nil && model.viewing == .live)
+    }
+
+    @Test func moviesNeedSpace() async throws {
+        // Room for the photos, but not for anything else afterwards.
+        let isFull = OSAllocatedUnfairLock(initialState: false)
+        let model = try AppModel(defaults: defaults, freeSpace: { _ in isFull.withLock { $0 } ? 2_010_000_000 : 100_000_000_000 })
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil && model.isIdle }
+        model.startBracket()
+        try await eventually("bracket") { model.isIdle && model.waitingCopies == 0 && model.session.items.count == 3 }
+        isFull.withLock { $0 = true }
+        model.merge(try #require(model.session.items.first?.series), .movie(model.plan.movie, .bracket))
+        try await eventually("refused") { model.errorText != nil }
+        #expect(model.errorText?.contains("not enough space") == true && !model.session.items.contains { $0.kind == .movie })
+    }
+
+    @Test func copiesStopBeforeTheDiskIsFull() async throws {
+        let model = try AppModel(defaults: defaults, freeSpace: { _ in 500_000_000 })
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil && model.isIdle }
+        model.capture()
+        try await eventually("failed") { if case .failed(let reason) = model.session.items.first?.state { reason.contains("space") } else { false } }
+    }
+
+    @Test func savedChoicesOfEarlierVersionsAreKept() throws {
+        let old = #"{"burstMode":"","bracketFrames":5,"bracketThirds":3,"mergesExposures":true,"savesLight":false,"focusFrames":10,"focusesNear":false,"focusStep":"small","focusMoves":1,"settleSeconds":0.5,"returnsFocus":true,"mergesFocus":false,"seriesFrames":100,"intervalSeconds":5,"delaySeconds":2,"usesLongExposure":false,"exposureSeconds":60,"pauseSeconds":1,"result":"Star trails","movieRate":30}"#
+        let plan = try JSONDecoder().decode(ShootingPlan.self, from: Data(old.utf8))
+        #expect(plan.bracketFrames == 5 && plan.mergesExposures && plan.drawsTrails && !plan.intervalMovie && plan.movie.framesPerSecond == 30)
+        let again = try JSONDecoder().decode(ShootingPlan.self, from: JSONEncoder().encode(plan))
+        #expect(again == plan)
+    }
+
     // MARK: - Camera settings
 
     @Test func settingsTheCameraDecidesAreLocked() async throws {
@@ -656,6 +721,21 @@ struct AppModelTests {
         model.set(try #require(model.setting(.iso)), to: "800")
         try await eventually("confirmed late", within: .seconds(6)) { model.status == "ISO: 800" }
         #expect(model.errorText == nil && model.refused.isEmpty && model.setting(.iso)?.value == "800")
+    }
+
+    /// After a long series the camera is still writing. The app neither loses its live view nor calls the series a failure.
+    @Test func busyCameraAfterASeriesIsNoError() async throws {
+        let model = try AppModel(defaults: defaults) { _ in BusyAfterSeriesCamera() }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("live") { model.info != nil && model.isLive && model.setting(.shutterSpeed) != nil }
+        (model.plan.bracketFrames, model.plan.bracketThirds) = (5, 3)
+        try await SequenceRunner.$patience.withValue(.milliseconds(400)) {
+            model.startBracket()
+            try await eventually("finished") { model.isIdle && model.status.contains("finished") }
+        }
+        #expect(model.errorText == nil && model.notice?.text.contains("1/125") == true && model.status.hasPrefix("Exposure bracket finished: 5"))
+        // The live view waited for the camera.
+        #expect(model.video == .backend)
     }
 
     /// The camera makes the live view. Without exposure simulation it keeps the standard brightness, and the app says so.
@@ -795,6 +875,34 @@ private actor StubbornCamera: CameraBackend {
     /// Like turning the dial on the camera.
     func turnDial(to value: String) { table[1] = table[1].with(value: value) }
     func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [], date: Date()) }
+    func download(_ file: CapturedFile, to destination: URL) async throws {}
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+/// Busy for good after the fifth photo, also for live view.
+private actor BusyAfterSeriesCamera: CameraBackend {
+    nonisolated let displayName = "Busy"
+    private var speed = "1/125", photos = 0
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.settings, .stillCapture, .liveView]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] {
+        [CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "Manual", choices: ["Manual", "AV"]), CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: "100", choices: ["100", "200"]),
+         CameraSetting(key: .shutterSpeed, label: "Shutter", group: "Exposure", value: speed, choices: ["1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000"])]
+    }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        if photos >= 5 { throw CameraError.busy }
+        if key == .shutterSpeed { speed = value }
+        return try await settings().first { $0.key == key }!
+    }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
+        photos += 1
+        return CaptureResult(files: [], date: Date())
+    }
+    func liveViewFrame() async throws -> PixelFrame {
+        if photos >= 5 { throw CameraError.busy }
+        return PixelFrame(width: 64, height: 48, bgra: [UInt8](repeating: 90, count: 64 * 48 * 4))
+    }
     func download(_ file: CapturedFile, to destination: URL) async throws {}
     func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}

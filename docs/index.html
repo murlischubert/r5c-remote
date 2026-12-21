@@ -22,13 +22,13 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap"><a class="name" href="index.html"><img src="img/icon.png" alt="">R5C Remote</a><a href="#try">Try it</a><a class="wide" href="#features">Features</a><a class="wide" href="#functions">All functions</a><a class="wide" href="#cameras">Cameras</a><a href="help/index.html">Help</a><a class="wide" href="help/r5c.html">R5 C issues</a><a class="wide" href="https://github.com/murlischubert/r5c-remote">GitHub</a><a class="button main small" href="#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="name" href="index.html"><img src="img/icon.png" alt="">R5C Remote</a><a href="#try">Try it</a><a class="wide" href="#features">Features</a><a class="wide" href="#functions">All functions</a><a class="wide" href="#cameras">Cameras</a><a class="wide" href="movies.html">Movies</a><a href="help/index.html">Help</a><a class="wide" href="help/r5c.html">R5 C issues</a><a class="wide" href="https://github.com/murlischubert/r5c-remote">GitHub</a><a class="button main small" href="#download">Download</a></div></header>
 <main class="wrap" id="main">
   <div class="intro">
     <h1>Your R5 C.<span>Measured live.</span></h1>
     <p>A free Mac app for your Canon EOS R5 C. Shoot tethered over USB-C, merge HDR and focus brackets on the Mac, and judge every picture with the instruments of a studio monitor.</p>
     <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="#try">Try it in your browser</a><a class="button" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
-    <p class="facts">Version 0.5.1 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
+    <p class="facts">Version 0.6.0 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
     <div class="states">
       <div><h3>Photo control over USB-C</h3><p>Settings, release, RAW files on the Mac</p><span class="mark ready">Tested with an R5 C on M1 Pro and M1 Max</span></div>
       <div><h3>Bursts, brackets, merging</h3><p>HDR, focus stacking, long exposures</p><span class="mark ready">Tested with an R5 C</span></div>
@@ -77,7 +77,7 @@
       <img class="shot" src="img/grid.webp" width="2400" height="1500" loading="lazy" alt="Grid with the list of days on the left, an exposure bracket in its own frame, and stars below every photo.">
     </div>
     <div class="split">
-      <div><h3>Film in PHOTO, too</h3><p>The R5 C takes no movies in PHOTO. The app does: press <strong>Mac</strong>, and it records the live view that comes over the USB cable as a movie on your Mac, while you keep shooting. For a making-of, to document a set, or to see a series again. In VIDEO (Cinema), the camera records its clips in full quality, and the app can keep a copy of the HDMI picture.</p></div>
+      <div><h3>Film in PHOTO, too</h3><p>The R5 C takes no movies in PHOTO. The app does: press <strong>Mac</strong>, and it records the live view that comes over the USB cable as a movie on your Mac, while you keep shooting. For a making-of, to document a set, or to see a series again. And every series becomes a movie from photos: a time-lapse, a stop-motion movie, a focus pull or an exposure ramp. <a href="movies.html">Movies in PHOTO</a></p></div>
       <img class="shot" src="img/maclive.webp" width="2400" height="1500" loading="lazy" alt="The live view of the photo simulator with the red frame and the REC MAC badge of a recording on the Mac.">
     </div>
     <div class="split">
@@ -115,6 +115,7 @@
           <tr><th>Exposure bracket<small>3 to 15 photos, a third to three stops apart, with shutter or exposure compensation</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Focus bracket<small>2 to 999 photos over a marked range, without refocusing in between</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Long exposure<small>Up to three hours in BULB, with countdown and start delay</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Help for every series <span class="new">New</span><small>Which camera modes a series needs, and tips for good results, right in the tool</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Interval, astro, time-lapse<small>Regular times that do not drift, or long exposures one after another</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
         </tbody>
       </table>
@@ -181,7 +182,9 @@
       <table>
         <thead><tr><th>Function</th><th>Switch</th><th>State</th></tr></thead>
         <tbody>
-          <tr><th>Film the live view in PHOTO <span class="new">New</span><small>The R5 C records no movies in PHOTO. The app records its live view on this Mac, while you keep taking photos</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Film the live view in PHOTO<small>The R5 C records no movies in PHOTO. The app records its live view on this Mac, while you keep taking photos</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Movies from series <span class="new">New</span><small>Time-lapse, stop motion, focus pull and exposure ramp, as HEVC or ProRes, from 1 to 60 fps</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Movies in the viewer <span class="new">New</span><small>Click a movie in the filmstrip, and it plays next to the photos</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Recording on this Mac<small>HEVC or ProRes 422 LT with sound, safe against a power cut, from the live view or a capture card</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Clips in the camera<small>Start and stop the camera's own recording, with timecode and the state of its cards</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
           <tr><th>Cinema control<small>REC, shutter angle, ISO and base ISO, iris, Kelvin, focus and timecode over the WFT-R10</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
@@ -202,7 +205,7 @@
           <tr><th>No old picture as live<small>If the source stops, the viewer says so in red</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Simulator<small>Learn everything without a camera</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>Private<small>No account, no analytics. The app talks to your camera and to nothing else.</small></th><td>Both</td><td></td></tr>
-          <tr><th>Explained where you need it<small>An (i) next to every setting and function says what it does and why it may not be available</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Explained where you need it<small>An (i) next to every setting and function says what it does, in which unit, and why it may not be available</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Manual built in<small>With 57 known R5 C issues and their sources</small></th><td>Both</td><td></td></tr>
         </tbody>
       </table>

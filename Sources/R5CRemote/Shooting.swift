@@ -5,11 +5,6 @@ import Observation
 
 /// Choices for everything that takes more than one photo. Remembered between launches.
 struct ShootingPlan: Codable, Equatable {
-    enum SeriesResult: String, Codable, CaseIterable, Identifiable {
-        case none = "Photos only", movie = "Time-lapse movie", trails = "Star trails"
-        var id: Self { self }
-    }
-
     /// Drive mode for bursts, empty for the one set on the camera.
     var burstMode = ""
 
@@ -32,8 +27,14 @@ struct ShootingPlan: Codable, Equatable {
     var usesLongExposure = false
     var exposureSeconds = 60.0
     var pauseSeconds = 1.0
-    var result = SeriesResult.none
-    var movieRate = 25
+    var drawsTrails = false
+
+    /// A movie from photos, made automatically after each kind of series.
+    var burstMovie = false
+    var bracketMovie = false
+    var focusMovie = false
+    var intervalMovie = false
+    var movie = MovieSettings()
 
     var bracket: BracketPlan { BracketPlan(frameCount: bracketFrames, thirds: bracketThirds) }
     var stepSize: FocusStepSize { FocusStepSize(rawValue: focusStep) ?? .small }
@@ -42,6 +43,27 @@ struct ShootingPlan: Codable, Equatable {
         let whole = thirds / 3, part = ["", "⅓", "⅔"][thirds % 3]
         return (whole == 0 ? part : "\(whole)\(part)") + " EV"
     }
+
+    init() {}
+
+    /// Earlier versions saved fewer values, and one choice for the result of an interval series.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self), old = try decoder.container(keyedBy: Old.self)
+        func read<Value: Decodable>(_ key: CodingKeys, _ standard: Value) -> Value { (try? values.decodeIfPresent(Value.self, forKey: key)) ?? standard }
+        burstMode = read(.burstMode, burstMode)
+        (bracketFrames, bracketThirds, mergesExposures, savesLight) = (read(.bracketFrames, bracketFrames), read(.bracketThirds, bracketThirds), read(.mergesExposures, mergesExposures), read(.savesLight, savesLight))
+        (focusFrames, focusesNear, focusStep, focusMoves) = (read(.focusFrames, focusFrames), read(.focusesNear, focusesNear), read(.focusStep, focusStep), read(.focusMoves, focusMoves))
+        (settleSeconds, returnsFocus, mergesFocus) = (read(.settleSeconds, settleSeconds), read(.returnsFocus, returnsFocus), read(.mergesFocus, mergesFocus))
+        (seriesFrames, intervalSeconds, delaySeconds) = (read(.seriesFrames, seriesFrames), read(.intervalSeconds, intervalSeconds), read(.delaySeconds, delaySeconds))
+        (usesLongExposure, exposureSeconds, pauseSeconds) = (read(.usesLongExposure, usesLongExposure), read(.exposureSeconds, exposureSeconds), read(.pauseSeconds, pauseSeconds))
+        (burstMovie, bracketMovie, focusMovie) = (read(.burstMovie, burstMovie), read(.bracketMovie, bracketMovie), read(.focusMovie, focusMovie))
+        let result = try? old.decodeIfPresent(String.self, forKey: .result)
+        drawsTrails = read(.drawsTrails, result == "Star trails")
+        intervalMovie = read(.intervalMovie, result == "Time-lapse movie")
+        movie = read(.movie, MovieSettings(framesPerSecond: (try? old.decodeIfPresent(Int.self, forKey: .movieRate)) ?? 25))
+    }
+
+    private enum Old: String, CodingKey { case result, movieRate }
 }
 
 /// Near and far end of a focus range. Canon only offers relative moves, so positions are counted in moves of one step size.
@@ -73,7 +95,8 @@ final class MergeQueue {
     private(set) var title: String?
     private(set) var progress = 0.0
     private(set) var waiting = 0
-    var isBusy: Bool { title != nil }
+    /// Also while a job waits for its turn, so nobody quits or deletes in between.
+    var isBusy: Bool { title != nil || waiting > 0 }
     /// Photos that are still needed.
     var photosInUse: Set<URL> { Set(jobs.flatMap(\.photos) + inWork) }
     @ObservationIgnored private var inWork: [URL] = []

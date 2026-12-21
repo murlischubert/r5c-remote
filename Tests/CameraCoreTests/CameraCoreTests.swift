@@ -397,3 +397,164 @@ func eachModeLocksWhatTheCameraDecides(mode: String, iso: String, locked: [Setti
     let darker = try await camera.liveViewFrame()
     #expect(Int(darker.bgra[0]) < Int(second.bgra[0]) - 10)
 }
+
+// MARK: - A camera that keeps writing
+
+/// Like an EOS that writes its buffer to the card after each photo and refuses commands until it is done.
+private actor WritingCamera: CameraBackend {
+    nonisolated let displayName = "Writing"
+    private var speed = "1/125", busyUntil = ContinuousClock.now
+    private let writing: Duration
+    private(set) var photos = 0, moves = 0, refusals = 0
+    init(writing: Duration) { self.writing = writing }
+    private func check() throws {
+        guard ContinuousClock.now >= busyUntil else {
+            refusals += 1
+            throw CameraError.busy
+        }
+    }
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.stillCapture, .focusDrive]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] {
+        [CameraSetting(key: .exposureMode, label: "", group: "", value: "Manual", choices: ["Manual"]), CameraSetting(key: .iso, label: "", group: "", value: "100", choices: ["100"]),
+         CameraSetting(key: .shutterSpeed, label: "", group: "", value: speed, choices: ["1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000"])]
+    }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        try check()
+        speed = value
+        return try await settings()[2]
+    }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
+        try check()
+        photos += 1
+        // Each photo adds to what is still to be written.
+        busyUntil = .now + writing * photos
+        return CaptureResult(files: [CapturedFile(folder: "/", name: "IMG_\(photos).CR3")], date: Date())
+    }
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {
+        try check()
+        moves += 1
+    }
+}
+
+/// The error after 15 bracket frames and 10 focus frames: the camera was busy when the app put things back.
+@Test func busyCamerasGetTimeAfterASeries() async throws {
+    let bracket = WritingCamera(writing: .milliseconds(10))
+    let shots = try await SequenceRunner.run(BracketPlan(frameCount: 9, thirds: 3), on: bracket)
+    let speed = try await bracket.settings()[2].value, refused = await bracket.refusals
+    #expect(shots.count == 9 && speed == "1/125" && refused > 0)
+    let focus = WritingCamera(writing: .milliseconds(10))
+    _ = try await SequenceRunner.run(FocusStackPlan(frameCount: 10, settle: .zero), on: focus)
+    let moves = await focus.moves, waits = await focus.refusals
+    #expect(moves == 18 && waits > 0)
+}
+
+/// If the camera stays busy for too long, the photos still count, and only putting back is missing.
+@Test func completeSeriesWithoutCleanUpAreNoFailure() async throws {
+    try await SequenceRunner.$patience.withValue(.milliseconds(300)) {
+        let camera = WritingCamera(writing: .milliseconds(200))
+        do {
+            _ = try await SequenceRunner.run(BracketPlan(frameCount: 3, thirds: 3), on: camera)
+            Issue.record("The camera should still have been busy")
+        } catch let error as UnfinishedCleanUp {
+            #expect(error.results.count == 3 && error.task.contains("1/125") && error.reason.contains("busy"))
+        }
+    }
+}
+
+// MARK: - What each series needs
+
+private func modeSettings(_ mode: String, iso: String = "100", compensation: [String] = ["-3", "-2", "-1", "0", "1", "2", "3"]) -> [CameraSetting] {
+    [CameraSetting(key: .exposureMode, label: "", group: "", value: mode, choices: ["P", "TV", "AV", "Manual", "Bulb", "Fv"]),
+     CameraSetting(key: .iso, label: "", group: "", value: iso, choices: ["Auto", "100"]),
+     CameraSetting(key: .shutterSpeed, label: "", group: "", value: mode == "Bulb" ? "Bulb" : "1/125", choices: ["1/2000", "1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8", "1/4"]),
+     CameraSetting(key: .exposureCompensation, label: "", group: "", value: "0", choices: compensation),
+     CameraSetting(key: .whiteBalance, label: "", group: "", value: "Daylight", choices: ["Auto", "Daylight"])]
+}
+
+@Test(arguments: [("Manual", true, 0), ("AV", true, 0), ("Fv", true, 0), ("TV", true, 1), ("P", true, 1), ("Bulb", false, 0), ("Green", false, 0)])
+func bracketsWorkInTheseModes(mode: String, works: Bool, tips: Int) {
+    let settings = modeSettings(mode), bracket = Result { try BracketPlan(frameCount: 5, thirds: 3).frames(for: settings) }
+    let advice = SeriesAdvice.check(.exposureBracket, settings: settings, capabilities: [.stillCapture], bracket: bracket)
+    #expect(advice.isPossible == works && advice.tips.count == tips, "\(mode): \(advice)")
+}
+
+/// The reason why a long bracket does not work in P: exposure compensation reaches ±3 EV.
+@Test func bracketsInPSayHowFarTheyReach() {
+    #expect(throws: CameraError.self) { try BracketPlan(frameCount: 15, thirds: 3).frames(for: modeSettings("P")) }
+    do { _ = try BracketPlan(frameCount: 15, thirds: 3).frames(for: modeSettings("P")) } catch {
+        #expect(error.localizedDescription.contains("±3 EV") && error.localizedDescription.contains("7 photos") && error.localizedDescription.contains("M"), "\(error.localizedDescription)")
+    }
+    #expect((try? BracketPlan(frameCount: 15, thirds: 1).frames(for: modeSettings("P", compensation: ["-3", "-2.6", "-2.3", "-2", "-1.6", "-1.3", "-1", "-0.6", "-0.3", "0", "0.3", "0.6", "1", "1.3", "1.6", "2", "2.3", "2.6", "3"])))?.count == 15)
+    // In M the shutter speeds reach further.
+    #expect((try? BracketPlan(frameCount: 9, thirds: 3).frames(for: modeSettings("Manual")))?.count == 9)
+}
+
+@Test func otherSeriesGiveTipsButStart() {
+    let focusInAv = SeriesAdvice.check(.focusBracket, settings: modeSettings("AV"), capabilities: [.focusDrive])
+    #expect(focusInAv.isPossible && focusInAv.tips.count == 1)
+    #expect(!SeriesAdvice.check(.focusBracket, settings: modeSettings("Manual"), capabilities: []).isPossible)
+    #expect(SeriesAdvice.check(.focusBracket, settings: modeSettings("Manual"), capabilities: [.focusDrive]).tips.isEmpty)
+    #expect(SeriesAdvice.check(.burst, settings: modeSettings("Bulb"), capabilities: [.burst]).tips.count == 1)
+    #expect(SeriesAdvice.check(.interval, settings: modeSettings("AV"), capabilities: []).tips.count == 1)
+    #expect(SeriesAdvice.check(.interval, settings: modeSettings("Manual"), capabilities: []).tips.isEmpty)
+    let long = SeriesAdvice.check(.longExposure, settings: modeSettings("AV"), capabilities: [], longExposure: false)
+    #expect(!long.isPossible && long.blocker?.contains("Av") == true)
+    // Unknown modes block nothing.
+    #expect(SeriesAdvice.check(.focusBracket, settings: modeSettings("Unknown value 0042"), capabilities: [.focusDrive]).isPossible)
+}
+
+@Test func valuesGetTheirUnits() {
+    #expect(["0.3", "-1.6", "0", "2"].map(ValueFormat.stops.text) == ["+⅓ EV", "−1⅔ EV", "0 EV", "+2 EV"])
+    #expect(["1/125", "0.5", "30", "Bulb"].map(ValueFormat.shutter.text) == ["1/125", "0.5 s", "30 s", "Bulb"])
+    #expect(["30", "60", "600", "1800", "3600", "0", "4294967295"].map(ValueFormat.duration.text) == ["30 s", "1 min", "10 min", "30 min", "1 h", "0", "4294967295"])
+}
+
+/// A busy reply can come after the shutter has fired, so a capture is never sent twice.
+@Test func capturesAreNeverRepeated() async throws {
+    let camera = ScriptedCamera { if $0 == 1 { throw CameraError.busy } }
+    await #expect(throws: CameraError.busy) { try await SequenceRunner.run(FocusStackPlan(frameCount: 3, settle: .zero), on: camera) }
+    #expect(await camera.starts.count == 1)
+}
+
+@Test func busyFramesDoNotEndATimeLapse() async throws {
+    let camera = ScriptedCamera { if $0 == 2 { throw CameraError.busy } }
+    let shots = try await SequenceRunner.run(IntervalPlan(frameCount: 4, interval: .milliseconds(5)), on: camera)
+    #expect(shots.count == 3)
+}
+
+/// A camera that is gone is reported as gone, not as busy.
+@Test func lostCamerasAfterASeriesAreReported() async throws {
+    let camera = LostAfterSeriesCamera()
+    await #expect(throws: CameraError.self) { try await SequenceRunner.run(BracketPlan(frameCount: 3, thirds: 3), on: camera) }
+    do { _ = try await SequenceRunner.run(BracketPlan(frameCount: 3, thirds: 3), on: LostAfterSeriesCamera()) } catch {
+        #expect((error as? CameraError)?.isConnectionLost == true)
+    }
+}
+
+private actor LostAfterSeriesCamera: CameraBackend {
+    nonisolated let displayName = "Lost"
+    private var speed = "1/125", photos = 0
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.stillCapture]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] {
+        [CameraSetting(key: .exposureMode, label: "", group: "", value: "Manual", choices: ["Manual"]), CameraSetting(key: .iso, label: "", group: "", value: "100", choices: ["100"]),
+         CameraSetting(key: .shutterSpeed, label: "", group: "", value: speed, choices: ["1/60", "1/125", "1/250"])]
+    }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        if photos >= 3 { throw CameraError.connectionLost("cable") }
+        speed = value
+        return try await settings()[2]
+    }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult {
+        photos += 1
+        return CaptureResult(files: [], date: Date())
+    }
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+@Test func halfStopsAreShownAsHalves() {
+    #expect(["0.5", "-1.5", "0.3", "0.6", "1.3", "-0"].map(ValueFormat.stops.text) == ["+½ EV", "−1½ EV", "+⅓ EV", "+⅔ EV", "+1⅓ EV", "0 EV"])
+}

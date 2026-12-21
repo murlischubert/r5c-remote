@@ -10,14 +10,14 @@
 <link rel="stylesheet" href="../style.css">
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="button main small" href="../index.html#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="wide" href="../movies.html">Movies</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
   <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
   <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
   <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#recording">Recording on this Mac</a>
-  <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#interval">Interval, astro, time-lapse</a><a href="#merge">Merging</a>
+  <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#modes-series">Series and camera modes</a><a href="#interval">Interval, astro, time-lapse</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
 <main>
@@ -323,6 +323,25 @@
   <h2>Bracketing and series</h2>
   <p>The <strong>Bracketing &amp; Series</strong> tool holds everything that takes more than one photo, or one very long one. It works with the switch on PHOTO. While a series is running, the release turns into a stop button with the progress around it. Stopping is always safe: the app puts back the exposure, focus and drive mode it has changed.</p>
   <p>Use a tripod for brackets, and take one series before an important job. How a camera reacts depends on its settings, its lens and the speed of the card.</p>
+  <p>Every section of the tool has an <strong>(i)</strong> in its title bar with the modes it works in and tips for good results. Below the settings, the tool says what keeps a series from starting with the current settings of the camera, and gives a tip where another setting usually works better. It never blocks what would work, so there is room for your own ideas.</p>
+  <p>After many photos in a row, the camera needs a while to write them to its card and refuses commands until then. The app waits for it for up to 90 seconds, also before it puts back the exposure or the focus. If the camera is still busy after that, all photos are kept and merged, and the app says what you should check on the camera.</p>
+</section>
+<section id="modes-series">
+  <h2>Series and camera modes</h2>
+  <div class="scroll"><table><thead><tr><th></th><th>M</th><th>Av, Fv</th><th>Tv, P</th><th>BULB</th><th>A+</th></tr></thead><tbody>
+    <tr><th>Continuous shooting</th><td>Yes</td><td>Yes</td><td>Yes</td><td>One long exposure instead</td><td>Yes</td></tr>
+    <tr><th>Exposure bracket</th><td>Changes the shutter speed. Needs a fixed ISO.</td><td>Changes exposure compensation, ±3 EV on the R5 C</td><td>The same, but the camera may change the aperture</td><td>No</td><td>No</td></tr>
+    <tr><th>Focus bracket</th><td>Yes, best with a fixed ISO</td><td>Yes, the brightness may vary slightly</td><td>Yes, the brightness may vary slightly</td><td>Not useful</td><td>Yes</td></tr>
+    <tr><th>Long exposure</th><td>Up to 30 s</td><td>Fv up to 30 s, Av no</td><td>Tv up to 30 s, P no</td><td>Any length</td><td>No</td></tr>
+    <tr><th>Interval</th><td>Yes, best for time-lapse</td><td>Yes</td><td>Yes</td><td>With long exposures</td><td>Yes</td></tr>
+  </tbody></table></div>
+  <p>With exposure compensation, a bracket reaches at most ±3 EV on the EOS R5 C. That is 7 photos with steps of 1 EV, or 15 with steps of ⅓ EV. For more, choose M, where the app changes the shutter speed. If a bracket does not fit, the tool says how many photos would.</p>
+  <h3>Tips that usually help</h3>
+  <ul>
+    <li><strong>HDR:</strong> three photos 2 EV apart cover most scenes, five to seven if the sun is in the picture. Tripod, low and fixed ISO, image stabilization off on a tripod.</li>
+    <li><strong>Focus stacking:</strong> f/5.6 to f/8 as a start, rather more photos with a smaller step than too few, a settle time of 0.5 to 1 second.</li>
+    <li><strong>Time-lapse:</strong> M with fixed ISO, white balance and focus against flicker. Fast clouds 1 to 3 s, slow clouds 3 to 5 s, sunset 3 to 10 s, stars 20 to 30 s between the photos. At 25 fps, every second of movie takes 25 photos.</li>
+  </ul>
 </section>
 <section id="burst">
   <h2>Continuous shooting</h2>
@@ -361,8 +380,29 @@
 <section id="interval">
   <h2>Interval, astro and time-lapse</h2>
   <p>Set the number of photos and the time between them. With <strong>Long exposure</strong>, every photo is exposed for the time you enter, followed by a short pause. The tool shows how long the series takes and how long the movie will be.</p>
-  <p>Under <strong>Result</strong>, choose a time-lapse movie (HEVC with 10 bits, up to 3840 pixels wide) or star trails, which keep the brightest value of every pixel. You can stop at any time: the result is made from the photos taken until then.</p>
+  <p>Switch on <strong>Movie from the photos</strong> for a time-lapse movie, and <strong>Star trails</strong> for one picture with the brightest value of every pixel, or both. You can stop at any time: the results are made from the photos taken until then.</p>
   <p>If an exposure takes longer than the interval, the app skips to the next regular time. A single failed photo does not end the series, three in a row do. The Mac stays awake until the series is done. Use external power, turn off Auto Power Off on the camera, and for star trails use a pause of one second or less and no noise reduction, so the lines have no gaps.</p>
+</section>
+<section id="movies">
+  <h2>Movies from series</h2>
+  <p>Any series in PHOTO can become a <strong>movie from photos</strong>, made on this Mac. Every photo is one frame. What it becomes depends on the series:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Interval series</th><td>A <strong>time-lapse</strong>: hours become seconds.</td></tr>
+    <tr><th>Continuous shooting</th><td>A <strong>stop-motion</strong> movie. 12 photos per second played at 12 fps look like animation.</td></tr>
+    <tr><th>Focus bracket</th><td>A <strong>focus pull</strong> made of photos: the sharpness travels through the scene. With There and back, it returns and can loop.</td></tr>
+    <tr><th>Exposure bracket</th><td>An <strong>exposure ramp</strong> from dark to bright.</td></tr>
+  </tbody></table></div>
+  <p>Switch on <strong>Movie from the photos</strong> in a section of Bracketing &amp; Series to make one after each series. To make one later, or with other choices, right-click a series and choose <strong>Make Movie…</strong>, or use the button in the series view. The choices are kept for the next movie:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Frame rate</th><td>Photos per second, in frames per second (fps), from 1 to 60. 24 or 25 fps look like film, 12 fps like stop motion.</td></tr>
+    <tr><th>Format</th><td>HEVC with 10 bits for small files, ProRes 422 for editing, ProRes 422 HQ for grading. ProRes files are about five times larger.</td></tr>
+    <tr><th>Size</th><td>HD, UHD or 8K. The photos keep their shape and are never enlarged.</td></tr>
+    <tr><th>Order</th><td>As taken, reversed, or there and back.</td></tr>
+  </tbody></table></div>
+  <p>The movie is saved next to its photos, with the kind in its name, for example IMG_0001-FocusPull.mov. Before writing, the app checks that the disk has enough space and keeps 2 GB free for the system. Photos are not copied either when the disk is almost full; they stay on the card.</p>
+  <p>Terms used in this manual: a <strong>movie from photos</strong> is made by the app from a series. A <strong>clip</strong> is recorded by the camera in VIDEO (Cinema). A <strong>recording on this Mac</strong> is the live picture recorded by the app.</p>
+  <h3>Playing movies</h3>
+  <p>Click a movie in the filmstrip or the grid, and it plays in the viewer with the controls of macOS. Formats this Mac cannot play, such as Cinema RAW Light, open in their own app. Back to Live returns to the live picture.</p>
 </section>
 <section id="merge">
   <h2>Merging</h2>
@@ -430,6 +470,8 @@
     <li>If the camera gets too hot, it ends the network connection by itself.</li>
     <li>If it still fails, use Camera › Canon's Browser Remote Page and save a connection report.</li>
   </ul>
+  <h3>A long series ends with an error, although all photos are there</h3>
+  <p>Before version 0.6.0, the app gave up after 5 seconds if the camera was still writing its photos to the card when the series ended, and live view gave up during long series. Both now wait. If the camera stays busy for more than 90 seconds, the app says so in a note and still merges the photos.</p>
   <h3>The live view does not get darker or brighter</h3>
   <p>First check that the viewer shows the live picture and not a photo: a photo has its name at the top and a Back to Live button. Then check Exposure simulation in the shooting menu of the camera; it should be Enable. See <a href="#live-view">Live view and exposure</a>. If both are right and it still does not follow, save a connection report and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">send it to us</a>.</p>
   <h3>A setting cannot be changed, or jumps back</h3>

@@ -216,3 +216,36 @@ func benchmarkLUTImport() throws {
         print("BENCH read LUT \(size): \(try ContinuousClock().measure { _ = try CubeLUT(parsing: data) })")
     }
 }
+
+/// During a long series the camera sends no live view for many seconds. Live view waits instead of giving up.
+@Test func liveViewOutlastsALongSeries() async throws {
+    let source = BackendLiveViewSource(camera: MoodyCamera { if (2...25).contains($0) { throw CameraError.busy } }, framesPerSecond: 200, longestPause: .milliseconds(20))
+    let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+    try await source.start(onFrame: { _ in continuation.yield(true) }, onAudio: { _ in }, onFailure: { _ in continuation.yield(false) })
+    var results: [Bool] = []
+    for await result in stream { results.append(result); if results.count == 3 { break } }
+    await source.stop()
+    #expect(results == [true, true, true])
+}
+
+@Test func lostConnectionsEndLiveView() async throws {
+    let source = BackendLiveViewSource(camera: MoodyCamera { if $0 > 1 { throw CameraError.connectionLost("cable") } }, framesPerSecond: 200)
+    let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+    try await source.start(onFrame: { _ in continuation.yield(true) }, onAudio: { _ in }, onFailure: { _ in continuation.yield(false) })
+    var results: [Bool] = []
+    for await result in stream { results.append(result); if results.count == 2 { break } }
+    await source.stop()
+    #expect(results == [true, false])
+}
+
+/// A camera without live view, for example in another mode, is reported after a while, but never while it takes photos.
+@Test(arguments: [false, true]) func lastingFailuresEndLiveViewOnlyWhenIdle(isWorking: Bool) async throws {
+    let source = BackendLiveViewSource(camera: MoodyCamera { if $0 > 1 { throw CameraError.deviceFailure("no live view") } }, framesPerSecond: 200, longestPause: .milliseconds(5), isCameraWorking: { isWorking })
+    let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+    try await source.start(onFrame: { _ in continuation.yield(true) }, onAudio: { _ in }, onFailure: { _ in continuation.yield(false) })
+    let ended = Task { for await result in stream where !result { return true }; return false }
+    try await Task.sleep(for: .seconds(1))
+    await source.stop()
+    continuation.finish()
+    #expect(await ended.value == !isWorking)
+}

@@ -107,12 +107,21 @@ public struct BracketPlan: Equatable, Sendable {
         func setting(_ key: SettingKey) -> CameraSetting? { settings.first { $0.key == key } }
         guard !settings.isBulb else { throw CameraError.invalidPlan("Exposure bracketing does not work in BULB mode. Choose M, Av, Tv or P on the camera.") }
         let mode = (setting(.exposureMode) ?? setting(.modeDial))?.value.lowercased()
+        guard ExposureMode(mode) != .automatic else { throw CameraError.invalidPlan("In A+ the camera chooses the exposure by itself, so there is nothing to bracket. Choose M, Av, Tv, P or Fv.") }
         // In the automatic modes, the camera would even out another shutter speed with the aperture.
         if let mode, ["p", "tv", "av", "fv"].contains(mode) {
             guard let compensation = setting(.exposureCompensation), !compensation.isReadOnly, let middle = Double(compensation.value) else {
                 throw CameraError.invalidPlan("The camera does not offer exposure compensation in this mode. Use manual exposure (M).")
             }
-            return try frames(compensation, middle: middle, stops: { Double($0) }, limit: "exposure compensation")
+            do { return try frames(compensation, middle: middle, stops: { Double($0) }, limit: "exposure compensation") } catch CameraError.invalidPlan {
+                // The usual reason why a bracket does not work in P, Tv or Av: exposure compensation only reaches so far.
+                let reach = compensation.choices.compactMap(Double.init).map(abs).max() ?? 0, step = Double(thirds) / 3
+                let most = Self.frameCounts.last { Double($0 - 1) * step / 2 <= reach - abs(middle) + 0.01 }
+                throw CameraError.invalidPlan("In \(mode == "fv" ? "Fv" : mode == "av" ? "Av" : mode == "tv" ? "Tv" : "P"), the bracket uses exposure compensation, which reaches ±\(Self.format(reach)) EV on this camera"
+                    + (abs(middle) > 0.01 ? " and is already at \(Self.format(middle)) EV" : "") + ". "
+                    + (most.map { "With steps of \(Self.format(step)) EV, that is enough for \($0) photos. " } ?? "That is not enough for this step. ")
+                    + "Use fewer photos or a smaller step, or set the camera to M, where the bracket changes the shutter speed.")
+            }
         }
         guard let shutter = setting(.shutterSpeed), !shutter.isReadOnly, let middle = ShutterSpeed.seconds(shutter.value) else {
             throw CameraError.invalidPlan("Set the camera to manual exposure with a fixed shutter speed first.")
@@ -120,6 +129,8 @@ public struct BracketPlan: Equatable, Sendable {
         guard setting(.iso)?.value.lowercased() != "auto" else { throw CameraError.invalidPlan("Choose a fixed ISO first. With Auto ISO, the camera evens out the differences between the frames.") }
         return try frames(shutter, middle: log2(middle), stops: { ShutterSpeed.seconds($0).map(log2) }, limit: "shutter speeds")
     }
+
+    private static func format(_ stops: Double) -> String { stops.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))) }
 
     private func frames(_ setting: CameraSetting, middle: Double, stops: (String) -> Double?, limit: String) throws -> [Frame] {
         let choices = setting.choices.compactMap { choice in stops(choice).map { (value: choice, stops: $0) } }
@@ -160,9 +171,19 @@ public final class SequenceControl: Sendable {
     public var wasSkipped: Bool { skipsReturn }
 }
 
+/// All photos of a series were taken, but putting back what the series changed did not work, for example because the camera kept writing.
+public struct UnfinishedCleanUp: Error, Sendable {
+    public let results: [CaptureResult]
+    /// What could not be done, for example “put the shutter speed back to 1/125”.
+    public let task: String
+    public let reason: String
+}
+
 public enum SequenceRunner {
     /// This many failed photos in a row end an interval sequence.
     static let toleratedFailures = 3
+    /// After many photos in a row, a camera may need a while to write them to its card, and refuses commands until then.
+    @TaskLocal public static var patience = Duration.seconds(90)
     /// Shorter waits are not worth a countdown.
     private static let announcedWait = Duration.seconds(1)
 
@@ -181,7 +202,8 @@ public enum SequenceRunner {
         func drive(_ count: Int) async throws {
             for _ in 0..<abs(count) {
                 try Task.checkCancellation()
-                try await camera.driveFocus(count > 0 ? plan.direction : plan.direction.reversed, plan.stepSize)
+                // A busy camera refuses the move, so asking again cannot move twice.
+                try await patiently { try await camera.driveFocus(count > 0 ? plan.direction : plan.direction.reversed, plan.stepSize) }
                 position += count.signum()
             }
         }
@@ -192,6 +214,7 @@ public enum SequenceRunner {
             }
             for index in 0..<plan.frameCount {
                 try Task.checkCancellation()
+                // Never sent twice: a busy reply could come after the shutter has fired. The focus move before waits for the camera instead.
                 let result = try await camera.capture(.lockedFocus)
                 results.append(result)
                 await progress(SequenceProgress(completed: index + 1, total: plan.frameCount, last: result))
@@ -203,8 +226,8 @@ public enum SequenceRunner {
             failure = error
         }
         let way = plan.returnToStart ? position : 0
-        return try await finish(results, failure: failure) {
-            for _ in 0..<abs(way) where !control.skipsReturn { try await camera.driveFocus(way > 0 ? plan.direction.reversed : plan.direction, plan.stepSize) }
+        return try await finish(results, failure: failure, task: "drive the focus back to where it was") {
+            for _ in 0..<abs(way) where !control.skipsReturn { try await patiently { try await camera.driveFocus(way > 0 ? plan.direction.reversed : plan.direction, plan.stepSize) } }
         }
     }
 
@@ -239,10 +262,11 @@ public enum SequenceRunner {
                     failures = 0
                     results.append(result)
                     await progress(SequenceProgress(completed: index + 1, total: plan.frameCount, last: result))
-                } catch CameraError.deviceFailure(let reason) {
+                } catch let error as CameraError where error == .busy || error.isDeviceFailure {
+                    // One missed photo does not end a time-lapse.
                     try Task.checkCancellation()
                     failures += 1
-                    if failures >= toleratedFailures || plan.frameCount == 1 { throw CameraError.deviceFailure(reason) }
+                    if failures >= toleratedFailures || plan.frameCount == 1 { throw error }
                 }
                 if plan.isPause {
                     next = clock.now + plan.interval
@@ -254,7 +278,7 @@ public enum SequenceRunner {
         } catch {
             failure = error
         }
-        return try await finish(results, failure: failure) { [original] in if let original { _ = try await camera.set(.shutterSpeed, to: original.value) } }
+        return try await finish(results, failure: failure, task: "put the shutter speed back to \(original?.value ?? "")") { [original] in if let original { _ = try await patiently { try await camera.set(.shutterSpeed, to: original.value) } } }
     }
 
     /// Restores the original exposure even after cancellation or an error.
@@ -266,10 +290,11 @@ public enum SequenceRunner {
         do {
             for (index, frame) in frames.enumerated() {
                 try Task.checkCancellation()
-                guard try await camera.set(frame.key, to: frame.value).value == frame.value else {
+                guard try await patiently({ try await camera.set(frame.key, to: frame.value) }).value == frame.value else {
                     throw CameraError.deviceFailure("The camera did not accept the exposure \(frame.value).")
                 }
                 // Only the first frame may focus. Frames with different focus cannot be merged.
+                // Setting the exposure first waits for a busy camera. The capture itself is never sent twice, because a busy reply could come after the shutter has fired.
                 let result = try await camera.capture(index == 0 ? .standard : .keepingFocus)
                 results.append(result)
                 await progress(SequenceProgress(completed: index + 1, total: frames.count, last: result, change: frame))
@@ -277,13 +302,31 @@ public enum SequenceRunner {
         } catch {
             failure = error
         }
-        return try await finish(results, failure: failure) { _ = try await camera.set(middle.key, to: middle.value) }
+        return try await finish(results, failure: failure, task: "put the \(middle.key == .shutterSpeed ? "shutter speed" : "exposure compensation") back to \(middle.value)") {
+            _ = try await patiently { try await camera.set(middle.key, to: middle.value) }
+        }
+    }
+
+    /// Asks again while the camera is busy, but not longer than `patience`. Cancelling ends the wait.
+    static func patiently<Value>(_ action: () async throws -> Value) async throws -> Value {
+        let end = ContinuousClock.now + patience
+        while true {
+            do { return try await action() } catch CameraError.busy where ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     /// Runs the clean-up in a separate task, so cancelling the sequence does not cancel it too.
-    private static func finish(_ results: [CaptureResult], failure: (any Error)?,
+    /// If the series itself was complete, a failed clean-up does not make it a failed series.
+    private static func finish(_ results: [CaptureResult], failure: (any Error)?, task: String,
                                cleanUp: @escaping @Sendable () async throws -> Void) async throws -> [CaptureResult] {
-        do { try await Task { try await cleanUp() }.value } catch { throw failure ?? error }
+        do { try await Task { try await cleanUp() }.value } catch {
+            if let failure { throw failure }
+            // A lost camera is no busy camera, and the app has to know.
+            if let camera = error as? CameraError, camera.isConnectionLost || camera == .notConnected { throw error }
+            throw UnfinishedCleanUp(results: results, task: task, reason: error.localizedDescription)
+        }
         if let failure { throw failure }
         return results
     }

@@ -202,6 +202,7 @@ public actor USBCamera: CameraBackend {
             note(request, answer.reply, ContinuousClock.now - start)
             if case .failure(let reason) = answer.reply { throw CameraError.deviceFailure(reason) }
             if answer.reply == .inUse { throw CameraError.inUse }
+            if answer.reply == .busy { throw CameraError.busy }
             if answer.reply == .lost {
                 await disconnect()
                 throw CameraError.connectionLost("The USB connection to the camera was interrupted.")
@@ -237,6 +238,7 @@ public actor USBCamera: CameraBackend {
             (result, isRoutine) = ((files.isEmpty ? "none" : files.map(\.name).joined(separator: ", ")) + (missed > 0 ? " (\(missed) without details)" : ""), files.isEmpty && missed == 0)
         case .picture: return
         case .failure(let reason): (result, isRoutine) = ("failed: \(reason)", false)
+        case .busy: (result, isRoutine) = ("busy", false)
         case .inUse: (result, isRoutine) = ("in use by macOS or another app", false)
         case .lost: (result, isRoutine) = ("connection lost", false)
         }

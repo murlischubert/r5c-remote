@@ -19,6 +19,7 @@ struct ShootingPanel: View {
         focus
         longExposure
         interval
+        movies
         ToolSection(title: "Merged Photos") {
             @Bindable var session = model.session
             Row(label: "Format", info: "TIFF keeps 16 bits for further editing. JPEG is smaller and opens everywhere.") {
@@ -32,10 +33,39 @@ struct ShootingPanel: View {
         }
     }
 
+    // MARK: - Advice
+
+    private func advice(_ kind: SeriesAdvice.Kind) -> SeriesAdvice {
+        SeriesAdvice.check(kind, settings: model.settings, capabilities: model.info?.capabilities ?? [], bracket: kind == .exposureBracket ? bracketFrames : nil,
+                           longExposure: model.longExposure != nil, usesLongExposure: model.plan.usesLongExposure)
+    }
+
+    /// What blocks a series, and tips for the current settings. Only shown with a camera in PHOTO.
+    @ViewBuilder private func notes(_ advice: SeriesAdvice) -> some View {
+        if model.has(.stillCapture) {
+            if let blocker = advice.blocker {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundStyle(Theme.accent)
+                    Text(blocker).font(.system(size: 10.5)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ForEach(advice.tips, id: \.self) { tip in
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: "lightbulb").font(.system(size: 9)).foregroundStyle(Theme.dim)
+                    Note(tip)
+                }
+            }
+        }
+    }
+
+    private func movieSwitch(_ isOn: Binding<Bool>, _ kind: PhotoSeries.Kind) -> some View {
+        SwitchRow("Movie from the photos", info: "Makes a \(AppModel.MergeRecipe.movieTitle(kind)) movie on this Mac when the series is done, with the choices under Movies from Series. Every photo is one frame. You can also make one later: right-click the series.", isOn: isOn)
+    }
+
     // MARK: - Burst
 
     @ViewBuilder private var burst: some View {
-        ToolSection(title: "Continuous Shooting") {
+        ToolSection(title: "Continuous Shooting", info: SeriesTips.burst) {
             if let drive = model.setting(.driveMode), case let modes = DriveMode.burstModes(drive.choices), !modes.isEmpty {
                 Row(label: "Speed", info: "The drive mode for the burst. Automatic keeps the continuous mode set on the camera, or takes High speed. The app sets it for the burst and puts the old one back afterwards.") {
                     Picker("Speed", selection: $model.plan.burstMode) {
@@ -45,6 +75,8 @@ struct ShootingPanel: View {
                     .labelsHidden().controlSize(.small).fixedSize()
                 }
             }
+            movieSwitch($model.plan.burstMovie, .burst)
+            notes(advice(.burst))
             Note("Hold the burst button next to the release, or the release itself. The camera shoots until you let go, for at most 30 seconds. The drive mode is put back afterwards.")
         }
     }
@@ -54,21 +86,18 @@ struct ShootingPanel: View {
     private var bracketFrames: Result<[BracketPlan.Frame], any Error> { Result { try model.plan.bracket.frames(for: model.settings) } }
 
     @ViewBuilder private var bracket: some View {
-        ToolSection(title: "Exposure Bracket") {
+        ToolSection(title: "Exposure Bracket", info: SeriesTips.exposureBracket) {
             Row(label: "Photos", info: "Number of photos, one at the set exposure and the others darker and brighter.") {
                 Picker("Photos", selection: $model.plan.bracketFrames) { ForEach(BracketPlan.frameCounts, id: \.self) { Text("\($0)").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
             }
-            Row(label: "Step", info: "Distance between two photos. 1 EV is one stop: half or double the light. In M the app changes the shutter speed, in Av, Tv and P the exposure compensation.") {
+            Row(label: "Step", info: "Distance between two photos, in stops (EV). 1 EV is one stop: half or double the light. In M the app changes the shutter speed, in Av, Tv and P the exposure compensation.") {
                 Picker("Step", selection: $model.plan.bracketThirds) { ForEach(1...9, id: \.self) { Text(ShootingPlan.stopsLabel($0)).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
             }
-            if model.has(.stillCapture) {
-                switch bracketFrames {
-                case .success(let frames): BracketScale(frames: frames)
-                case .failure(let error): Note(error.localizedDescription)
-                }
-            }
+            if model.has(.stillCapture), case .success(let frames) = bracketFrames { BracketScale(frames: frames) }
             SwitchRow("Merge to HDR", info: "Merges the photos on the Mac to one picture with detail in the bright and the dark parts, without halos. Use a tripod.", isOn: $model.plan.mergesExposures)
             SwitchRow("Also save 32-bit light (EXR)", info: "An OpenEXR file with the measured light of the scene, without a tone curve, for grading or 3D lighting.", isOn: $model.plan.savesLight).disabled(!model.plan.mergesExposures)
+            movieSwitch($model.plan.bracketMovie, .bracket)
+            notes(advice(.exposureBracket))
             Button("Start Exposure Bracket") { model.startBracket() }.buttonStyle(FlatButtonStyle(prominent: true))
                 .disabled(!canShoot || (try? bracketFrames.get()) == nil)
         }
@@ -78,8 +107,8 @@ struct ShootingPanel: View {
 
     @ViewBuilder private var focus: some View {
         let marks = model.focusMarks, stack = model.focusStack
-        ToolSection(title: "Focus Bracket") {
-            Row(label: "Step", info: "Size of one focus move. How far it goes depends on the lens. Fine is best for macro.") {
+        ToolSection(title: "Focus Bracket", info: SeriesTips.focusBracket) {
+            Row(label: "Step", info: "Size of one focus move, in the three sizes the camera knows. How far a move goes is not given in millimetres, because it depends on the lens and the distance. Fine is best for macro.") {
                 Picker("Step size", selection: $model.plan.focusStep) {
                     Text("Fine").tag("small")
                     Text("Medium").tag("medium")
@@ -87,7 +116,7 @@ struct ShootingPanel: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
-            Row(label: "Focus", info: "Moves the focus of the lens over USB and counts the moves, so the app knows where the near and far end are.") {
+            Row(label: "Focus", info: "Moves the focus of the lens over USB. The number counts the moves of the chosen size since the count began; it is no distance, because the camera does not report one.") {
                 HStack(spacing: 2) {
                     move("chevron.left", "Nearer", .near)
                     Text("\(marks.position)").font(Theme.value).foregroundStyle(Theme.text).frame(width: 40)
@@ -106,7 +135,7 @@ struct ShootingPanel: View {
                 Note("Focus on the nearest part that has to be sharp and click Near end. Then move the focus with the arrows to the farthest part and click Far end.")
             }
             NumberField(label: "Photos", value: $model.plan.focusFrames, format: .number.locale(Self.english), info: "Number of photos. With a marked range they are spread evenly over it.")
-            if marks.range == nil { NumberField(label: "Steps per photo", value: $model.plan.focusMoves, format: .number.locale(Self.english), info: "Focus moves between two photos, if no range is marked.") }
+            if marks.range == nil { NumberField(label: "Steps per photo", value: $model.plan.focusMoves, format: .number.locale(Self.english), info: "Number of focus moves of the chosen size between two photos, if no range is marked.") }
             Row(label: "Direction", info: "Where the series begins. Near to far is usual for macro.") {
                 Picker("Direction", selection: $model.plan.focusesNear) {
                     Text("Near to far").tag(false)
@@ -117,9 +146,11 @@ struct ShootingPanel: View {
             NumberField(label: "Settle time (s)", value: $model.plan.settleSeconds, format: .number.locale(Self.english), info: "Pause after each focus move, so that vibrations die down before the photo.")
             SwitchRow("Return to start", info: "Moves the focus back to where it was before the series. Close, but not exact, because lenses have some play.", isOn: $model.plan.returnsFocus)
             SwitchRow("Merge for full sharpness", info: "Merges the photos on the Mac to one picture that is sharp everywhere, and corrects the change of angle that most lenses have while focusing.", isOn: $model.plan.mergesFocus)
+            movieSwitch($model.plan.focusMovie, .focus)
             if marks.range != nil, let problem = problem(stack) { Note(problem) }
+            notes(advice(.focusBracket))
             Button("Start Focus Bracket") { model.startFocusStack() }.buttonStyle(FlatButtonStyle(prominent: true))
-                .disabled(!canShoot || !model.has(.focusDrive) || model.pendingMoves > 0 || problem(stack) != nil)
+                .disabled(!canShoot || !advice(.focusBracket).isPossible || model.pendingMoves > 0 || problem(stack) != nil)
             Note("Leave the switch on the lens on AF, so that the app can move the focus. The camera does not refocus during the series.")
         }
     }
@@ -150,10 +181,11 @@ struct ShootingPanel: View {
     // MARK: - Time
 
     @ViewBuilder private var longExposure: some View {
-        ToolSection(title: "Long Exposure") {
+        ToolSection(title: "Long Exposure", info: SeriesTips.longExposure) {
             NumberField(label: "Exposure (s)", value: $model.plan.exposureSeconds, format: .number.locale(Self.english), info: "Up to 30 seconds the app uses the shutter speeds of the camera. For more, the camera has to be in BULB, and the app opens and closes the shutter.")
             NumberField(label: "Start delay (s)", value: $model.plan.delaySeconds, format: .number.locale(Self.english), info: "Time before the first photo, so that the tripod stops shaking after you have touched the Mac.")
             if model.has(.stillCapture) { exposureNote }
+            notes(SeriesAdvice(blocker: nil, tips: advice(.longExposure).tips))
             Button("Start Long Exposure") { model.startLongExposure() }.buttonStyle(FlatButtonStyle(prominent: true))
                 .disabled(!canShoot || model.longExposure == nil || model.plan.exposureSeconds < 0.5)
         }
@@ -172,7 +204,7 @@ struct ShootingPanel: View {
     }
 
     @ViewBuilder private var interval: some View {
-        ToolSection(title: "Interval, Astro & Time-Lapse") {
+        ToolSection(title: "Interval, Astro & Time-Lapse", info: SeriesTips.interval) {
             NumberField(label: "Photos", value: $model.plan.seriesFrames, format: .number.locale(Self.english), info: "Number of photos in the series. You can stop earlier at any time.")
             Row(label: "Exposure", info: "As set on the camera, or the same long exposure for every photo, for example for stars.") {
                 Picker("Exposure", selection: $model.plan.usesLongExposure) {
@@ -189,19 +221,23 @@ struct ShootingPanel: View {
                 NumberField(label: "Interval (s)", value: $model.plan.intervalSeconds, format: .number.locale(Self.english), info: "Time from the start of one photo to the start of the next. The times do not drift, also in long series.")
             }
             NumberField(label: "Start delay (s)", value: $model.plan.delaySeconds, format: .number.locale(Self.english), info: "Time before the first photo, so that the tripod stops shaking after you have touched the Mac.")
-            Row(label: "Result", info: "What the app makes from the series when it is done or stopped: a time-lapse movie, star trails, or nothing.") {
-                Picker("Result", selection: $model.plan.result) { ForEach(ShootingPlan.SeriesResult.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
-            }
-            if model.plan.result == .movie {
-                Row(label: "Frames per second", info: "Speed of the time-lapse movie. 25 photos make one second at 25 frames per second.") {
-                    Picker("Frames per second", selection: $model.plan.movieRate) { ForEach(TimeLapse.frameRates, id: \.self) { Text("\($0)").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
-                }
-            }
+            movieSwitch($model.plan.intervalMovie, .interval)
+            SwitchRow("Star trails", info: "Keeps the brightest value of every pixel from all photos, so stars draw lines across the sky. Saved as one picture on this Mac.", isOn: $model.plan.drawsTrails)
+            notes(advice(.interval))
             Row(label: "Duration") { Text(duration).font(Theme.value).foregroundStyle(Theme.text) }
-            if model.plan.result == .movie { Row(label: "Length of the movie") { Text(movieLength).font(Theme.value).foregroundStyle(Theme.text) } }
+            if model.plan.intervalMovie { Row(label: "Length of the movie") { Text(movieLength).font(Theme.value).foregroundStyle(Theme.text) } }
             Button("Start Series") { model.startInterval() }.buttonStyle(FlatButtonStyle(prominent: true))
                 .disabled(!canShoot || (model.plan.usesLongExposure && model.longExposure == nil) || isInvalid)
             Note("You can stop at any time. The result is made from the photos taken until then.")
+        }
+    }
+
+    // MARK: - Movies
+
+    @ViewBuilder private var movies: some View {
+        ToolSection(title: "Movies from Series", info: SeriesTips.movies) {
+            MovieChoices(settings: $model.plan.movie)
+            Note("Used for the movies made after a series and as the start for Make Movie… in the context menu of a series. Movies are saved on this Mac, next to their photos.")
         }
     }
 
@@ -214,7 +250,7 @@ struct ShootingPanel: View {
     }
 
     private var movieLength: String {
-        "\((Double(model.plan.seriesFrames) / Double(model.plan.movieRate)).formatted(.number.precision(.fractionLength(1)).locale(Self.english))) s"
+        "\((Double(model.plan.movie.order.frames(model.plan.seriesFrames).count) / Double(model.plan.movie.framesPerSecond)).formatted(.number.precision(.fractionLength(1)).locale(Self.english))) s"
     }
 }
 

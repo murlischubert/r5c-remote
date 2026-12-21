@@ -194,13 +194,13 @@ private struct ExposurePanel: View {
         }
         ToolSection(title: "Zebra") {
             SwitchRow("Show zebra", info: "Stripes over everything brighter than the threshold, measured on the signal before any LUT.", isOn: $model.options.zebra)
-            SliderRow(label: "Threshold", value: $model.options.zebraThreshold, range: 50...100, standard: 95, info: "Signal level from which the zebra shows. 95% warns just before white clips; around 70% marks bright skin.") { "\(Int($0))%" }
+            SliderRow(label: "Threshold", value: $model.options.zebraThreshold, range: 50...100, standard: 95, info: "Signal level from which the zebra shows, in percent of the signal from black (0%) to white (100%). 95% warns just before white clips; around 70% marks bright skin.") { "\(Int($0))%" }
         }
         ToolSection(title: "Focus Peaking") {
             SwitchRow("Show peaking", info: "Colours the edges that are in focus. Works on the live picture and on photos.", isOn: $model.options.peaking)
             SliderRow(label: "Sensitivity", value: Binding(get: { Double(300 - model.options.peakingThreshold) },
                                                            set: { model.options.peakingThreshold = 300 - Int($0) }),
-                      range: 50...280, standard: 180, info: "Higher values also mark weaker edges. Lower it if too much of the picture lights up.") { "\(Int(($0 - 50) / 2.3))" }
+                      range: 50...280, standard: 180, info: "A value from 0 to 100 without a unit. Higher values also mark weaker edges. Lower it if too much of the picture lights up.") { "\(Int(($0 - 50) / 2.3))" }
         }
         ToolSection(title: "False Color") {
             SwitchRow("Show false color", info: "Replaces the picture with colours for brightness levels, so exposure can be judged by numbers. The scale below shows which colour means what.", isOn: $model.options.falseColor)
@@ -242,7 +242,7 @@ private struct LookPanel: View {
                     .help(file.path)
             }
             Button("Import LUTs…") { model.isImportingLUT = true }.buttonStyle(FlatButtonStyle())
-            SliderRow(label: "Strength", value: $model.options.lutStrength, range: 0...1, standard: 1, info: "Mixes the picture with and without the LUT. Scopes and aids always measure the picture without it.") { "\(Int(($0 * 100).rounded()))%" }
+            SliderRow(label: "Strength", value: $model.options.lutStrength, range: 0...1, standard: 1, info: "Mixes the picture with and without the LUT, in percent: 100% is the full LUT. Scopes and aids always measure the picture without it.") { "\(Int(($0 * 100).rounded()))%" }
                 .disabled(model.activeLUT == nil)
             Note("The LUT only changes the picture on this screen. Zebra, false color and scopes always measure the original signal. It is never written to a recording.")
         }

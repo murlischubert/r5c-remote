@@ -248,7 +248,7 @@ private let staleTags = [[1, 6, 6, 6], [6, 1, 1, 1], [6, 8, 8, 8], [3, 1, 1, 1],
 
     // Movies take their shape from the first photo.
     let movie = folder.appending(path: "movie.mov")
-    try await TimeLapse.write(stale, to: movie, framesPerSecond: 24)
+    try await TimeLapse.write(stale, to: movie, settings: MovieSettings(framesPerSecond: 24))
     let track = try #require(try await AVURLAsset(url: movie).loadTracks(withMediaType: .video).first), size = try await track.load(.naturalSize)
     #expect((size.width < size.height) == (right >= 5))
 }
@@ -315,11 +315,38 @@ private let staleTags = [[1, 6, 6, 6], [6, 1, 1, 1], [6, 8, 8, 8], [3, 1, 1, 1],
     defer { try? FileManager.default.removeItem(at: folder) }
     let files = try photos((0..<12).map { (StudioScene.Look(focus: 14 + Float($0) / 2, iso: 100, seed: $0), 1.0 / 60) }, in: folder, width: 641, height: 427)
     let url = folder.appending(path: "movie.mov")
-    try await TimeLapse.write(files, to: url, framesPerSecond: 24)
+    try await TimeLapse.write(files, to: url, settings: MovieSettings(framesPerSecond: 24))
     let asset = AVURLAsset(url: url), track = try #require(try await asset.loadTracks(withMediaType: .video).first)
     #expect(abs(try await asset.load(.duration).seconds - 0.5) < 0.001)
     #expect(try await track.load(.naturalSize) == CGSize(width: 640, height: 426))
     #expect(try await track.load(.nominalFrameRate) == 24)
+}
+
+@Test(arguments: [MovieSettings(framesPerSecond: 12, format: .prores, size: .hd, order: .thereAndBack), MovieSettings(framesPerSecond: 6, format: .proresHQ, size: .hd, order: .reversed),
+                  MovieSettings(framesPerSecond: 30, format: .hevc, size: .hd)])
+func moviesFromSeriesHaveTheirSettings(settings: MovieSettings) async throws {
+    let folder = try folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = try photos((0..<6).map { (StudioScene.Look(focus: 10 + Float($0) * 3, iso: 100, seed: $0), 1.0 / 60) }, in: folder, width: 2400, height: 1600)
+    let url = folder.appending(path: "movie.mov")
+    try await TimeLapse.write(files, to: url, settings: settings)
+    let asset = AVURLAsset(url: url), track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    let frames = settings.order.frames(6).count
+    #expect(abs(try await asset.load(.duration).seconds - Double(frames) / Double(settings.framesPerSecond)) < 0.001)
+    #expect(try await track.load(.naturalSize) == CGSize(width: 1620, height: 1080))
+    let codec = try #require(try await track.load(.formatDescriptions).first).mediaSubType
+    #expect(codec == (settings.format == .hevc ? .hevc : settings.format == .prores ? .proRes422 : .proRes422HQ), "\(codec)")
+    // The estimate leaves room.
+    #expect(settings.estimatedBytes(frames: 6, photo: (2400, 1600)) > (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0)
+}
+
+@Test func moviesKeepTheShapeOfThePhotos() {
+    #expect(MovieSettings(size: .uhd).dimensions(photo: (8192, 5464)) == (3238, 2160))
+    #expect(MovieSettings(size: .uhd).dimensions(photo: (5464, 8192)) == (2160, 3238))
+    #expect(MovieSettings(size: .eightK).dimensions(photo: (1200, 800)) == (1200, 800))
+    #expect(MovieSettings.Order.thereAndBack.frames(4) == [0, 1, 2, 3, 2, 1] && MovieSettings.Order.reversed.frames(3) == [2, 1, 0])
+    // A negative number of photos, typed into the interval series, must not crash.
+    #expect(MovieSettings.Order.allCases.allSatisfy { $0.frames(-3).isEmpty && $0.frames(0).isEmpty })
 }
 
 // MARK: - RAW

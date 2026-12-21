@@ -185,7 +185,12 @@ struct ShotCell: View {
 
     private var item: SessionItem { shot.lead }
     private var isSelected: Bool { model.marked.contains(shot.id) }
-    private var isShown: Bool { if case .item(let id) = model.viewing { shot.items.contains { $0.id == id } } else { false } }
+    private var isShown: Bool {
+        switch model.viewing {
+        case .item(let id), .movie(let id): shot.items.contains { $0.id == id }
+        default: false
+        }
+    }
     private var isReference: Bool { item.url != nil && model.referenceName == item.name }
 
     var body: some View {
@@ -286,7 +291,8 @@ private struct ShotMenu: View {
     private var item: SessionItem { shot.lead }
 
     @ViewBuilder var body: some View {
-        if item.url != nil { Button(item.kind == .movie ? "Play" : "Open in Viewer") { if item.kind == .movie { model.show(item) } else { model.open(shot) } } }
+        if item.url != nil { Button(item.kind == .movie ? "Play in Viewer" : "Open in Viewer") { model.open(shot) } }
+        if item.kind == .movie, let url = item.url { Button("Open in Default App") { NSWorkspace.shared.open(url) } }
         if item.url != nil, item.kind != .movie { Button("Compare with Live Picture") { model.useAsReference(item) } }
         if let id = item.series, let series = model.session.series[id] {
             Button("Show Series") {
@@ -381,6 +387,7 @@ struct SeriesPane: View {
                     Text("\(group.shots.count { $0.lead.kind == .photo }) photos · \(series.start.formatted(.dateTime.hour().minute().second().locale(Locale(identifier: "en_US"))))").font(Theme.value).foregroundStyle(Theme.dim)
                     Spacer()
                     Button { model.askToDelete(model.visibleShots(of: series.id)) } label: { Image(systemName: "trash") }.buttonStyle(FlatButtonStyle()).help("Delete the series").accessibilityLabel("Delete series")
+                    Button("Make Movie…") { model.askForMovie(series.id) }.buttonStyle(FlatButtonStyle()).disabled(model.session.shots(of: series.id).count < 2)
                     ForEach(Array(model.recipes(for: series).enumerated()), id: \.element.label) { index, item in
                         Button(item.label) { model.merge(series.id, item.recipe) }.buttonStyle(FlatButtonStyle(prominent: index == 0)).disabled(model.session.shots(of: series.id).count < 2)
                     }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import os
 @testable import CameraCore
 import ImageIO
 import Testing
@@ -797,6 +798,22 @@ struct LibraryTests {
         }
         #expect(found == [.init(kind: .interval, frames: 0..<10_000)] && pairs.count == 2_000)
         #expect(time < .seconds(1), "\(time)")
+    }
+
+    /// Cinema RAW Light cannot play in the app. Stepping over it opens nothing; a double-click opens its own app.
+    @Test func unplayableMoviesOpenOnlyWhenAsked() async throws {
+        let folder = try day(today), model = try makeModel()
+        try Data("not a movie".utf8).write(to: folder.appending(path: "A001.CRM"))
+        await open(model)
+        let opened = OSAllocatedUnfairLock(initialState: [String]())
+        model.openExternally = { url in opened.withLock { $0.append(url.lastPathComponent) } }
+        let clip = try #require(model.session.groups.first?.shots.first)
+        model.workspace = .viewer
+        model.select(clip)
+        try await eventually("said") { model.status.contains("cannot be played here") }
+        #expect(opened.withLock { $0 }.isEmpty && model.viewing == .live)
+        model.open(clip)
+        try await eventually("opened") { opened.withLock { $0 } == ["A001.CRM"] }
     }
 
     // MARK: - Marking

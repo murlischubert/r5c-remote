@@ -23,6 +23,8 @@ enum Theme {
 /// Collapsible tool with a title bar, as in raw converters.
 struct ToolSection<Content: View>: View {
     let title: String
+    /// What the section is for, behind an (i) in its title bar.
+    var info: String? = nil
     @ViewBuilder let content: Content
     @State private var isExpanded = true
 
@@ -32,6 +34,7 @@ struct ToolSection<Content: View>: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(isExpanded ? 90 : 0))
                     Text(title).font(.system(size: 11, weight: .semibold))
+                    if let info { InfoButton(text: info) }
                     Spacer()
                 }
                 .foregroundStyle(Theme.text)

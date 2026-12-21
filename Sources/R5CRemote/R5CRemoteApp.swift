@@ -152,6 +152,7 @@ struct AppCommands: Commands {
                 ForEach(model.recipes(for: series), id: \.label) { item in
                     Button(item.label) { model.merge(series.id, item.recipe) }.disabled(model.session.shots(of: series.id).count < 2)
                 }
+                Button("Make Movie…") { model.askForMovie(series.id) }.disabled(model.session.shots(of: series.id).count < 2)
             }
         }
         CommandMenu("Photo") {

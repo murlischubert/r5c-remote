@@ -45,6 +45,12 @@ struct ContentView: View {
         } message: {
             Text(model.errorText ?? "")
         }
+        .alert(model.notice?.title ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(model.notice?.text ?? "")
+        }
+        .sheet(item: $model.movieRequest) { MovieSheet(model: model, request: $0) }
         .sheet(item: $model.modeGuide) { ModeGuide(target: $0, model: model) }
         .sheet(isPresented: $model.isConnectingNetwork) { NetworkSheet(model: model) }
         .alert("Is the switch on PHOTO?", isPresented: $model.isConfirmingUSB) {

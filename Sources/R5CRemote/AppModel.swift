@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ImageIO
 import BrowserRemote
 import CameraCore
 import Merging
@@ -84,6 +85,8 @@ enum Workspace: String, CaseIterable, Codable, Identifiable {
 /// What the viewer shows: the live picture, the last frame before freezing, or a file.
 enum Viewing: Equatable {
     case live, frozen, item(SessionItem.ID)
+    /// A movie that plays in the viewer.
+    case movie(SessionItem.ID)
 }
 
 struct LUTFile: Codable, Hashable, Identifiable {
@@ -136,18 +139,22 @@ final class AppModel {
         }
     }
     var errorText: String?
+    /// Something to know that is no error, for example that a complete series could not put the exposure back.
+    var notice: (title: String, text: String)?
     /// Section of the help that explains `errorText`.
     private(set) var errorTopic: HelpTopic?
     var helpTopic: HelpTopic?
 
     // Capture
     let session: SessionStore
-    private(set) var isCapturing = false
+    private(set) var isCapturing = false { didSet { noteWork() } }
     /// The release is held down for continuous shooting.
-    private(set) var isBursting = false
+    private(set) var isBursting = false { didSet { noteWork() } }
     /// Photos of the last burst that have arrived.
     private(set) var burstCount = 0
-    private(set) var isSequenceRunning = false
+    private(set) var isSequenceRunning = false { didSet { noteWork() } }
+    /// For live view, which waits for a camera that is taking or writing photos. Read away from the main thread.
+    @ObservationIgnored private let cameraWorking = OSAllocatedUnfairLock(initialState: false)
     /// The sequence has been cancelled and is cleaning up, for example driving focus back.
     private(set) var isCancelling = false
     private(set) var isSwitchingRecording = false
@@ -183,7 +190,10 @@ final class AppModel {
     private(set) var isLive = false { didSet { updateActivity() } }
     /// The source is connected, but no new frame has arrived for a while.
     private(set) var isStalled = false
-    private(set) var viewing = Viewing.live
+    private(set) var viewing = Viewing.live {
+        // A movie that is no longer shown must not go on playing, with its sound.
+        didSet { if case .movie = oldValue, viewing != oldValue { stopPlayback() } }
+    }
     private(set) var referenceName: String?
     private(set) var luts: [LUTFile] = [] { didSet { store(luts, "luts") } }
     private(set) var activeLUT: LUTFile?
@@ -203,7 +213,14 @@ final class AppModel {
 
     // Layout
     var tool = Tool.camera
-    var workspace = Workspace.viewer { didSet { store(workspace, "workspace") } }
+    var workspace = Workspace.viewer {
+        didSet {
+            store(workspace, "workspace")
+            if workspace != .viewer { player?.pause() }
+        }
+    }
+    /// Opens a file in the app macOS chooses. Replaced in tests.
+    @ObservationIgnored var openExternally: (URL) -> Void = { NSWorkspace.shared.open($0) }
     var showsScopes = true { didSet { store(showsScopes, "showsScopes") } }
     var showsFilmstrip = true { didSet { store(showsFilmstrip, "showsFilmstrip") } }
     var thumbnailWidth = 220.0 { didSet { store(thumbnailWidth, "thumbnailWidth") } }
@@ -223,6 +240,11 @@ final class AppModel {
     @ObservationIgnored private let processor: MonitorProcessor
     @ObservationIgnored private let pump: FramePump
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64?
+    /// Plays a movie in the viewer.
+    private(set) var player: AVPlayer?
+    /// A series for which a movie is being set up.
+    var movieRequest: MovieRequest?
     /// Replaces the real cameras in tests.
     @ObservationIgnored private let makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)?
     @ObservationIgnored private var access: RemoteAccess?
@@ -278,8 +300,11 @@ final class AppModel {
     private static let reservedBytes: Int64 = 2_000_000_000
 
     /// `trash` replaces the Trash of the user in tests.
-    init(defaults: UserDefaults = .standard, makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)? = nil, trash: (@Sendable (URL) throws -> URL)? = nil) throws {
+    /// `freeSpace` tells the free bytes of the disk a file goes to, and replaces the real disks in tests.
+    init(defaults: UserDefaults = .standard, makeBackend: (@MainActor (ConnectionChoice) -> (any CameraBackend)?)? = nil, trash: (@Sendable (URL) throws -> URL)? = nil,
+         freeSpace: (@Sendable (URL) -> Int64?)? = nil) throws {
         self.defaults = defaults
+        self.freeSpace = freeSpace ?? { SessionStore.availableBytes(at: $0) }
         self.makeBackend = makeBackend
         session = SessionStore(defaults: defaults, trash: trash)
         network = NetworkSettings(defaults: defaults)
@@ -506,6 +531,11 @@ final class AppModel {
     }
 
     /// Keeps the Mac awake while something is running, and the display while a live picture is shown.
+    private func noteWork() {
+        let isWorking = !isIdle
+        cameraWorking.withLock { $0 = isWorking }
+    }
+
     private func updateActivity() {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
@@ -676,7 +706,7 @@ final class AppModel {
         renderer.show(clean: nil)
         let next: (any VideoSource)? = switch choice {
         case .none: nil
-        case .backend: camera.map { BackendLiveViewSource(camera: $0, hasTestTone: connection == .simulatedVideo) }
+        case .backend: camera.map { [cameraWorking] in BackendLiveViewSource(camera: $0, hasTestTone: connection == .simulatedVideo, isCameraWorking: { cameraWorking.withLock { $0 } }) }
         case .device(let device): CaptureDeviceSource(device: device, audio: audio)
         }
         guard let next else { return }
@@ -729,14 +759,39 @@ final class AppModel {
     }
 
     /// Marks a photo and shows it in the viewer, with all aids and scopes. Movies open in their default app.
-    func show(_ item: SessionItem) {
+    /// `isExplicit` is a double-click or Play, not just stepping through the photos.
+    func show(_ item: SessionItem, isExplicit: Bool = false) {
         selection = item.shot
+        guard item.url != nil else { return }
+        if item.kind == .movie { play(item, isExplicit: isExplicit) } else { load(item) }
+    }
+
+    /// Plays a movie in the viewer if macOS can. Others, such as Cinema RAW Light, only open in their own app when that is asked for.
+    private func play(_ item: SessionItem, isExplicit: Bool) {
         guard let url = item.url else { return }
-        guard item.kind != .movie else {
-            NSWorkspace.shared.open(url)
-            return
+        stillToken += 1
+        let token = stillToken
+        Task {
+            let isPlayable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false
+            guard token == stillToken else { return }
+            guard isPlayable else {
+                if isExplicit {
+                    openExternally(url)
+                    status = "Opened \(item.name) in another app, because this Mac cannot play it here"
+                } else { status = "\(item.name) cannot be played here. Double-click it to open it in its own app." }
+                return
+            }
+            player?.pause()
+            player = AVPlayer(url: url)
+            still = nil
+            viewing = .movie(item.id)
+            pump.setPaused(true)
         }
-        load(item)
+    }
+
+    private func stopPlayback() {
+        player?.pause()
+        player = nil
     }
 
     private func load(_ item: SessionItem) {
@@ -769,13 +824,13 @@ final class AppModel {
     func select(_ shot: Shot) {
         selection = shot.id
         anchor = shot.id
-        if workspace == .viewer, shot.lead.kind != .movie { show(shot.lead) }
+        if workspace == .viewer { show(shot.lead) }
     }
 
     /// Opens a photo from the grid in the viewer.
     func open(_ shot: Shot) {
         workspace = .viewer
-        show(shot.lead)
+        show(shot.lead, isExplicit: true)
     }
 
     var selectedShot: Shot? { selection.flatMap { id in session.groups.lazy.flatMap(\.shots).first { $0.id == id } } }
@@ -919,12 +974,17 @@ final class AppModel {
         // The next photo takes over, as in other photo apps, or the one before at the end.
         let last = shots.lastIndex { doomed.contains($0.id) } ?? 0
         let next = shots[min(last, shots.count)...].first { !doomed.contains($0.id) } ?? shots[..<min(last, shots.count)].last { !doomed.contains($0.id) }
-        let isShown = if case .item(let id) = viewing { session.items.contains { $0.id == id && doomed.contains($0.shot) } } else { false }
+        let isShown = switch viewing {
+        case .item(let id), .movie(let id): session.items.contains { $0.id == id && doomed.contains($0.shot) }
+        default: false
+        }
+        // A movie must not play from a file that is going to the Trash.
+        if isShown, case .movie = viewing { stopPlayback() }
         Task {
             let (removal, failure) = await session.delete(doomed)
             let count = Set(removal.items.map(\.shot)).count
             selection = next?.id
-            if isShown, case .item(let id) = viewing, removal.items.contains(where: { $0.id == id }) { if let next, next.lead.kind != .movie, next.lead.url != nil { show(next.lead) } else { showLive() } }
+            if isShown, removal.items.contains(where: { item in viewing == .item(item.id) || viewing == .movie(item.id) }) { if let next, next.lead.kind != .movie, next.lead.url != nil { show(next.lead) } else { showLive() } }
             if count > 0 {
                 status = "Moved \(count) photo\(count == 1 ? "" : "s") to the Trash"
                 let undo = undoManager ?? NSApp.mainWindow?.undoManager
@@ -965,6 +1025,7 @@ final class AppModel {
     var rejected: Set<UUID> { Set(session.groups.flatMap(\.shots).filter { $0.rating < 0 }.map(\.id)) }
 
     func showLive() {
+        stopPlayback()
         stillToken += 1
         still = nil
         viewing = .live
@@ -1313,6 +1374,7 @@ final class AppModel {
         if isIdle { await restoreDriveMode(camera) }
         let count = session.shots(of: series).count
         status = "Burst finished: \(count) photo\(count == 1 ? "" : "s")"
+        if plan.burstMovie, count >= 2 { merge(series, .movie(plan.movie, .burst), isAutomatic: true) }
     }
 
     /// Single shooting would only take one photo, however long the release is held.
@@ -1491,6 +1553,9 @@ final class AppModel {
             do {
                 let url = try session.items.first { $0.id == id }.map(session.destination) ?? session.destination(for: file.name)
                 defer { session.release(url) }
+                if let free = freeSpace(url.deletingLastPathComponent()), free < Self.reservedBytes + 200_000_000 {
+                    throw CameraError.deviceFailure("There is not enough space on the disk. The photo stays on the camera's card.")
+                }
                 let partial = url.appendingPathExtension("part")
                 try? FileManager.default.removeItem(at: partial)
                 do {
@@ -1519,7 +1584,8 @@ final class AppModel {
 
     func startBracket() {
         let bracket = plan.bracket
-        startSequence(named: "Exposure bracket", kind: .bracket, recipe: plan.mergesExposures ? .exposure(savesLight: plan.savesLight) : nil) { camera, progress, _ in
+        let recipes: [MergeRecipe] = (plan.mergesExposures ? [.exposure(savesLight: plan.savesLight)] : []) + (plan.bracketMovie ? [.movie(plan.movie, .bracket)] : [])
+        startSequence(named: "Exposure bracket", kind: .bracket, recipes: recipes) { camera, progress, _ in
             try await SequenceRunner.run(bracket, on: camera, progress: progress)
         }
     }
@@ -1539,9 +1605,12 @@ final class AppModel {
         guard pendingMoves == 0 else { return }
         let control = SequenceControl(), stack = focusStack
         sequenceControl = control
-        startSequence(named: "Focus bracket", kind: .focus, recipe: plan.mergesFocus ? .focus : nil) { camera, progress, _ in
+        let recipes: [MergeRecipe] = (plan.mergesFocus ? [.focus] : []) + (plan.focusMovie ? [.movie(plan.movie, .focus)] : [])
+        startSequence(named: "Focus bracket", kind: .focus, recipes: recipes) { camera, progress, _ in
             try await SequenceRunner.run(stack, on: camera, control: control, progress: progress)
-        } ended: { isComplete in
+        } ended: { isComplete, isCleanedUp in
+            // Nobody knows where a focus that did not get all the way back is.
+            guard isCleanedUp else { return self.focusMarks = FocusMarks() }
             guard !stack.returnToStart || control.wasSkipped else { return }
             if isComplete, !control.wasSkipped { self.focusMarks.position += (stack.position(of: stack.frameCount - 1) - stack.approach) * (stack.direction == .far ? 1 : -1) } else { self.focusMarks = FocusMarks() }
         }
@@ -1569,9 +1638,9 @@ final class AppModel {
     }
 
     private func startSeries(_ name: String, _ interval: IntervalPlan, kind: PhotoSeries.Kind?) {
-        let results: [ShootingPlan.SeriesResult: MergeRecipe] = [.movie: .movie(rate: plan.movieRate), .trails: .trails], recipe = kind == nil ? nil : results[plan.result]
+        let recipes: [MergeRecipe] = kind == nil ? [] : (plan.intervalMovie ? [.movie(plan.movie, .interval)] : []) + (plan.drawsTrails ? [.trails] : [])
         let shutter: String? = if case .bulb(let time) = interval.exposure { Self.seconds(time / .seconds(1)) } else { interval.shutterSpeed }
-        startSequence(named: name, kind: kind, recipe: recipe, shutter: shutter) { camera, progress, phase in
+        startSequence(named: name, kind: kind, recipes: recipes, shutter: shutter) { camera, progress, phase in
             try await SequenceRunner.run(interval, on: camera, progress: progress, phase: phase)
         }
     }
@@ -1602,9 +1671,9 @@ final class AppModel {
     }
 
     private func startSequence(
-        named name: String, kind: PhotoSeries.Kind?, recipe: MergeRecipe? = nil, shutter: String? = nil,
+        named name: String, kind: PhotoSeries.Kind?, recipes: [MergeRecipe] = [], shutter: String? = nil,
         _ body: @escaping @Sendable (any CameraBackend, @escaping SequenceRunner.ProgressHandler, @escaping SequenceRunner.PhaseHandler) async throws -> [CaptureResult],
-        ended: @escaping @MainActor (_ isComplete: Bool) -> Void = { _ in }
+        ended: @escaping @MainActor (_ isComplete: Bool, _ isCleanedUp: Bool) -> Void = { _, _ in }
     ) {
         guard let camera, isIdle else { return }
         isSequenceRunning = true
@@ -1625,29 +1694,41 @@ final class AppModel {
                 await restoreDriveMode(camera)
                 await prepareSingleShots(camera)
                 await collectEarlierFiles(camera)
-                let shots = try await body(camera, { progress in
-                    await self.sequenceAdvanced(progress, token: token, camera: camera, series: series, shutter: shutter)
-                }, { phase in
-                    await MainActor.run { if token == self.sequenceToken { self.phase = phase } }
-                })
+                let shots: [CaptureResult]
+                var unfinished: UnfinishedCleanUp?
+                do {
+                    shots = try await body(camera, { progress in
+                        await self.sequenceAdvanced(progress, token: token, camera: camera, series: series, shutter: shutter)
+                    }, { phase in
+                        await MainActor.run { if token == self.sequenceToken { self.phase = phase } }
+                    })
+                } catch let error as UnfinishedCleanUp {
+                    // Every photo was taken, so the series counts as complete and is merged.
+                    shots = error.results
+                    unfinished = error
+                }
                 // A second file of the last photo may come late, and merging prefers RAW.
                 if let files = try? await camera.newFiles(within: .zero), token == sequenceToken { record(files, series: series, shutter: shutter) }
                 guard token == sequenceToken else { return }
                 let missed = (progress?.total ?? shots.count) - shots.count
                 status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed > 0 ? ", \(missed) failed" : "")
                 merges = true
-                ended(true)
+                ended(true, unfinished == nil)
+                if let unfinished {
+                    connectionLog.add("After the series, the app could not \(unfinished.task): \(unfinished.reason)")
+                    notice = ("\(name) finished", "All \(shots.count) photos were taken and are being copied. Afterwards the camera was still busy for a long time, probably writing to its card, so the app could not \(unfinished.task). Please check that on the camera.")
+                }
             } catch is CancellationError {
                 guard token == sequenceToken else { return }
                 let count = progress?.completed ?? 0
                 status = "\(name) cancelled after \(count) frame\(count == 1 ? "" : "s")"
                 // Stopping is the usual way to end a time-lapse, but half a bracket is of no use.
                 merges = kind == .interval && count > 1
-                ended(false)
+                ended(false, true)
             } catch {
                 guard token == sequenceToken else { return }
                 status = "\(name) failed"
-                ended(false)
+                ended(false, true)
                 if isCurrent(camera) { report(error) }
             }
             if isCurrent(camera) { await restoreDriveMode(camera) }
@@ -1657,7 +1738,7 @@ final class AppModel {
             runningSeries = nil
             phase = nil
             updateActivity()
-            if merges, let series, let recipe { merge(series, recipe, isAutomatic: true) }
+            if merges, let series { for recipe in recipes { merge(series, recipe, isAutomatic: true) } }
         }
     }
 
@@ -1675,14 +1756,36 @@ final class AppModel {
     // MARK: - Merging
 
     enum MergeRecipe: Equatable {
-        case exposure(savesLight: Bool), focus, trails, movie(rate: Int)
+        case exposure(savesLight: Bool), focus, trails
+        /// A movie from the photos of a series of this kind.
+        case movie(MovieSettings, PhotoSeries.Kind)
 
+        /// Part of the file name, which also tells later what the file was made from.
         var name: String {
             switch self {
             case .exposure: "HDR"
             case .focus: "Focus"
             case .trails: "Trails"
-            case .movie: "Timelapse"
+            case .movie(_, let kind): Self.movieName(kind)
+            }
+        }
+
+        static func movieName(_ kind: PhotoSeries.Kind) -> String {
+            switch kind {
+            case .interval: "Timelapse"
+            case .focus: "FocusPull"
+            case .burst: "StopMotion"
+            case .bracket: "ExposureRamp"
+            }
+        }
+
+        /// For people, for example “focus pull”.
+        static func movieTitle(_ kind: PhotoSeries.Kind) -> String {
+            switch kind {
+            case .interval: "time-lapse"
+            case .focus: "focus pull"
+            case .burst: "stop-motion"
+            case .bracket: "exposure ramp"
             }
         }
 
@@ -1691,18 +1794,40 @@ final class AppModel {
             case .exposure: "Merging to HDR"
             case .focus: "Merging the focus bracket"
             case .trails: "Drawing star trails"
-            case .movie: "Making the time-lapse movie"
+            case .movie(_, let kind): "Making the \(Self.movieTitle(kind)) movie"
             }
         }
     }
 
+    /// A movie from photos that is being set up.
+    struct MovieRequest: Identifiable {
+        let series: PhotoSeries.ID
+        let kind: PhotoSeries.Kind
+        let photos: Int
+        var settings: MovieSettings
+        var id: PhotoSeries.ID { series }
+    }
+
+    /// Opens the choices for a movie from the photos of a series.
+    func askForMovie(_ series: PhotoSeries.ID) {
+        guard let kind = session.series[series]?.kind else { return }
+        movieRequest = MovieRequest(series: series, kind: kind, photos: session.shots(of: series).count, settings: plan.movie)
+    }
+
+    /// The choices are kept for the next movie and for the movies made after series.
+    func makeMovie(_ request: MovieRequest) {
+        movieRequest = nil
+        plan.movie = request.settings
+        merge(request.series, .movie(request.settings, request.kind))
+    }
+
     /// What can be made from a series, the most obvious one first.
     func recipes(for series: PhotoSeries) -> [(label: String, recipe: MergeRecipe)] {
-        let movie = ("Make Time-Lapse Movie", MergeRecipe.movie(rate: plan.movieRate)), trails = ("Draw Star Trails", MergeRecipe.trails)
+        let movie = ("Make \(MergeRecipe.movieTitle(series.kind).capitalized) Movie", MergeRecipe.movie(plan.movie, series.kind)), trails = ("Draw Star Trails", MergeRecipe.trails)
         return switch series.kind {
-        case .bracket: [("Merge to HDR", .exposure(savesLight: plan.savesLight))]
-        case .focus: [("Merge Focus", .focus)]
-        case .interval: plan.result == .trails ? [trails, movie] : [movie, trails]
+        case .bracket: [("Merge to HDR", .exposure(savesLight: plan.savesLight)), movie]
+        case .focus: [("Merge Focus", .focus), movie]
+        case .interval: plan.drawsTrails && !plan.intervalMovie ? [trails, movie] : [movie, trails]
         case .burst: [movie]
         }
     }
@@ -1747,13 +1872,18 @@ final class AppModel {
             // Only complete files get their final name.
             let partial: @Sendable (URL) -> URL = { $0.deletingPathExtension().appendingPathExtension("part").appendingPathExtension($0.pathExtension) }
             let targets = [url, light].compactMap(\.self)
+            // A movie or a picture that does not fit would fill the disk and fail at the end. The result may go to another disk than the photos, for example from a card.
+            if let problem = spaceProblem(for: recipe, photos: photos, at: url.deletingLastPathComponent(), saving: url) {
+                for target in targets { session.release(target) }
+                return report(CameraError.deviceFailure(problem))
+            }
             merges.add(.init(title: recipe.title, photos: photos) { progress in
                 for target in targets { try? FileManager.default.removeItem(at: partial(target)) }
                 if let kind {
                     let summary = try PhotoMerger().merge(MergeJob(kind: kind, frames: photos, turns: turns, output: partial(url), lightOutput: light.map(partial)), progress: progress)
                     unaligned.withLock { $0 = summary.unaligned }
-                } else if case .movie(let rate) = recipe {
-                    try await TimeLapse.write(photos, turns: turns, to: partial(url), framesPerSecond: rate, progress: progress)
+                } else if case .movie(let settings, _) = recipe {
+                    try await TimeLapse.write(photos, turns: turns, to: partial(url), settings: settings, progress: progress)
                 }
                 for target in targets { try FileManager.default.moveItem(at: partial(target), to: target) }
             } finish: { [weak self] result in
@@ -1765,13 +1895,36 @@ final class AppModel {
         } catch { report(error) }
     }
 
+    /// Bytes a picture of this size needs in each format, rather too many than too few.
+    private func spaceProblem(for recipe: MergeRecipe, photos: [URL], at folder: URL, saving url: URL) -> String? {
+        guard let free = freeSpace(folder) else { return nil }
+        let size = Self.pixelSize(of: photos[0]), pixels = Int64(size.width * size.height)
+        let needed: Int64 = switch recipe {
+        case .movie(let settings, _): settings.estimatedBytes(frames: photos.count, photo: size)
+        case .exposure(let savesLight): pixels * (url.pathExtension == "jpg" ? 2 : 8) + (savesLight ? pixels * 8 : 0)
+        default: pixels * (url.pathExtension == "jpg" ? 2 : 8)
+        }
+        guard free < needed + Self.reservedBytes else { return nil }
+        let volume = (try? folder.resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? "the disk"
+        func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US"))) }
+        return "There is not enough space on “\(volume)”: this needs about \(text(needed)), and \(text(max(0, free - Self.reservedBytes))) are free after keeping \(text(Self.reservedBytes)) for the system. Free some space, or choose another folder in the Session tool."
+    }
+
+    private nonisolated static func pixelSize(of url: URL) -> (width: Int, height: Int) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return (8192, 5464) }
+        return (properties[kCGImagePropertyPixelWidth] as? Int ?? 8192, properties[kCGImagePropertyPixelHeight] as? Int ?? 5464)
+    }
+
     private func merged(_ result: Result<Void, any Error>, _ targets: [URL], _ count: Int, _ series: PhotoSeries.ID, _ recipe: MergeRecipe, unaligned: Int, shows: Bool) {
         for target in targets { session.release(target) }
         defer { updateActivity() }
         switch result {
         case .success:
             let url = targets[0], isMovie = if case .movie = recipe { true } else { false }
-            let id = session.add(isMovie ? .movie : .merged, name: url.lastPathComponent, detail: "\(recipe.name) from \(count) frames", series: series, state: .onMac(url))
+            let detail: String = if case .movie(let settings, let kind) = recipe {
+                "\(MergeRecipe.movieTitle(kind).capitalizedFirst) from \(count) photos · \(settings.framesPerSecond) fps · \(settings.format.rawValue)"
+            } else { "\(recipe.name) from \(count) frames" }
+            let id = session.add(isMovie ? .movie : .merged, name: url.lastPathComponent, detail: detail, series: series, state: .onMac(url))
             status = "Saved \(targets.map(\.lastPathComponent).joined(separator: " and "))" + (unaligned > 0 ? ". \(unaligned) frame\(unaligned == 1 ? "" : "s") could not be aligned" : "")
             if shows, !isMovie, isIdle, let item = session.items.first(where: { $0.id == id }) { show(item) }
         case .failure(is CancellationError): status = "\(recipe.title) cancelled"
@@ -1905,4 +2058,9 @@ extension Optional where Wrapped: Sendable {
         guard let self else { return nil }
         return try await transform(self)
     }
+}
+
+extension String {
+    /// “focus pull” becomes “Focus pull”.
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

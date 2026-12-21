@@ -761,6 +761,14 @@ final class SessionStore {
         return usableBytes(important: values.volumeAvailableCapacityForImportantUsage, plain: values.volumeAvailableCapacity)
     }
 
+    /// Free bytes of the disk a folder is on, also before the folder exists.
+    nonisolated static func availableBytes(at folder: URL) -> Int64? {
+        var place = folder
+        while !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
+        guard let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else { return nil }
+        return usableBytes(important: values.volumeAvailableCapacityForImportantUsage, plain: values.volumeAvailableCapacity)
+    }
+
     /// For other volumes than the startup disk, macOS may report 0 instead of the first value.
     nonisolated static func usableBytes(important: Int64?, plain: Int?) -> Int64? {
         if let important, important > 0 { return important }

@@ -1,5 +1,6 @@
 import AppKit
 import CameraCore
+import Merging
 import MetalKit
 import SwiftUI
 import Testing
@@ -160,7 +161,10 @@ func snapshots() async throws {
     let photoModel = try AppModel(defaults: temporaryDefaults())
     photoModel.select(connection: .simulatedPhoto)
     try await eventually("second model") { photoModel.info != nil }
-    photoModel.plan.result = .movie
+    photoModel.plan.intervalMovie = true
+    let series = try #require(photoModel.session.groups.first(where: { $0.series != nil })?.series ?? model.session.groups.first(where: { $0.series != nil })?.series)
+    let request = AppModel.MovieRequest(series: series.id, kind: .focus, photos: 24, settings: MovieSettings(framesPerSecond: 24, format: .prores, size: .uhd, order: .thereAndBack))
+    try await panel(AnyView(MovieSheet(model: model, request: request).background(Theme.panel))).write(to: folder.appending(path: "movie-sheet.png"))
     for (name, view) in [("guide-video", AnyView(ModeGuide(target: .video, model: model))), ("guide-photo", AnyView(ModeGuide(target: .photo, model: model))), ("network", AnyView(NetworkSheet(model: model)))] {
         try await panel(view).write(to: folder.appending(path: name + ".png"))
     }
