@@ -14,9 +14,16 @@ BEFORE YOU CONNECT A CAMERA
 Use USB control only while the camera's switch is on PHOTO. In VIDEO (Cinema)
 mode it can freeze the R5 C until you remove the battery.
 
-This is an early version. Photo control over USB works with a real
-EOS R5 C. Control in VIDEO (Cinema) and capture cards have only been
-tested with the built-in simulator so far.
+No Canon software is needed. Quit EOS Utility and EOS Webcam Utility
+before you connect: the camera talks to one program at a time.
+
+This is an early version. The functions in PHOTO over USB work with a
+real EOS R5 C. Control in VIDEO (Cinema), the HDMI picture and capture
+cards have only been tested with the built-in simulator so far.
+
+To hear about new versions, choose R5C Remote > Check for Updates
+Automatically. The app asks GitHub only then, once a day, or when you
+choose Check for Updates.
 
 Help, news and source code:
 https://murlischubert.github.io/r5c-remote/

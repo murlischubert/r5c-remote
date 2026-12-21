@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 – 2026-12-21
+
+Tested at the R5 C, no Canon software, and news of new versions.
+
+- **Tested with an R5 C:** the functions in PHOTO over USB, from locked settings and the live view to movies from series, the photo browser and the monitoring tools. The project page and the manual now say so. Control in VIDEO (Cinema), the HDMI picture and capture cards are still untested with the camera
+- **No Canon software needed:** the camera talks to one program at a time, so EOS Utility and EOS Webcam Utility can block it. Before connecting over USB, the app names them if they are running, also EOS Webcam Utility, which runs without a window. The manual explains how to turn them off. The warning has not been tried with Canon's programs yet
+- **Updates:** R5C Remote › Check for Updates… asks GitHub for the latest version. Check for Updates Automatically does this once a day, only if you turn it on. A new version found that way shows as a small note at the top right of the window, never as an interruption, and nothing is installed by itself. GitHub sees the request and your IP address, no account and no identifier
+- The About window names the developer
+
 ## 0.6.0 – 2026-12-21
 
 Movies from photos, and more help with series.

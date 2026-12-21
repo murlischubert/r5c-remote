@@ -42,6 +42,14 @@ func snapshots() async throws {
     for _ in 0..<3 { model.driveFocus(.far, .medium) }
     model.options.peaking = true
     try await save("photo")
+    // The note about a new version, for checking its look; it is no picture for the project page.
+    defaults.set(true, forKey: "checksForUpdates")
+    model.runningVersion = AppVersion("0.6.1")
+    model.fetchLatestVersion = { AppVersion("0.7.0")! }
+    model.checkForUpdates(manually: false)
+    try await eventually("note") { model.availableUpdate != nil }
+    try await save("update")
+    model.skip(try #require(model.availableUpdate))
     // Filming in PHOTO: the live view recorded on the Mac.
     model.options.peaking = false
     model.toggleMacRecording()

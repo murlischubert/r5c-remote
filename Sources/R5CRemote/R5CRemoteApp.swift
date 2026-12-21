@@ -88,7 +88,7 @@ private struct CleanOutput: View {
     }
 }
 
-/// Opened in the browser. The app itself only talks to the camera.
+/// Opened in the browser. The app itself talks to the camera, and to GitHub only to check for updates when the user asks.
 private enum ProjectLinks {
     static let page = URL(string: "https://murlischubert.github.io/r5c-remote/")!
     static let releases = URL(string: "https://github.com/murlischubert/r5c-remote/releases")!
@@ -100,6 +100,14 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                // The answer appears in the main window, which may have been closed.
+                openWindow(id: "main")
+                model.checkForUpdates(manually: true)
+            }.disabled(model.isCheckingForUpdates)
+            Toggle("Check for Updates Automatically", isOn: $model.checksForUpdates)
+        }
         CommandGroup(replacing: .help) {
             Button("R5C Remote Help") {
                 model.helpTopic = nil

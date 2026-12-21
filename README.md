@@ -19,7 +19,9 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 ![The app with the simulator's studio set](docs/img/photo.webp)
 
-> **Early version.** Photo control over USB-C works with a real R5 C, with bursts, brackets and merging, tested on an M1 Pro and an M1 Max. Capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
+> **Early version.** The functions in PHOTO over USB-C work with a real R5 C: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
+
+**No Canon software needed.** The camera driver is inside the app. Better quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
 Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.
 
@@ -29,7 +31,7 @@ Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cin
 2. Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.
 3. Open System Settings › Privacy & Security, scroll down and click **Open Anyway**. You only need to do this once per version.
 
-No camera at hand? Choose the simulator on the start screen. To check the download, compare `shasum -a 256 R5C-Remote.dmg` with `SHA256SUMS.txt` from the [release](https://github.com/murlischubert/r5c-remote/releases/latest).
+No camera at hand? Choose the simulator on the start screen. To hear about new versions, choose R5C Remote › Check for Updates Automatically. To check the download, compare `shasum -a 256 R5C-Remote.dmg` with `SHA256SUMS.txt` from the [release](https://github.com/murlischubert/r5c-remote/releases/latest).
 
 ## Features
 
@@ -43,41 +45,46 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 |---|---|
 | **Shoot** (switch on PHOTO) | |
 | Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
-| Locked settings in Av, Tv, P, BULB and A+ with the reason, refused values reported | New, works in the simulator |
-| Notice when the live view does not show the exposure | New, works in the simulator |
-| An (i) with an explanation next to every setting and function | New, works |
+| Locked settings in Av, Tv, P, BULB and A+ with the reason, refused values reported | Tested with an R5 C |
+| Notice when the live view does not show the exposure | Tested with an R5 C |
+| An (i) with an explanation next to every setting and function, with units | Tested with an R5 C |
 | Continuous shooting with a button to hold | Tested with an R5 C |
 | Exposure brackets with 3 to 15 photos, in manual and automatic modes | Tested with an R5 C |
 | Focus brackets over a marked range | Tested with an R5 C |
 | Long exposures with BULB | Tested with an R5 C |
-| Interval series, start delay | Works in the simulator |
+| Interval series, start delay | Tested with an R5 C |
 | **Merge** | |
 | HDR pictures (16-bit TIFF, JPEG) | Tested with an R5 C |
-| 32-bit light (OpenEXR) | Checked with calculated RAW files |
+| 32-bit light (OpenEXR) | Tested with an R5 C |
 | Focus stacking with correction of lens breathing | Tested with an R5 C |
-| Time-lapse movies (HEVC, 10 bit) and star trails | Works in the simulator |
+| Star trails | Tested with an R5 C |
 | **Browse** | |
-| Filmstrip, grid and series view | Works in the simulator |
-| Days and any other folder, with series and stars from earlier sessions | New, works in the simulator |
-| Deleting photos and series, to the Trash with undo, never on the card | New, works in the simulator |
-| Correcting the position of the first photo after turning the camera | New, works in the simulator |
-| Stars below every photo, as XMP for RAW files | Works |
-| Freeze, stills, wipe comparison | Works |
+| Filmstrip, grid and series view | Tested with an R5 C |
+| Days and any other folder, with series and stars from earlier sessions | Tested with an R5 C |
+| Deleting photos and series, to the Trash with undo, never on the card | Tested with an R5 C |
+| Correcting the position of the first photo after turning the camera | Tested with an R5 C |
+| Stars below every photo, as XMP for RAW files | Tested with an R5 C |
+| Freeze, stills, wipe comparison | Tested with an R5 C |
 | **Measure and frame** | |
-| RGB parade, waveform, vectorscope, histogram, audio meters | Works, checked against a reference calculation |
-| Zebra, focus peaking, false color, LUTs, signal range correction | Works |
+| RGB parade, waveform, vectorscope, histogram | Tested with an R5 C, checked against a reference calculation |
+| Audio meters, signal range correction | Works in the simulator |
+| Zebra, focus peaking, false color, LUTs | Tested with an R5 C |
 | Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
-| Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Works |
+| Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Tested with an R5 C |
 | **Film** | |
 | Filming in PHOTO: the live view over USB recorded on the Mac, while you keep shooting | Tested with an R5 C |
-| Movies from series: time-lapse, stop motion, focus pull, exposure ramp, as HEVC or ProRes from 1 to 60 fps | New, works in the simulator |
-| Movies play in the viewer | New, works in the simulator |
-| Which camera modes each series needs, with tips, in the tool | New, works in the simulator |
+| Movies from series: time-lapse, stop motion, focus pull, exposure ramp, as HEVC or ProRes from 1 to 60 fps | Tested with an R5 C |
+| Movies play in the viewer | Tested with an R5 C |
+| Which camera modes each series needs, with tips, in the tool | Tested with an R5 C |
 | Recording on this Mac from a capture card (HEVC, ProRes 422 LT, with sound) | Works in the simulator |
 | Picture from a webcam | Works |
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
 | Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
 | Studio standards, checklist, slate and camera report | Works in the simulator |
+| **Around it** | |
+| No Canon software needed | Tested with an R5 C |
+| EOS Utility and EOS Webcam Utility named before connecting, because they can block the camera | New, not yet tried with Canon's programs |
+| Check for updates on GitHub, by hand or once a day if you turn it on; a new version shows as a note in the window, nothing is installed by itself | New, works |
 
 PHOTO and VIDEO (Cinema) are positions of a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
 
@@ -165,7 +172,9 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 12. Take an exposure bracket with 15 photos at ⅓ EV in M, and a focus bracket with 10 photos. Both should end without an error message, also while live view is on. Then right-click one of the series, choose Make Movie…, and play the movie in the viewer.
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
-15. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
+16. Choose R5C Remote › Check for Updates…. It should say that 0.6.1 is the latest version, or name a newer one.
+17. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

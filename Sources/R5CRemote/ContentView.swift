@@ -57,7 +57,14 @@ struct ContentView: View {
             Button("It's on PHOTO, Connect") { model.connectConfirmedUSB() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Check the power switch on the camera. In VIDEO (Cinema), USB control can freeze the EOS R5 C until you remove the battery.")
+            Text("Check the power switch on the camera. In VIDEO (Cinema), USB control can freeze the EOS R5 C until you remove the battery." + (model.usbWarning.map { "\n\n" + $0 } ?? ""))
+        }
+        .alert("A new version of R5C Remote is available", isPresented: Binding(get: { model.updateNotice != nil }, set: { if !$0 { model.updateNotice = nil } }), presenting: model.updateNotice) { update in
+            Button("Show Download") { model.download(update) }
+            Button("Skip This Version") { model.skip(update) }
+            Button("Later", role: .cancel) {}
+        } message: { update in
+            Text("Version \(update.version.description) is on GitHub, and you have \(update.running.description). Its page says what has changed and has the download. Nothing is installed by itself, and your photos and settings stay as they are.")
         }
         .fileImporter(isPresented: $model.isImportingLUT, allowedContentTypes: [.init(filenameExtension: "cube") ?? .data], allowsMultipleSelection: true) { result in
             switch result {
@@ -125,6 +132,15 @@ private struct TopBar: View {
                         Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(start))), format: .time(pattern: .hourMinuteSecond(padHourToLength: 2)))
                             .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.record)
                     }
+                }
+                if let update = model.availableUpdate {
+                    // A note, not a question: it must never interrupt a shoot.
+                    Button { model.updateNotice = update } label: {
+                        Label("Update \(update.version.description)", systemImage: "arrow.down.circle.fill")
+                            .font(Theme.value).foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .help("A new version of R5C Remote is on GitHub. Click for its download page. Nothing is installed by itself.")
                 }
                 if let battery = model.setting(.battery) {
                     Label(battery.value, systemImage: batterySymbol(battery.value)).font(Theme.value).padding(.leading, 8)

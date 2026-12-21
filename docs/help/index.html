@@ -13,7 +13,7 @@
 <header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="wide" href="../movies.html">Movies</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
-  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
+  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
   <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
   <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#recording">Recording on this Mac</a>
@@ -25,7 +25,7 @@
   <h1>First steps</h1>
   <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>Photo control over USB has been tested with a real R5 C: settings, release, RAW files, bursts, brackets, merging and BULB. Control in VIDEO (Cinema), capture cards and what is new in version 0.4 have only been tested with the simulator. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
 </section>
 <section id="install">
   <h2>Install and update</h2>
@@ -34,7 +34,27 @@
     <li>Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.</li>
     <li>Open System Settings › Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>.</li>
   </ol>
-  <p>The app needs Apple silicon and macOS 26 or later. It never looks for updates by itself; choose Help › Releases to see if there is a new one. After an update, macOS may ask you to allow the app and its camera access again.</p>
+  <p>The app needs Apple silicon and macOS 26 or later. After an update, macOS may ask you to allow the app and its camera access again.</p>
+  <h3 id="updates">Finding out about new versions</h3>
+  <ul>
+    <li><strong>R5C Remote › Check for Updates…</strong> asks GitHub at once and answers in a small window.</li>
+    <li><strong>R5C Remote › Check for Updates Automatically</strong> asks once a day while the app is open. It is off until you turn it on.</li>
+    <li>A new version that the daily check finds appears as a small orange note, such as “Update 0.7.0”, at the top right of the window, next to the battery. It never opens a window by itself, so it cannot interrupt a photo, a series or a recording.</li>
+    <li>Click the note for the choices. <strong>Show Download</strong> opens the page of the new version on GitHub, with what has changed. <strong>Skip This Version</strong> removes the note until a newer one comes. <strong>Later</strong> keeps the note. Nothing is ever installed by itself.</li>
+    <li>Without internet, for example on the camera's Wi-Fi, the daily check stays quiet and tries again an hour later.</li>
+  </ul>
+  <p><strong>What GitHub sees.</strong> Only when you check: the question for the latest release, the name of the app, and the IP address of your internet connection. No account, no identifier, no cookies, and nothing about your camera or your photos. Apart from that, the app only talks to your camera.</p>
+</section>
+<section id="canon-software">
+  <h2>No Canon software needed</h2>
+  <p>R5C Remote brings everything it needs, including the camera driver. You do not need EOS Utility, EOS Webcam Utility or any other program from Canon, neither in PHOTO over USB nor in VIDEO (Cinema) over the WFT-R10. Canon's programs can even get in the way.</p>
+  <ul>
+    <li><strong>The camera talks to one program at a time.</strong> Canon itself says so, and asks to close other programs that communicate with the camera before EOS Utility starts. The same is true the other way round.</li>
+    <li><strong>EOS Utility</strong> can add itself to the login items and then start by itself. Quit it before you connect, and remove it under System Settings › General › Login Items &amp; Extensions if it keeps coming back.</li>
+    <li><strong>EOS Webcam Utility</strong> runs in the background without a window, as the service EOSWebcamService. If the camera does not connect while it is installed, turn Canon's entries off under Allow in the Background in the same place, or uninstall it with the uninstaller in its folder in Applications.</li>
+    <li>Photos, Image Capture and Preview can hold the camera too, see <a href="#in-use">macOS or another app is using the camera</a>.</li>
+  </ul>
+  <p>Before it connects over USB, R5C Remote looks whether EOS Utility or EOS Webcam Utility is running and names them in the question about the switch. It never quits other programs itself. This warning is new and has not been tried with Canon's programs yet; if it misses one of them, please <a href="https://github.com/murlischubert/r5c-remote/issues/new/choose">tell us</a>.</p>
 </section>
 <section id="modes">
   <h2>PHOTO and VIDEO (Cinema)</h2>
@@ -131,8 +151,8 @@
   <div class="notice warning"><p><strong>Only with the switch on PHOTO.</strong> In VIDEO (Cinema), USB control can freeze the R5 C until you remove the battery. The camera looks the same to the Mac in both modes, so the app has to ask you each time.</p></div>
   <ol>
     <li>Set the switch to PHOTO, switch off Wi-Fi in the camera, and enter the password if the camera asks for it.</li>
-    <li>Connect the camera with a USB data cable. Quit Photos, Image Capture, Preview and EOS Utility.</li>
-    <li>Choose <strong>USB: PHOTO</strong> and confirm the switch position. macOS looks at every new camera itself first, so the app tries again for a few seconds.</li>
+    <li>Connect the camera with a USB data cable. Quit Photos, Image Capture, Preview and Canon's EOS Utility; R5C Remote needs <a href="#canon-software">no Canon software</a>.</li>
+    <li>Choose <strong>USB: PHOTO</strong> and confirm the switch position. If EOS Utility or EOS Webcam Utility is running, the question says so. macOS looks at every new camera itself first, so the app tries again for a few seconds.</li>
   </ol>
   <p>The Camera tool shows the settings your camera offers over USB, see <a href="#camera-settings">Camera settings</a>. Step through values with the arrows or click a value for the full list. Text such as the copyright line is sent when you press Return. Changes you make on the camera itself appear within a few seconds; choose Camera › Reload Settings to see them at once.</p>
   <p>Disconnect before you unplug the cable. The app does this by itself when you quit it or when the Mac goes to sleep. A session that is cut off in the middle can leave the camera blocked.</p>
@@ -449,7 +469,7 @@
 <section id="trouble">
   <h2>Troubleshooting</h2>
   <h3 id="in-use">macOS or another app is using the camera</h3>
-  <p>macOS looks for photos on every camera you connect, and only one program can use the camera at a time. Quit Photos, Image Capture, Preview, EOS Utility, EOS Webcam Utility, Capture One and Lightroom, then connect again. If that does not help, run <code>killall ptpcamerad</code> in Terminal and connect right away. This ends the macOS service that holds the camera; macOS starts it again by itself.</p>
+  <p>macOS looks for photos on every camera you connect, and only one program can use the camera at a time. Quit Photos, Image Capture, Preview, EOS Utility, EOS Webcam Utility, Capture One and Lightroom, then connect again. EOS Webcam Utility has no window; see <a href="#canon-software">No Canon software needed</a> for how to turn it off. If that does not help, run <code>killall ptpcamerad</code> in Terminal and connect right away. This ends the macOS service that holds the camera; macOS starts it again by itself.</p>
   <h3 id="not-found">No Canon EOS camera found</h3>
   <ul>
     <li>Not every camera can be controlled. See <a href="#cameras">Which cameras work</a>.</li>

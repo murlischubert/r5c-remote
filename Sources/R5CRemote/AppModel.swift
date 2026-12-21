@@ -120,6 +120,8 @@ final class AppModel {
     var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map { item.with(value: $0) } ?? item } }
     private(set) var status = "Ready"
     var isConfirmingUSB = false
+    /// Canon's tools that were running when the user chose USB. They can hold the camera.
+    private(set) var usbWarning: String?
     var isConnectingNetwork = false
     /// Explains how to turn the switch on the camera to the other mode.
     var modeGuide: CameraMode?
@@ -143,6 +145,19 @@ final class AppModel {
     var notice: (title: String, text: String)?
     /// Section of the help that explains `errorText`.
     private(set) var errorTopic: HelpTopic?
+
+    // Updates. Checking is the user's choice; nothing is sent to GitHub otherwise.
+    /// The question about a newer version. Only shown when the user asks: by the menu, or by clicking the note in the top bar.
+    var updateNotice: AvailableUpdate?
+    /// A newer version on GitHub, shown as a small note in the top bar, so it never interrupts a photo, a series or a question.
+    private(set) var availableUpdate: AvailableUpdate?
+    private(set) var isCheckingForUpdates = false
+    @ObservationIgnored var fetchLatestVersion: @Sendable () async throws -> AppVersion = { try await UpdateCheck.fetchLatest() }
+    @ObservationIgnored var runningVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
+    @ObservationIgnored var now: () -> Date = { Date() }
+    /// Replaced in tests.
+    @ObservationIgnored var runningProcesses: () -> [String] = { CameraTakers.processNames() }
+    static let updateInterval: TimeInterval = 24 * 60 * 60
     var helpTopic: HelpTopic?
 
     // Capture
@@ -397,6 +412,7 @@ final class AppModel {
             MainActor.assumeIsolated { self?.session.refresh() }
         }
         session.refresh()
+        restoreAvailableUpdate()
         background = Task { await run() }
     }
 
@@ -414,6 +430,11 @@ final class AppModel {
             }
             group.addTask {
                 while (try? await Task.sleep(for: Self.pollInterval)) != nil { await self.poll() }
+            }
+            group.addTask {
+                // The first look waits, so it never holds up the start of the app or a connection.
+                guard (try? await Task.sleep(for: .seconds(20))) != nil else { return }
+                repeat { await self.checkForUpdatesIfDue() } while (try? await Task.sleep(for: .seconds(60 * 60))) != nil
             }
             group.addTask {
                 var second = 0
@@ -577,7 +598,9 @@ final class AppModel {
     /// restored at launch: remote control commands can freeze the R5 C while it is in VIDEO mode.
     func select(connection choice: ConnectionChoice) {
         switch choice {
-        case .usbPhoto: isConfirmingUSB = true
+        case .usbPhoto:
+            usbWarning = CameraTakers.warning(for: CameraTakers.canonTools(in: runningProcesses()))
+            isConfirmingUSB = true
         case .networkVideo: isConnectingNetwork = true
         default: start(choice)
         }
@@ -1992,18 +2015,112 @@ final class AppModel {
         errorText = error.localizedDescription
         errorTopic = HelpTopic(error)
         if errorTopic == .stopped || errorTopic == nil, (choice ?? connection) == .networkVideo { errorTopic = .network }
-        if case CameraError.inUse = error, let names = Self.appsUsingCameras, !names.isEmpty { errorText = "\(names) may be using the camera. Quit it, then connect again." }
+        if case CameraError.inUse = error, let names = appsUsingCameras { errorText = "\(names) may be using the camera. Quit it, then connect again." }
         if case CameraError.connectionLost = error, connection != .none { select(connection: .none) }
     }
 }
 
 extension AppModel {
-    /// Running apps that are known to take over cameras.
-    fileprivate static var appsUsingCameras: String? {
-        let known = ["Photos", "Image Capture", "Preview", "EOS Utility", "EOS Webcam Utility", "Capture One", "Adobe Lightroom", "Cascable"]
+    /// Running apps that are known to take over cameras, and Canon's services without a window.
+    fileprivate var appsUsingCameras: String? {
+        let known = ["Photos", "Image Capture", "Preview", "Capture One", "Adobe Lightroom", "Cascable"]
         let running = NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.deletingPathExtension().lastPathComponent }
-        let names = known.filter { name in running.contains { $0.hasPrefix(name) } }
-        return names.formatted(.list(type: .or).locale(Locale(identifier: "en_US")))
+        let names = CameraTakers.canonTools(in: runningProcesses()) + known.filter { name in running.contains { $0.hasPrefix(name) } }
+        return names.isEmpty ? nil : names.formatted(.list(type: .or).locale(Locale(identifier: "en_US")))
+    }
+
+    // MARK: - Updates
+
+    /// Looks on GitHub once a day, only when the user has turned it on.
+    var checksForUpdates: Bool {
+        get { access(keyPath: \.checksForUpdates); return defaults.bool(forKey: "checksForUpdates") }
+        set {
+            withMutation(keyPath: \.checksForUpdates) { defaults.set(newValue, forKey: "checksForUpdates") }
+            if newValue { checkForUpdatesIfDue() } else { remember(nil) }
+        }
+    }
+
+    func checkForUpdatesIfDue() {
+        guard checksForUpdates else { return }
+        let elapsed = now().timeIntervalSince1970 - (defaults.object(forKey: "lastUpdateCheck") as? Double ?? 0)
+        // A time in the future, from a clock that was wrong, must not stop the checks.
+        guard elapsed >= Self.updateInterval || elapsed < 0 else { return }
+        checkForUpdates(manually: false)
+    }
+
+    /// `manually` is the menu command, which always answers, also when nothing is new or GitHub cannot be reached.
+    /// The automatic check never asks anything: it only shows the note in the top bar, or stays quiet.
+    func checkForUpdates(manually: Bool) {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        let fetch = fetchLatestVersion
+        Task {
+            defer { isCheckingForUpdates = false }
+            let latest: AppVersion
+            do { latest = try await fetch() } catch {
+                // Without internet, for example on the camera's Wi-Fi, the next hour is worth a try. Other answers would not change that soon.
+                if (error as? UpdateCheck.Failure) != .unreachable { noteUpdateCheck() }
+                if manually { answer("Could not check for updates", error.localizedDescription) }
+                return
+            }
+            // Turned off while GitHub was answering.
+            guard manually || checksForUpdates else { return }
+            noteUpdateCheck()
+            guard let running = runningVersion else {
+                if manually { answer("No version to compare", "This build of R5C Remote has no version number. The latest release is \(latest).") }
+                return
+            }
+            guard latest > running else {
+                remember(nil)
+                if manually { answer("R5C Remote is up to date", "Version \(running) is the latest release.") }
+                return
+            }
+            let update = AvailableUpdate(version: latest, running: running)
+            if manually {
+                remember(update)
+                // Over another question, the note in the top bar is enough.
+                if isAsking { status = "Version \(latest) is available. Click the note at the top right of the window." } else { updateNotice = update }
+            } else if !isSkipped(latest) {
+                remember(update)
+            }
+        }
+    }
+
+    private func noteUpdateCheck() { defaults.set(now().timeIntervalSince1970, forKey: "lastUpdateCheck") }
+
+    private func isSkipped(_ version: AppVersion) -> Bool {
+        defaults.string(forKey: "skippedVersion").flatMap(AppVersion.init).map { version <= $0 } ?? false
+    }
+
+    /// Kept across launches, so a version found just before quitting is not forgotten for a day.
+    private func remember(_ update: AvailableUpdate?) {
+        availableUpdate = update
+        defaults.set(update?.version.description, forKey: "availableUpdate")
+    }
+
+    /// The note from the last launch, unless this version is already as new, or the user skipped it.
+    func restoreAvailableUpdate() {
+        guard let version = defaults.string(forKey: "availableUpdate").flatMap(AppVersion.init), let running = runningVersion,
+              version > running, !isSkipped(version) else { return remember(nil) }
+        availableUpdate = AvailableUpdate(version: version, running: running)
+    }
+
+    /// The answer to the menu command waits in the status line if another question is open, so neither covers the other.
+    private func answer(_ title: String, _ text: String) {
+        if isAsking { status = "\(title). \(text)" } else { notice = (title, text) }
+    }
+
+    /// Another question or window of the app is open.
+    private var isAsking: Bool {
+        errorText != nil || notice != nil || updateNotice != nil || isConfirmingUSB || isConnectingNetwork || deletion != nil || movieRequest != nil || modeGuide != nil || isImportingLUT
+    }
+
+    func download(_ update: AvailableUpdate) { openExternally(update.page) }
+
+    /// Removes the note. The automatic check shows only newer versions again; the menu command still shows this one.
+    func skip(_ update: AvailableUpdate) {
+        defaults.set(update.version.description, forKey: "skippedVersion")
+        if let availableUpdate, availableUpdate.version <= update.version { remember(nil) }
     }
 }
 
