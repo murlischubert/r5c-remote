@@ -9,6 +9,8 @@ public actor USBCamera: CameraBackend {
     private let log: ConnectionLog?
     private let claimPause: Duration
     private var transport: (any HelperTransport)?
+    /// Name of the connected camera, for lists that libgphoto2 does not take from the camera.
+    private var model: String?
     /// While the shutter is open or the release is held down, everything else waits.
     private enum Hold { case none, burst, bulb }
     private var hold = Hold.none
@@ -37,6 +39,7 @@ public actor USBCamera: CameraBackend {
         transport = try makeTransport()
         do {
             let camera = try await open()
+            model = camera.model
             let (settings, features) = try await readSettings()
             log?.add("Offers: \(features.map(\.rawValue).sorted().joined(separator: ", "))\n" + Self.summary(settings))
             var capabilities: CameraCapabilities = [.settings, .stillCapture, .liveView, .fileTransfer]
@@ -76,7 +79,7 @@ public actor USBCamera: CameraBackend {
 
     public func settings() async throws -> [CameraSetting] {
         await untilReleased()
-        return SettingCatalog.settings(try await readSettings().settings)
+        return SettingCatalog.settings(try await readSettings().settings, model: model)
     }
 
     public func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {

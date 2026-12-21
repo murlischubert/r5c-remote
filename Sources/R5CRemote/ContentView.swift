@@ -189,7 +189,7 @@ private struct TopBar: View {
                 } label: { face }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().disabled(!model.isIdle)
             } else {
-                face
+                face.help(setting?.reason ?? "")
             }
         }
         .accessibilityElement(children: .combine)

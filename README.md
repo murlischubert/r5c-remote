@@ -43,6 +43,9 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 |---|---|
 | **Shoot** (switch on PHOTO) | |
 | Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
+| Locked settings in Av, Tv, P, BULB and A+ with the reason, refused values reported | New, works in the simulator |
+| Notice when the live view does not show the exposure | New, works in the simulator |
+| An (i) with an explanation next to every setting and function | New, works |
 | Continuous shooting with a button to hold | Tested with an R5 C |
 | Exposure brackets with 3 to 15 photos, in manual and automatic modes | Tested with an R5 C |
 | Focus brackets over a marked range | Tested with an R5 C |
@@ -154,9 +157,10 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 8. Turn the camera from horizontal to vertical and take a focus bracket right away. The first photo should turn upright when the second one arrives, and Merge Focus should work at the first attempt.
 9. Quit the app and open it again. Today's photos should be there, with series and stars.
 10. Delete a photo and a series, check the Trash, and bring them back with ⌘Z. The photos on the card must still be there.
-11. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst?
-12. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
-13. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+11. Choose “Camera live view” in the picture menu. Does a picture appear? Does it come back after a burst? In M with a fixed ISO, change the shutter speed by three stops: does the live view get darker? If not, look at Exposure simulation in the shooting menu of the camera, and note whether the app shows its hint.
+12. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
+13. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
+14. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

@@ -32,9 +32,13 @@ public actor SimulatedCamera: CameraBackend {
     private var burst: (start: ContinuousClock.Instant, taken: Int)?
     private var unseen: [CapturedFile] = []
 
-    public init(mode: CameraMode, captureDuration: Duration = .milliseconds(150)) {
+    /// Whether the live view shows the exposure of the photo. Real cameras do this only with exposure simulation switched on.
+    private let simulatesExposure: Bool
+
+    public init(mode: CameraMode, captureDuration: Duration = .milliseconds(150), simulatesExposure: Bool = true) {
         self.mode = mode
         self.captureDuration = captureDuration
+        self.simulatesExposure = simulatesExposure
         displayName = mode == .photo ? "Simulated R5 C (Photo)" : "Simulated R5 C (Video with WFT-R10)"
         table = mode == .photo ? Self.photoSettings : CinemaValues.settings(curve: .canonLog3, frameRate: 25)
     }
@@ -114,7 +118,7 @@ public actor SimulatedCamera: CameraBackend {
     private func shoot(seconds: Double? = nil) -> CapturedFile {
         shotCount += 1
         let name = String(format: "SIM_%04d.JPG", shotCount)
-        shots[name] = Shot(look: mode == .photo ? photoLook(seconds: seconds) : videoLook, seconds: seconds ?? ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1, number: shotCount)
+        shots[name] = Shot(look: mode == .photo ? photoLook(seconds: seconds) : videoLook, seconds: seconds ?? (mode == .photo ? exposure.seconds : ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1), number: shotCount)
         if shotCount > Self.rememberedShots { shots[String(format: "SIM_%04d.JPG", shotCount - Self.rememberedShots)] = nil }
         return CapturedFile(folder: "/SIM", name: name)
     }
@@ -210,7 +214,7 @@ public actor SimulatedCamera: CameraBackend {
     private func value(_ key: SettingKey) -> String { table.first { $0.key == key }?.value ?? "" }
 
     /// Exposure relative to ISO 400, f/4, 1/125 s. “Auto” counts as ISO 400.
-    private var look: StudioScene.Look { mode == .photo ? photoLook() : videoLook }
+    private var look: StudioScene.Look { mode == .photo ? photoLook(isLive: true) : videoLook }
 
     /// Exposure relative to the lower base ISO, f/4 and 180° at 25 frames.
     private var videoLook: StudioScene.Look {
@@ -225,13 +229,27 @@ public actor SimulatedCamera: CameraBackend {
         return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973, curve: curve)
     }
 
+    /// Shutter speed and aperture as the camera sets them. In the automatic modes it measures the set and adds the exposure compensation.
+    private var exposure: (seconds: Double, aperture: Double, iso: Double) {
+        let iso = Double(value(.iso)) ?? 400, aperture = Double(value(.aperture)) ?? 4, seconds = ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1.0 / 125
+        // The right exposure of the set: 1/125 at f/4 and ISO 400.
+        let light = exp2(Double(value(.exposureCompensation)) ?? 0) / 125 * 16 * 400
+        return switch ExposureMode(value(.exposureMode)) {
+        case .aperturePriority: (light * aperture * aperture / 16 / iso / 16, aperture, iso)
+        case .shutterPriority: (seconds, (seconds * iso * 16 * 16 / light).squareRoot(), iso)
+        case .program: (1.0 / 125 * exp2(Double(value(.exposureCompensation)) ?? 0) * 400 / iso, 4, iso)
+        default: (seconds, aperture, iso)
+        }
+    }
+
     /// In BULB mode, a dark filter in front of the lens makes four seconds the normal exposure.
-    private func photoLook(seconds: Double? = nil) -> StudioScene.Look {
+    private func photoLook(seconds: Double? = nil, isLive: Bool = false) -> StudioScene.Look {
         frameCount += 1
-        let iso = Float(value(.iso)) ?? 400, aperture = Float(value(.aperture)) ?? 4
+        let set = exposure, iso = Float(set.iso), aperture = Float(set.aperture)
         // Shutters work in exact thirds of a stop. Only the values written on them are rounded.
-        let stops = seconds.map { log2($0 / 4) } ?? ShutterSpeed.seconds(value(.shutterSpeed)).map { (log2($0 * 128) * 3).rounded() / 3 } ?? 0
-        let exposure = iso / 400 * (16 / (aperture * aperture)) * Float(exp2(stops))
+        let stops = seconds.map { log2($0 / 4) } ?? (log2(set.seconds * 128) * 3).rounded() / 3
+        // Without exposure simulation, the live view always has the standard brightness.
+        let exposure = isLive && !simulatesExposure ? 1 : iso / 400 * (16 / (aperture * aperture)) * Float(exp2(stops))
         // Blue, green, red. The set is lit with daylight, so other presets shift its colours.
         let balance: SIMD3<Float> = switch value(.whiteBalance) {
         case "Shade": SIMD3(0.82, 1, 1.13)
@@ -245,7 +263,9 @@ public actor SimulatedCamera: CameraBackend {
     }
 
     private static let photoSettings = [
-        CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "Manual", choices: ["Manual", "Bulb"]),
+        CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "Manual", choices: ["Fv", "P", "TV", "AV", "Manual", "Bulb"]),
+        CameraSetting(key: .exposureCompensation, label: "Compensation", group: "Exposure", value: "0",
+                      choices: ["-3", "-2.6", "-2.3", "-2", "-1.6", "-1.3", "-1", "-0.6", "-0.3", "0", "0.3", "0.6", "1", "1.3", "1.6", "2", "2.3", "2.6", "3"]),
         CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: "400",
                       choices: ["Auto", "100", "200", "400", "800", "1600", "3200", "6400", "12800", "25600", "51200"]),
         CameraSetting(key: .aperture, label: "Aperture", group: "Exposure", value: "4", choices: ["2.8", "4", "5.6", "8", "11", "16", "22"]),

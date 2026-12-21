@@ -6,6 +6,7 @@ import SwiftUI
 struct ViewerPane: View {
     @Bindable var model: AppModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.openWindow) private var openWindow
     @State private var panStart: CGSize?
 
     private var look: ViewLook {
@@ -50,6 +51,18 @@ struct ViewerPane: View {
             .padding(.leading, 12).padding(5).background(Theme.panel.opacity(0.94), in: .rect(cornerRadius: 6)).padding(10)
         } else if model.isStalled {
             badge("NO NEW PICTURES FROM THE SOURCE", Theme.record)
+        } else if model.isLiveViewUnexposed {
+            // The camera makes the live view, and only shows the exposure in it with exposure simulation.
+            HStack(spacing: 10) {
+                Image(systemName: "sun.max.trianglebadge.exclamationmark").foregroundStyle(Theme.accent)
+                Text("The live view does not show the exposure. The photo will.").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Button("Why?") {
+                    model.helpTopic = .liveView
+                    openWindow(id: "help")
+                }
+                .buttonStyle(FlatButtonStyle())
+            }
+            .padding(.leading, 12).padding(5).background(Theme.panel.opacity(0.94), in: .rect(cornerRadius: 6)).padding(10)
         }
     }
 

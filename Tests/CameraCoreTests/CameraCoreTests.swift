@@ -328,3 +328,72 @@ private actor ScriptedCamera: CameraBackend {
     #expect(await camera.moves == 3)
     #expect(throws: CameraError.self) { try FocusStackPlan(frameCount: 999, drivesPerFrame: 50).validate() }
 }
+
+// MARK: - What the camera decides itself
+
+private func exposureSettings(mode: String, iso: String = "400", extra: [CameraSetting] = []) -> [CameraSetting] {
+    [
+        CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: mode, choices: ["P", "TV", "AV", "Manual", "Bulb", "Fv"]),
+        CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: iso, choices: ["Auto", "100", "400"]),
+        CameraSetting(key: .shutterSpeed, label: "Shutter", group: "Exposure", value: "1/125", choices: ["1/60", "1/125"]),
+        CameraSetting(key: .aperture, label: "Aperture", group: "Exposure", value: "4", choices: ["2.8", "4"]),
+        CameraSetting(key: .exposureCompensation, label: "Compensation", group: "Exposure", value: "0", choices: ["-1", "0", "1"]),
+        CameraSetting(key: .whiteBalance, label: "White balance", group: "Color", value: "Auto", choices: ["Auto", "Daylight"]),
+    ] + extra
+}
+
+@Test(arguments: [
+    ("Manual", "400", [SettingKey.exposureCompensation]), ("Manual", "Auto", []), ("AV", "400", [.shutterSpeed]), ("TV", "400", [.aperture]),
+    ("P", "400", [.shutterSpeed, .aperture]), ("Bulb", "400", [.shutterSpeed, .exposureCompensation]), ("Fv", "400", []),
+    ("Auto", "400", [.iso, .shutterSpeed, .aperture, .exposureCompensation, .whiteBalance]),
+    ("Unknown value 0042", "400", []), ("A_DEP", "400", []), ("Custom", "400", []),
+])
+func eachModeLocksWhatTheCameraDecides(mode: String, iso: String, locked: [SettingKey]) {
+    let result = SettingRules.apply(exposureSettings(mode: mode, iso: iso))
+    #expect(Set(result.filter(\.isReadOnly).map(\.key)) == Set(locked), "\(mode)")
+    #expect(result.filter(\.isReadOnly).allSatisfy { ($0.reason?.count ?? 0) > 20 })
+    // Locked values are still shown with their value.
+    #expect(result.map(\.value) == exposureSettings(mode: mode, iso: iso).map(\.value))
+}
+
+@Test func listsWithASingleValueCannotBeChanged() {
+    let aeb = CameraSetting(key: SettingKey(rawValue: "aeb"), label: "Auto bracketing", group: "Exposure", value: "off", choices: ["off"])
+    let text = CameraSetting(key: SettingKey(rawValue: "artist"), label: "Artist", group: "Camera", value: "", choices: [])
+    let result = SettingRules.apply(exposureSettings(mode: "Fv", extra: [aeb, text]))
+    #expect(result.first { $0.key == aeb.key }?.reason != nil && result.first { $0.key == text.key }?.isReadOnly == false)
+    // A new value keeps the reason.
+    #expect(result.first { $0.key == aeb.key }?.with(value: "on").reason != nil)
+}
+
+@Test func modesAreReadInTheNamesOfBothSides() {
+    #expect(["Manual", "M"].map(ExposureMode.init) == [.manual, .manual] && ExposureMode("AV") == .aperturePriority && ExposureMode("Tv") == .shutterPriority)
+    #expect(ExposureMode("Bulb") == .bulb && ExposureMode("Green") == .automatic && ExposureMode("Portrait") == .other && ExposureMode(nil) == .other)
+    let mode = CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "AV", choices: ["AV", "Manual", "Bulb", "Auto"])
+    #expect(mode.choices.map(mode.format.text) == ["Av", "M", "BULB", "A+"])
+}
+
+/// Real cameras show the exposure in the live view only with exposure simulation, and so does the simulator.
+@Test func simulatorCanLeaveExposureOutOfTheLiveView() async throws {
+    for simulates in [true, false] {
+        let camera = SimulatedCamera(mode: .photo, simulatesExposure: simulates)
+        _ = try await camera.connect()
+        let before = try await camera.liveViewFrame()
+        _ = try await camera.set(.shutterSpeed, to: "1/1000")
+        let after = try await camera.liveViewFrame()
+        #expect((after.bgra[0] < before.bgra[0]) == simulates)
+    }
+}
+
+/// In the automatic modes, the camera measures, and the files tell the exposure it chose.
+@Test func automaticModesExposeByThemselves() async throws {
+    let camera = SimulatedCamera(mode: .photo)
+    _ = try await camera.connect()
+    _ = try await camera.set(.exposureMode, to: "AV")
+    let first = try await camera.liveViewFrame()
+    _ = try await camera.set(.aperture, to: "11")
+    let second = try await camera.liveViewFrame()
+    #expect(abs(Int(first.bgra[0]) - Int(second.bgra[0])) <= 6)
+    _ = try await camera.set(.exposureCompensation, to: "-2")
+    let darker = try await camera.liveViewFrame()
+    #expect(Int(darker.bgra[0]) < Int(second.bgra[0]) - 10)
+}

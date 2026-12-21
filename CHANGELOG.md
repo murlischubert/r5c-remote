@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 – 2026-12-21
+
+The Camera tool shows what the camera really allows.
+
+- **Locked settings:** what the camera decides itself in its exposure mode is shown with a lock, for example the shutter speed in Av, and says why. Lists with a single value are locked too
+- **Refused values:** if the camera does not take a value, the app says so, keeps showing the real one, and greys the refused value out until the mode changes
+- **Live view and exposure:** the app notices when the live view keeps its brightness although the exposure changed by a stop or more, and explains Exposure simulation on the camera
+- **(i) next to every setting and function,** with what it does and why it may not be available
+- Internal entries of the camera driver, such as custom function codes and raw numbers, are no longer shown. With the R5 C, only the exposure modes of its manual are offered
+- The simulator has the modes Fv, P, Tv, Av, M and BULB, and exposure compensation
+- The manual explains live view and exposure simulation, flash, and what the Camera tool shows
+
 ## 0.4.0 – 2026-12-20
 
 Bursts, brackets, merging and long exposures of version 0.3.0 have now been tested with a real R5 C. This version makes the filmstrip and the grid a photo browser.

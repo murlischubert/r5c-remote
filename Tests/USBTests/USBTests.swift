@@ -414,3 +414,39 @@ private func file(_ name: String) -> CapturedFile { CapturedFile(folder: "/card/
     #expect(frame.width == 64 && frame.height == 32)
     #expect(frame.bgra[0] < 12 && frame.bgra[1] < 12 && frame.bgra[2] > 243)
 }
+
+// MARK: - What the Camera tool shows
+
+/// Entries as libgphoto2 lists them for EOS R bodies, after the lists of the EOS R, R5, R6 Mark III and R7 in its project.
+private let eosEntries = [
+    HelperSetting(name: "autoexposuremode", label: "Canon Auto Exposure Mode", value: "AV", choices: ["P", "TV", "AV", "Manual", "Bulb", "A_DEP", "DEP", "Custom", "Lock", "Green", "Night Portrait", "Sports", "Portrait", "Fv", "Food"], isReadOnly: false),
+    HelperSetting(name: "customfuncex", label: "Custom Functions Ex", value: "38,1,1,2c,3,101", choices: [], isReadOnly: false),
+    HelperSetting(name: "focusarea", label: "Focus Area", value: "2987425663", choices: [], isReadOnly: false),
+    HelperSetting(name: "remotemode", label: "Remote Mode", value: "0", choices: [], isReadOnly: false),
+    HelperSetting(name: "strobofiring", label: "Strobo Firing", value: "1", choices: ["1"], isReadOnly: true),
+    HelperSetting(name: "Battery Level", label: "Battery Level", value: "50%", choices: [], isReadOnly: true),
+    HelperSetting(name: "bracketmode", label: "Bracket Mode", value: "Unknown value 0000", choices: ["Unknown value 0000"], isReadOnly: false),
+    HelperSetting(name: "aspectratio", label: "Aspect Ratio", value: "3:2", choices: ["3:2", "Unknown value 000d", "1:1"], isReadOnly: false),
+    HelperSetting(name: "batterylevel", label: "Battery Level", value: "50%", choices: [], isReadOnly: true),
+]
+
+@Test func onlyUsefulSettingsAreShown() {
+    let shown = SettingCatalog.settings(eosEntries, model: "Canon EOS R6m2").map(\.key.rawValue)
+    #expect(shown == ["autoexposuremode", "aspectratio", "batterylevel"])
+}
+
+@Test func theR5COffersTheModesOfItsManual() {
+    func modes(_ model: String, current: String = "AV") -> [String] {
+        let entry = HelperSetting(name: "autoexposuremode", label: "", value: current, choices: eosEntries[0].choices, isReadOnly: false)
+        return SettingCatalog.settings([entry], model: model)[0].choices
+    }
+    #expect(modes("Canon EOS R5 C") == ["P", "TV", "AV", "Manual", "Bulb", "Custom", "Green", "Fv"])
+    #expect(modes("Canon EOS R5C", current: "Sports").contains("Sports") && !modes("Canon EOS R5C").contains("Portrait"))
+    // Other cameras keep the list of the driver.
+    #expect(modes("Canon EOS R6m2").count == 15)
+}
+
+@Test func everySettingWithANameIsExplained() {
+    let missing = SettingCatalog.named.filter { SettingHelp.text(for: SettingKey(rawValue: $0)) == nil }
+    #expect(missing.isEmpty, "\(missing)")
+}

@@ -63,11 +63,13 @@ public struct CameraSetting: Identifiable, Equatable, Sendable {
     /// The camera only offers “one step up” and “one step down”, without a list of values.
     public let isStepped: Bool
     public let format: ValueFormat
+    /// Why the setting cannot be changed at the moment, if the camera decides it itself.
+    public let reason: String?
     public var id: SettingKey { key }
     public var displayValue: String { format.text(value) }
 
     public init(key: SettingKey, label: String, group: String, value: String, choices: [String], isReadOnly: Bool = false, isStepped: Bool = false,
-                format: ValueFormat? = nil) {
+                format: ValueFormat? = nil, reason: String? = nil) {
         self.key = key
         self.label = label
         self.group = group
@@ -75,11 +77,21 @@ public struct CameraSetting: Identifiable, Equatable, Sendable {
         self.choices = choices
         self.isReadOnly = isReadOnly
         self.isStepped = isStepped
-        self.format = format ?? (key == .aperture ? .aperture : .plain)
+        self.format = format ?? (key == .aperture ? .aperture : key == .exposureMode || key == .modeDial ? .named(ExposureMode.names) : .plain)
+        self.reason = reason
     }
 
     public func with(value: String, isReadOnly: Bool? = nil) -> CameraSetting {
-        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly ?? self.isReadOnly, isStepped: isStepped, format: format)
+        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly ?? self.isReadOnly, isStepped: isStepped, format: format, reason: reason)
+    }
+
+    /// The same setting, which the camera decides itself for now.
+    public func locked(_ reason: String) -> CameraSetting {
+        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: true, isStepped: isStepped, format: format, reason: reason)
+    }
+
+    public func with(choices: [String]) -> CameraSetting {
+        CameraSetting(key: key, label: label, group: group, value: value, choices: choices, isReadOnly: isReadOnly, isStepped: isStepped, format: format, reason: reason)
     }
 }
 

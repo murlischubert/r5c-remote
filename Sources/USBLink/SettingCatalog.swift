@@ -16,16 +16,24 @@ enum SettingCatalog {
         ("Status", [("batterylevel", "Battery"), ("lensname", "Lens"), ("availableshots", "Shots left"), ("shuttercounter", "Shutter count"), ("deviceversion", "Firmware")]),
     ]
 
-    /// Managed by the app itself, meaningless here, or personal (serial numbers).
+    /// Managed by the app itself, meaningless here, or personal (serial numbers). libgphoto2 also lists raw numbers and internal switches of
+    /// EOS cameras, as the lists of the EOS R, R5, R6 Mark III and R7 in its project show; they do nothing a photographer could use.
     private static let hidden: Set<String> = [
         "capturetarget", "capture", "viewfinder", "output", "evfmode", "movierecordtarget", "datetime", "datetimeutc", "syncdatetime", "syncdatetimeutc",
-        "serialnumber", "eosserialnumber", "manufacturer", "vendorextension", "model", "ptpversion", "dpofversion",
+        "serialnumber", "eosserialnumber", "manufacturer", "vendorextension", "model", "cameramodel", "ptpversion", "dpofversion",
+        "customfuncex", "focusarea", "remotemode", "eventmode", "zoomspeed", "storageid", "depthoffield", "testolc", "oneshotrawon",
+        "strobofiring", "flashcharged", "mirrorlockstatus", "mirrordownstatus", "eosmovieswitch", "whitebalancexa", "whitebalancexb", "Battery Level",
     ]
+
+    /// Every setting that has a label of its own, for tests of the help texts.
+    static var named: [String] { groups.flatMap { $0.settings.map(\.key) } }
 
     /// Left out of reports.
     static let personal: Set<String> = ["serialnumber", "eosserialnumber", "ownername", "artist", "copyright", "nickname"]
 
-    static func settings(_ raw: [HelperSetting]) -> [CameraSetting] {
+    /// `model` is the name the camera reports, for lists that libgphoto2 does not take from the camera.
+    static func settings(_ raw: [HelperSetting], model: String? = nil) -> [CameraSetting] {
+        let raw = raw.filter { item in !isUnknown(item.value) || item.choices.contains { !isUnknown($0) } }.map { tailored($0, model: model) }
         let byName = Dictionary(raw.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var known = hidden
         var result: [CameraSetting] = []
@@ -37,6 +45,15 @@ enum SettingCatalog {
         }
         result += raw.filter { !known.contains($0.name) }.map { setting($0, label: $0.label, group: "More") }
         return result
+    }
+
+    /// libgphoto2 writes values it has no name for as “Unknown value 0x…”.
+    private static func isUnknown(_ value: String) -> Bool { value.hasPrefix("Unknown value") }
+
+    /// libgphoto2 offers all modes it knows of, 35 for EOS cameras. The EOS R5 C has those of its manual, and the current one is kept in any case.
+    private static func tailored(_ item: HelperSetting, model: String?) -> HelperSetting {
+        guard item.name == SettingKey.exposureMode.rawValue, let model, model.replacingOccurrences(of: " ", with: "").localizedCaseInsensitiveContains("EOSR5C") else { return item }
+        return HelperSetting(name: item.name, label: item.label, value: item.value, choices: item.choices.filter { ExposureMode.eosR5C.contains($0) || $0 == item.value }, isReadOnly: item.isReadOnly)
     }
 
     static func setting(_ item: HelperSetting) -> CameraSetting {

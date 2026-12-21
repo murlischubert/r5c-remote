@@ -610,6 +610,71 @@ struct AppModelTests {
         #expect(SessionStore.usableBytes(important: nil, plain: nil) == nil)
     }
 
+    // MARK: - Camera settings
+
+    @Test func settingsTheCameraDecidesAreLocked() async throws {
+        try await connect(.simulatedPhoto)
+        #expect(model.setting(.shutterSpeed)?.isReadOnly == false && model.setting(.exposureCompensation)?.reason != nil)
+        model.set(try #require(model.setting(.exposureMode)), to: "AV")
+        try await eventually("Av") { model.setting(.shutterSpeed)?.isReadOnly == true }
+        let shutter = try #require(model.setting(.shutterSpeed))
+        #expect(shutter.isReadOnly && shutter.reason?.contains("Av") == true && model.setting(.exposureCompensation)?.isReadOnly == false)
+        // A bracket now uses exposure compensation, and the files tell the exposures apart.
+        (model.plan.bracketFrames, model.plan.mergesExposures) = (3, true)
+        model.startBracket()
+        try await eventually("merged", within: .seconds(90)) { model.errorText != nil || model.isIdle && model.session.items.first?.kind == .merged }
+        #expect(model.errorText == nil)
+    }
+
+    @Test func refusedValuesAreReportedAndNotOfferedAgain() async throws {
+        let stubborn = StubbornCamera(), model = try AppModel(defaults: defaults) { _ in stubborn }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil && model.setting(.shutterSpeed) != nil }
+        model.set(try #require(model.setting(.shutterSpeed)), to: "1/8000")
+        try await eventually("refused") { model.errorText != nil }
+        #expect(model.refused[.shutterSpeed] == ["1/8000"] && model.setting(.shutterSpeed)?.value == "1/125" && model.errorTopic == .settings)
+        model.errorText = nil
+        model.set(try #require(model.setting(.shutterSpeed)), to: "1/60")
+        // The chosen value is shown at once, so this waits for the answer of the camera.
+        try await eventually("taken") { model.status == "Shutter: 1/60" }
+        #expect(model.errorText == nil && model.refused[.shutterSpeed] == ["1/8000"])
+        // Set on the camera itself, it is no longer refused.
+        await stubborn.turnDial(to: "1/8000")
+        model.refreshSettings()
+        try await eventually("taken on the camera") { model.setting(.shutterSpeed)?.value == "1/8000" }
+        #expect(model.refused[.shutterSpeed]?.isEmpty == true)
+        // Another mode may allow it.
+        model.set(try #require(model.setting(.exposureMode)), to: "AV")
+        try await eventually("Av") { model.status.hasPrefix("Mode") }
+        #expect(model.refused.isEmpty)
+    }
+
+    @Test func slowCamerasAreNotTakenForRefusing() async throws {
+        let model = try AppModel(defaults: defaults) { _ in LateConfirmingCamera() }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("connected") { model.info != nil && model.setting(.iso) != nil }
+        model.set(try #require(model.setting(.iso)), to: "800")
+        try await eventually("confirmed late", within: .seconds(6)) { model.status == "ISO: 800" }
+        #expect(model.errorText == nil && model.refused.isEmpty && model.setting(.iso)?.value == "800")
+    }
+
+    /// The camera makes the live view. Without exposure simulation it keeps the standard brightness, and the app says so.
+    @Test(arguments: [true, false]) func liveViewWithoutTheExposureIsNoticed(simulates: Bool) async throws {
+        let model = try AppModel(defaults: defaults) { _ in SimulatedCamera(mode: .photo, simulatesExposure: simulates) }
+        model.select(connection: .simulatedPhoto)
+        try await eventually("live") { model.info != nil && model.isLive && model.scopes != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        model.set(try #require(model.setting(.shutterSpeed)), to: "1/1000")
+        try await Task.sleep(for: .seconds(3))
+        #expect(model.isLiveViewUnexposed == !simulates)
+        // Small changes and Auto ISO prove nothing.
+        model.set(try #require(model.setting(.iso)), to: "Auto")
+        try await eventually("auto") { model.setting(.iso)?.value == "Auto" }
+        model.set(try #require(model.setting(.shutterSpeed)), to: "1/125")
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(model.isLiveViewUnexposed == !simulates)
+    }
+
     @Test func monitoringSetupIsRemembered() throws {
         model.options.zebra = true
         model.viewer.guide = .scope
@@ -711,6 +776,50 @@ private actor SlowCamera: CameraBackend {
 }
 
 /// Delivers RAW and JPEG under the same name.
+/// Keeps its value for some choices, like a camera that does not allow them in its mode.
+private actor StubbornCamera: CameraBackend {
+    nonisolated let displayName = "Stubborn"
+    private var table = [
+        CameraSetting(key: .exposureMode, label: "Mode", group: "Exposure", value: "Manual", choices: ["AV", "Manual"]),
+        CameraSetting(key: .shutterSpeed, label: "Shutter", group: "Exposure", value: "1/125", choices: ["1/60", "1/125", "1/8000"]),
+        CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: "400", choices: ["400", "800"]),
+    ]
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.settings, .stillCapture]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { table }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        let index = table.firstIndex { $0.key == key }!
+        if value != "1/8000" { table[index] = table[index].with(value: value) }
+        return table[index]
+    }
+    /// Like turning the dial on the camera.
+    func turnDial(to value: String) { table[1] = table[1].with(value: value) }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [], date: Date()) }
+    func download(_ file: CapturedFile, to destination: URL) async throws {}
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+/// Takes a new value, but only reports it after a second.
+private actor LateConfirmingCamera: CameraBackend {
+    nonisolated let displayName = "Late"
+    private var iso = "400", pending: (value: String, since: ContinuousClock.Instant)?
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.settings]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] {
+        if let pending, ContinuousClock.now - pending.since > .seconds(1) { (iso, self.pending) = (pending.value, nil) }
+        return [CameraSetting(key: .iso, label: "ISO", group: "Exposure", value: iso, choices: ["400", "800"])]
+    }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        pending = (value, .now)
+        return try await settings()[0]
+    }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [], date: Date()) }
+    func download(_ file: CapturedFile, to destination: URL) async throws {}
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
 private actor PairCamera: CameraBackend {
     nonisolated let displayName = "Pair"
     private var count = 0

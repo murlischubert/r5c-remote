@@ -157,7 +157,9 @@ func snapshots() async throws {
     for (name, view) in [("guide-video", AnyView(ModeGuide(target: .video, model: model))), ("guide-photo", AnyView(ModeGuide(target: .photo, model: model))), ("network", AnyView(NetworkSheet(model: model)))] {
         try await panel(view).write(to: folder.appending(path: name + ".png"))
     }
-    for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ("tool-shooting", AnyView(ShootingPanel(model: photoModel)))] {
+    photoModel.set(try #require(photoModel.setting(.exposureMode)), to: "AV")
+    try await eventually("Av") { photoModel.setting(.shutterSpeed)?.isReadOnly == true }
+    for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ("tool-shooting", AnyView(ShootingPanel(model: photoModel))), ("tool-camera", AnyView(CameraPanel(model: photoModel)))] {
         try await panel(AnyView(VStack(spacing: 0) { tool }.frame(width: 272).background(Theme.panel).preferredColorScheme(.dark))).write(to: folder.appending(path: name + ".png"))
     }
 }

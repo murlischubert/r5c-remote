@@ -108,6 +108,10 @@ final class AppModel {
     private var reported: [CameraSetting] = []
     /// Values that have been chosen but not confirmed by the camera yet.
     private var requested: [SettingKey: String] = [:]
+    /// Values that the camera did not take, so they are not offered again until the mode changes.
+    private(set) var refused: [SettingKey: Set<String>] = [:]
+    /// The live view kept its brightness although the exposure changed, so the camera does not show the exposure in it.
+    private(set) var isLiveViewUnexposed = false
     /// Shows chosen values right away, so quick steps add up instead of repeating the same one.
     var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map { item.with(value: $0) } ?? item } }
     private(set) var status = "Ready"
@@ -265,6 +269,8 @@ final class AppModel {
     private nonisolated static let pollInterval = Duration.seconds(5)
     private static let watchInterval = Duration.milliseconds(200)
     private static let stallLimit = Duration.seconds(2)
+    /// How long a camera may take to confirm a new value before it counts as refused.
+    private static let confirmationTime = Duration.seconds(2)
     /// No burst is this long on purpose.
     private static let burstLimit = Duration.seconds(30)
     /// Recording on the Mac stops before the disk is completely full.
@@ -407,8 +413,14 @@ final class AppModel {
         }
     }
 
+    /// In PHOTO mode, settings that the camera decides itself in its exposure mode are shown, but locked, with the reason.
     private func update(_ current: [CameraSetting]) {
-        if reported != current { reported = current }
+        let shown = mode == .photo ? SettingRules.apply(current) : current
+        // Values the camera refused may work in another mode.
+        if ExposureMode(shown.first { $0.key == .exposureMode }?.value) != ExposureMode(reported.first { $0.key == .exposureMode }?.value) { refused = [:] }
+        // A camera that was only slow takes the value after all.
+        for setting in shown where refused[setting.key]?.contains(setting.value) == true { refused[setting.key]?.remove(setting.value) }
+        if reported != shown { reported = shown }
         lastSettingsRead = .now
     }
 
@@ -550,6 +562,8 @@ final class AppModel {
 
     private func start(_ choice: ConnectionChoice) {
         connection = choice
+        refused = [:]
+        isLiveViewUnexposed = false
         connectionToken += 1
         let token = connectionToken
         // An attempt that is still waiting for an answer would hold up the next one.
@@ -1119,6 +1133,7 @@ final class AppModel {
         Task {
             do {
                 while isCurrent(camera), let value = requested[key] {
+                    let check = exposureCheck(key, to: value)
                     let updated = try await camera.set(key, to: value)
                     guard isCurrent(camera), requested[key] == value else { continue }
                     // One setting can change others, for example the mode changes which apertures are available.
@@ -1126,7 +1141,22 @@ final class AppModel {
                     guard isCurrent(camera), requested[key] == value else { continue }
                     update(current)
                     requested[key] = nil
-                    status = "\(updated.label): \(updated.displayValue)"
+                    var now = current.first { $0.key == key }
+                    if mode == .photo, now?.value != value, updated.value != value {
+                        // Some cameras confirm a change only after a while, so they get a second chance.
+                        try await Task.sleep(for: Self.confirmationTime)
+                        guard isCurrent(camera), requested[key] == nil else { continue }
+                        let later = try await camera.settings()
+                        guard isCurrent(camera), requested[key] == nil else { continue }
+                        update(later)
+                        now = later.first { $0.key == key }
+                    }
+                    if mode == .photo, let now, now.value != value, updated.value != value {
+                        refuse(value, of: now)
+                    } else {
+                        status = "\(updated.label): \((now ?? updated).displayValue)"
+                        if let check { Task { await verifyLiveExposure(check) } }
+                    }
                 }
             } catch {
                 guard isCurrent(camera) else { return }
@@ -1134,6 +1164,70 @@ final class AppModel {
                 report(error)
             }
         }
+    }
+
+    /// The camera kept its old value. It says so, and the value is not offered again for now.
+    private func refuse(_ value: String, of setting: CameraSetting) {
+        refused[setting.key, default: []].insert(value)
+        errorText = "The camera did not take \(setting.format.text(value)) for \(setting.label) and stays at \(setting.displayValue). It does not allow this value at the moment, for example because of its exposure mode or another setting."
+        errorTopic = .settings
+        status = "\(setting.label): \(setting.format.text(value)) not taken"
+    }
+
+    // MARK: - Live view and exposure
+
+    struct ExposureCheck {
+        /// How much brighter (positive) or darker the live view should get, in stops.
+        let stops: Double
+        let label: String
+        let brightness: Double
+    }
+
+    /// A change that should make the live view brighter or darker by at least a stop, if the camera shows the exposure in it.
+    /// In the automatic modes, the camera evens out the other values, so only exposure compensation counts there.
+    private func exposureCheck(_ key: SettingKey, to value: String) -> ExposureCheck? {
+        // What the camera has confirmed, because the chosen value is already shown.
+        func confirmed(_ key: SettingKey) -> CameraSetting? { reported.first { $0.key == key } }
+        guard mode == .photo, video == .backend, isLive, viewing == .live, let old = confirmed(key)?.value, let brightness = liveBrightness, (24...232).contains(brightness) else { return nil }
+        let exposure = ExposureMode(confirmed(.exposureMode)?.value ?? confirmed(.modeDial)?.value), isFixedISO = confirmed(.iso).map { $0.value.lowercased() != "auto" } ?? false
+        let stops: Double?
+        switch key {
+        case .shutterSpeed where exposure == .manual && isFixedISO:
+            stops = ShutterSpeed.seconds(value).flatMap { new in ShutterSpeed.seconds(old).map { log2(new / $0) } }
+        case .aperture where exposure == .manual && isFixedISO:
+            stops = Double(value).flatMap { new in Double(old).map { 2 * log2($0 / new) } }
+        case .iso where exposure == .manual:
+            stops = Double(value).flatMap { new in Double(old).map { log2(new / $0) } }
+        case .exposureCompensation where [.aperturePriority, .shutterPriority, .program, .flexible].contains(exposure):
+            stops = Double(value).flatMap { new in Double(old).map { new - $0 } }
+        default: stops = nil
+        }
+        guard let stops, abs(stops) >= 1 else { return nil }
+        return ExposureCheck(stops: stops, label: setting(key)?.label ?? key.rawValue, brightness: brightness)
+    }
+
+    /// Average brightness of the live picture from 0 to 255, measured by the scopes.
+    private var liveBrightness: Double? {
+        guard let luma = scopes?.histogram.first, case let total = luma.reduce(0, { $0 + Double($1) }), total > 0 else { return nil }
+        return luma.enumerated().reduce(0) { $0 + Double($1.offset) * Double($1.element) } / total
+    }
+
+    /// Compares the live view before and after the change. Exposure simulation is a setting of the camera, and some settings switch it off.
+    private func verifyLiveExposure(_ check: ExposureCheck) async {
+        let camera = camera
+        try? await Task.sleep(for: .milliseconds(1500))
+        var samples: [Double] = []
+        for _ in 0..<3 {
+            guard camera != nil, isCurrent(camera!), viewing == .live, let brightness = liveBrightness else { return }
+            samples.append(brightness)
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        let after = samples.sorted()[1], measured = 2.2 * log2(max(1, after) / max(1, check.brightness))
+        // A scene that has run into black or white cannot follow any further.
+        guard after > 3, after < 252 || check.stops < 0 else { return }
+        let ignores = abs(measured) < abs(check.stops) * 0.25
+        connectionLog.add(String(format: "Live view after %@: brightness %.0f → %.0f of 255, about %+.1f stops, while the exposure changed by %+.1f stops", check.label, check.brightness, after, measured, check.stops))
+        if isLiveViewUnexposed != ignores { isLiveViewUnexposed = ignores }
     }
 
     func refreshSettings() {
@@ -1761,7 +1855,7 @@ extension AppModel {
 
 /// Anchors in docs/help/index.html.
 enum HelpTopic: String, CaseIterable {
-    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture, network, modes, cinema, shooting, photos
+    case notFound = "not-found", inUse = "in-use", stopped, access, usb, picture, network, modes, cinema, shooting, photos, settings = "camera-settings", liveView = "live-view"
 
     init?(_ error: any Error) {
         switch error {

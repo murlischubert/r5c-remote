@@ -52,13 +52,33 @@ struct ToolSection<Content: View>: View {
     }
 }
 
+/// A small (i) that explains a function. Hovering shows the text, a click keeps it open.
+struct InfoButton: View {
+    let text: String
+    @State private var isShown = false
+
+    var body: some View {
+        Button { isShown.toggle() } label: {
+            Image(systemName: "info.circle").font(.system(size: 9.5)).foregroundStyle(Theme.dim.opacity(0.75)).frame(width: 14, height: 16).contentShape(.rect)
+        }
+        .buttonStyle(.plain).help(text).accessibilityLabel("About this").accessibilityHint(text)
+        .popover(isPresented: $isShown, arrowEdge: .trailing) {
+            Text(text).font(.system(size: 11.5)).frame(width: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(12)
+        }
+    }
+}
+
 struct Row<Control: View>: View {
     let label: String
+    var info: String? = nil
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(label).font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
+            HStack(spacing: 2) {
+                Text(label).font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
+                if let info { InfoButton(text: info) }
+            }
             Spacer(minLength: 4)
             control
         }
@@ -72,14 +92,16 @@ struct SliderRow: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let standard: Double
+    var info: String? = nil
     let format: (Double) -> String
 
     var body: some View {
         VStack(spacing: 2) {
-            HStack {
+            HStack(spacing: 2) {
                 Text(label).font(Theme.label).foregroundStyle(Theme.dim)
                     .onTapGesture(count: 2) { value = standard }
                     .help("Double-click to reset")
+                if let info { InfoButton(text: info) }
                 Spacer()
                 Text(format(value)).font(Theme.value).foregroundStyle(Theme.text)
             }
@@ -92,9 +114,10 @@ struct NumberField<Value, Format: ParseableFormatStyle>: View where Format.Forma
     let label: String
     @Binding var value: Value
     let format: Format
+    var info: String? = nil
 
     var body: some View {
-        Row(label: label) {
+        Row(label: label, info: info) {
             TextField(label, value: $value, format: format)
                 .labelsHidden().textFieldStyle(.plain).font(Theme.value).multilineTextAlignment(.trailing)
                 .padding(.horizontal, 6).frame(width: 72, height: 20)
@@ -130,15 +153,17 @@ struct IconToggle: View {
 /// A switch at the end of a row.
 struct SwitchRow: View {
     let title: String
+    let info: String?
     @Binding var isOn: Bool
 
-    init(_ title: String, isOn: Binding<Bool>) {
+    init(_ title: String, info: String? = nil, isOn: Binding<Bool>) {
         self.title = title
+        self.info = info
         _isOn = isOn
     }
 
     var body: some View {
-        Row(label: title) { Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini) }
+        Row(label: title, info: info) { Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini) }
     }
 }
 
