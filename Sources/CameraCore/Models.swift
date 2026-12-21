@@ -270,7 +270,7 @@ public enum CameraError: Error, Equatable, LocalizedError {
         case .inUse: "macOS or another app is using the camera."
         case .sessionTaken: "Browser Remote is in use on another device. The camera accepts only one at a time, and it can take 30 seconds until it is free again. If nothing else is connected, check user name and password."
         case .loginFailed: "The camera did not accept the user name or password."
-        case .unreachable(let address): "No camera answers at \(address). Check that the switch is on VIDEO, that the network is connected on the camera, and that the Mac is on the same network. If macOS has asked about devices on the local network, allow it and connect again."
+        case .unreachable(let address): "No camera answers at \(address). Check that the switch is on VIDEO (Cinema), that the network is connected on the camera, and that the Mac is on the same network. If macOS has asked about devices on the local network, allow it and connect again."
         case .unsupported(let what): "Not supported by this connection: \(what)."
         case .readOnly(let key): "“\(key.rawValue)” is read-only."
         case .invalidValue(let key, let value): "“\(value)” is not a valid value for “\(key.rawValue)”."

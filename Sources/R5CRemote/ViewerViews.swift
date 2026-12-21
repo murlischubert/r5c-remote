@@ -140,11 +140,11 @@ private struct StartPanel: View {
                     Text("Which side of the camera do you work with? The power switch on its body decides what is possible.").font(.system(size: 12)).foregroundStyle(Theme.dim)
                 }
                 HStack(alignment: .top, spacing: 14) {
-                    side(.photo, control: "Settings, release, RAW copies, stacking over USB") {
+                    side(.photo, control: "Settings, release, RAW copies and stacking over USB. Record the live view on this Mac.") {
                         Button("Connect over USB…") { model.select(connection: .usbPhoto) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .usbPhoto)
                         Button("Simulator") { model.select(connection: .simulatedPhoto) }.buttonStyle(FlatButtonStyle(prominent: true))
                     }
-                    side(.video, control: "Recording, angle, base ISO, Kelvin, timecode over the WFT-R10") {
+                    side(.video, control: "Clips, angle, base ISO, Kelvin and timecode over the WFT-R10") {
                         Button("Connect over Network…") { model.select(connection: .networkVideo) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .networkVideo)
                         Button("Simulator") { model.select(connection: .simulatedVideo) }.buttonStyle(FlatButtonStyle(prominent: true))
                     }
@@ -246,7 +246,7 @@ struct TransportBar: View {
             .opacity(model.isLive ? 1 : 0.35)
         }
         .buttonStyle(.plain).disabled(!model.isLive)
-        .help(model.isRecordingOnMac ? "Stop recording on this Mac (⌥⌘R)" : "Record the incoming picture on this Mac (⌥⌘R)")
+        .help(model.isRecordingOnMac ? "Stop recording on this Mac (⌥⌘R)" : model.isLive ? "Record on this Mac (⌥⌘R): \(model.mode == .photo ? "the live view of the camera" : "the incoming picture") as a movie, while the camera keeps working. It records nothing itself." : "Record on this Mac: choose a picture first, Camera live view or a capture card.")
         .accessibilityLabel(model.isRecordingOnMac ? "Stop recording on this Mac" : "Record on this Mac")
     }
 
@@ -262,8 +262,8 @@ struct TransportBar: View {
             }
             .buttonStyle(.plain)
             .disabled(model.isSwitchingRecording)
-            .help(model.isRecording ? "Stop recording (⌘R)" : "Start recording (⌘R)")
-            .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
+            .help(model.isRecording ? "Stop the clip in the camera (⌘R)" : "Record a clip in the camera (⌘R)")
+            .accessibilityLabel(model.isRecording ? "Stop the clip in the camera" : "Record a clip in the camera")
         } else if model.has(.stillCapture) {
             if model.isSequenceRunning { SequenceButton(model: model) } else { ReleaseButtons(model: model) }
         }

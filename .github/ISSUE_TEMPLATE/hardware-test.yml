@@ -4,7 +4,7 @@ labels: [hardware test]
 body:
   - type: markdown
     attributes:
-      value: Please remove serial numbers and names from logs and screenshots. Never use USB control while the switch is on VIDEO.
+      value: Please remove serial numbers and names from logs and screenshots. Never use USB control while the switch is on VIDEO (Cinema).
   - type: input
     id: equipment
     attributes:
@@ -28,7 +28,7 @@ body:
         - Focus moves or focus bracket
         - Long exposure (BULB), interval series
         - Photo browser, deleting, turned photos
-        - N3 wired remote with the switch on VIDEO
+        - N3 wired remote with the switch on VIDEO (Cinema)
         - Control over the WFT-R10 (please attach the connection report)
     validations: { required: true }
   - type: textarea

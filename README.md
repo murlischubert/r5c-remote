@@ -19,7 +19,7 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 ![The app with the simulator's studio set](docs/img/photo.webp)
 
-> **Early version.** Photo control over USB-C works with a real R5 C, with bursts, brackets and merging, tested on an M1 Pro and an M1 Max. Capture cards and control in VIDEO mode have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
+> **Early version.** Photo control over USB-C works with a real R5 C, with bursts, brackets and merging, tested on an M1 Pro and an M1 Max. Capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
 Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.
 
@@ -36,7 +36,7 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Series view | Focus bracket, merged |
 |---|---|
 | ![Seven exposures and the merged HDR picture](docs/img/series.webp) | ![A focus bracket merged to one sharp picture](docs/img/focus.webp) |
-| **Grid with days, stars and series** | **Cinema Setup in VIDEO mode** |
+| **Grid with days, stars and series** | **Cinema Setup in VIDEO (Cinema)** |
 | ![Contact sheet with the list of days](docs/img/grid.webp) | ![Studio standards, slate and timecode](docs/img/studio.webp) |
 
 | | Status |
@@ -69,13 +69,14 @@ No camera at hand? Choose the simulator on the start screen. To check the downlo
 | Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
 | Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Works |
 | **Film** | |
-| Recording the incoming picture and sound on the Mac (HEVC, ProRes 422 LT) | Works in the simulator |
+| Filming in PHOTO: the live view over USB recorded on the Mac, while you keep shooting | Tested with an R5 C |
+| Recording on this Mac from a capture card (HEVC, ProRes 422 LT, with sound) | Works in the simulator |
 | Picture from a webcam | Works |
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
-| Control in VIDEO mode over the WFT-R10: recording, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
+| Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
 | Studio standards, checklist, slate and camera report | Works in the simulator |
 
-Photo and video are a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
+PHOTO and VIDEO (Cinema) are positions of a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
 
 ## Cameras
 
@@ -83,7 +84,7 @@ Made for the EOS R5 C. The camera driver inside the app knows many more Canon EO
 
 | Camera | What to expect over USB | Limits | State |
 |---|---|---|---|
-| **EOS R5 C** | Everything: settings, release, RAW copies, live view, bursts, brackets, BULB. Control in VIDEO mode over the WFT-R10 | Live view over USB, control in VIDEO mode and the HDMI picture are built, but not confirmed with the camera yet | Photo mode tested |
+| **EOS R5 C** | Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. Control in VIDEO (Cinema) over the WFT-R10 | Control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet | Photo mode tested |
 | **EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100** | Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB | Photos only, no control of movies | Expected, not tried |
 | **EOS R50 V** | As above | The release on the camera itself is often blocked while a computer is connected ([report](https://github.com/gphoto/libgphoto2/issues/1514)) | With limits, not tried |
 | **EOS R5 Mark II, R6 Mark III, R1** | Settings, live view | R5 Mark II: the photo is taken and is on the card, but it does not reach the Mac, and after 90 seconds an error appears. So no series and no merging. The driver does not understand yet how this camera announces photos; a correction exists, but no released version has it ([source](https://github.com/gphoto/libgphoto2/pull/1446)). The R6 Mark III probably behaves the same, the R1 possibly | Not recommended yet |
@@ -101,7 +102,7 @@ Made for the EOS R5 C. The camera driver inside the app knows many more Canon EO
 - **Only the EOS R5 C has been tested with this app.** Everything else in the table comes from the source code of the camera driver [libgphoto2](https://github.com/gphoto/libgphoto2) 2.5.34 and from reports of its users.
 - The app shows what your camera offers over USB. Functions it does not offer are switched off.
 - USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.
-- The bar for PHOTO and VIDEO, the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.
+- The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.
 - The camera needs a card. Every photo is saved there first and then copied.
 - Focus brackets need an autofocus lens with its switch on AF.
 - Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.
@@ -118,36 +119,36 @@ open "dist/R5C Remote.app"
 
 ## First test with a real camera
 
-**Never run gphoto2 or the app's USB control while the switch is on VIDEO.** One user reports that the R5 C froze until the battery was removed ([libgphoto2 #984](https://github.com/gphoto/libgphoto2/issues/984)).
+**Never run gphoto2 or the app's USB control while the switch is on VIDEO (Cinema).** One user reports that the R5 C froze until the battery was removed ([libgphoto2 #984](https://github.com/gphoto/libgphoto2/issues/984)).
 
-### 1. Picture, switch on VIDEO
+### 1. Picture, switch on VIDEO (Cinema)
 
 1. On the camera, set Linked to HDMI Monitor to On and OSD Output: HDMI to Off.
 2. Connect the HDMI capture card and choose it on the start screen. macOS asks for camera access.
 3. Film a black lens cap. The waveform should sit close to 0%. At about 6%, choose 16–235 in Exposure & Focus Aids.
-4. Choose the card under Sound in the picture menu and record a short clip with the Mac button.
+4. Choose the card under Sound in the picture menu and make a short recording on this Mac with the Mac button.
 5. Pull the HDMI cable. The app should report that no new pictures arrive, or that the device is gone.
 
-### 2. Control over the network, switch on VIDEO
+### 2. Control over the network, switch on VIDEO (Cinema)
 
 1. Attach the WFT-R10. On the camera, set Power Saving Mode to Off and create a connection setting for Browser Remote with a user name and password. An Ethernet cable is the most reliable way.
 2. Open the address of the camera in a browser first. The camera should ask for the login. Log out again.
-3. In the app, choose “Network: Video (WFT-R10)” and connect.
+3. In the app, choose “Network: VIDEO (Cinema)” and connect.
 4. Compare ISO, shutter, iris, white balance, timecode and cards with the camera's screen.
 5. Change each setting once, in the app and on the camera. Both should follow.
-6. Start and stop a recording in the app, then with the button on the camera. Both should appear under Slate.
+6. Start and stop a clip in the app, then with the button on the camera. Both should appear under Slate.
 7. Choose Camera › Save Connection Report, whether it worked or not.
 8. If it did not work: Camera › Canon's Browser Remote Page. Use every control once, then save the report from that window.
 
-### 3. Wired remote, switch on VIDEO
+### 3. Wired remote, switch on VIDEO (Cinema)
 
-Connect an N3 remote such as the RS-80N3 and press it. Does recording start? User reports contradict each other.
+Connect an N3 remote such as the RS-80N3 and press it. Does a clip start? User reports contradict each other.
 
 ### 4. Control over USB, switch on PHOTO
 
 Connecting, settings, release, RAW files, bursts, brackets, merging and BULB already work. This is the order for a first test, because the first steps are the harmless ones. New in this version are steps 8 to 10:
 
-1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: Photo” and confirm the switch position.
+1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: PHOTO” and confirm the switch position.
 2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.
 3. Take a photo with the button on the camera. It should appear within a few seconds.
 4. Hold the burst button for two seconds, first with Low speed, then High speed, then High speed +. The camera has to stop when you let go. Compare the number of photos with the card.
@@ -188,7 +189,7 @@ swift test --sanitize=thread --scratch-path .build/tsan
 | `Sources/CameraCore` | `CameraBackend` interface, simulator, brackets and series, connection report |
 | `Sources/Merging` | HDR, focus stacking, star trails and time-lapse movies, in Metal |
 | `Sources/Monitoring` | Picture sources, Metal pipeline, scopes, LUTs, movie recorder |
-| `Sources/BrowserRemote` | Control in VIDEO mode over the camera's web server |
+| `Sources/BrowserRemote` | Control in VIDEO (Cinema) over the camera's web server |
 | `Sources/USBLink` | USB camera backend and the connection to the helper process |
 | `Sources/GPhotoBridge`, `Sources/r5c-usb-helper` | libgphoto2 in a separate process, so a frozen camera cannot freeze the app |
 | `Sources/R5CRemote` | The SwiftUI app |

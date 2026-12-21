@@ -354,7 +354,7 @@ public actor BrowserRemoteCamera: CameraBackend {
         guard now != .unknown else { throw CameraError.deviceFailure("The camera reports an unknown recording state, so nothing was sent. Use the button on the camera.") }
         try await command("cam/rec?cmd=trig")
         guard await waits(for: { $0.status.recording == target }) else {
-            throw CameraError.deviceFailure(recording ? "The camera did not start recording. Check the card, the key lock and the messages on its screen." : "The camera did not report that recording has stopped. Check it on the camera.")
+            throw CameraError.deviceFailure(recording ? "The camera did not start the clip. Check the card, the key lock and the messages on its screen." : "The camera did not report that recording has stopped. Check it on the camera.")
         }
     }
 

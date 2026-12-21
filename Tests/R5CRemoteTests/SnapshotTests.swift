@@ -41,7 +41,14 @@ func snapshots() async throws {
     for _ in 0..<3 { model.driveFocus(.far, .medium) }
     model.options.peaking = true
     try await save("photo")
+    // Filming in PHOTO: the live view recorded on the Mac.
     model.options.peaking = false
+    model.toggleMacRecording()
+    try await eventually("recording on the Mac") { model.isRecordingOnMac }
+    try await Task.sleep(for: .seconds(1))
+    try await save("maclive")
+    model.toggleMacRecording()
+    try await eventually("saved") { !model.isRecordingOnMac && model.session.items.first?.kind == .movie }
     model.showsScopes = false
     // Switches are drawn with the state they had when they appeared.
     (model.plan.mergesExposures, model.plan.mergesFocus) = (true, true)

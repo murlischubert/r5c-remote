@@ -23,7 +23,7 @@ struct WebRemoteView: View {
                 WebPage(access: access, log: model.connectionLog).id(access)
             }
         } else {
-            ContentUnavailableView("No Address", systemImage: "network", description: Text("Choose Network: Video (WFT-R10) and enter the address of the camera."))
+            ContentUnavailableView("No Address", systemImage: "network", description: Text("Choose Network: VIDEO (Cinema) and enter the address of the camera."))
         }
     }
 }

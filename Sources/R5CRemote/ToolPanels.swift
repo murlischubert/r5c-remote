@@ -317,11 +317,11 @@ private struct SessionPanel: View {
             Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
         ToolSection(title: "Recording on This Mac") {
-            Row(label: "Format", info: "HEVC makes small files. ProRes 422 LT is easier to edit, but takes about ten times the space.") {
+            Row(label: "Format", info: "Format of recordings on this Mac. HEVC makes small files. ProRes 422 LT is easier to edit, but takes about ten times the space.") {
                 Picker("Format", selection: $session.codec) { ForEach(MovieRecorder.Codec.allCases) { Text($0.rawValue).tag($0) } }
                     .labelsHidden().controlSize(.small).fixedSize()
             }
-            Note("Records the incoming picture without LUT and aids. Choose a sound input in the picture menu to record sound too. Use it as a proxy or backup; the camera's own recording has the better quality.")
+            Note("Records the picture as a movie, without LUT and aids, while the camera keeps working: in PHOTO the live view of the camera over USB, or the picture of a capture card. The camera itself records nothing. Choose a sound input in the picture menu for sound. For the full quality, record clips in the camera in VIDEO (Cinema).")
         }
     }
 }

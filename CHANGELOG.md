@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 – 2026-12-21
+
+Clear words for the two sides of the camera.
+
+- The switch position VIDEO is called **VIDEO (Cinema)** everywhere: in the app, in tooltips, in the manual and on the project page
+- What the camera records in VIDEO (Cinema) is always a **clip**. What the app records is always a **recording on this Mac**
+- **Filming in PHOTO:** the R5 C records no movies in PHOTO. The app records its live view over USB on the Mac, while you keep taking photos. The manual and the project page now describe this as a function of its own, tested with an R5 C
+- The tooltip of the Mac button says what it records, and what to choose first if there is no picture
+
 ## 0.5.0 – 2026-12-21
 
 The Camera tool shows what the camera really allows.

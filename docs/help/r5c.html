@@ -12,7 +12,7 @@
 <body>
 <header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html">Help</a><a href="r5c.html" aria-current="page">R5 C issues</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
-<nav aria-label="Contents"><a href="index.html">← Help</a><strong>Topics</strong><a href="#hdmi">Picture over HDMI</a><a href="#webcam">USB webcam mode</a><a href="#usb">Control over USB</a><a href="#remote">Remote control in VIDEO mode</a><a href="#freeze">Freezes and error messages</a><a href="#power">Power and heat</a><a href="#files">Recording and files</a><a href="#lens">Lenses and picture</a><a href="#firmware">Firmware</a></nav>
+<nav aria-label="Contents"><a href="index.html">← Help</a><strong>Topics</strong><a href="#hdmi">Picture over HDMI</a><a href="#webcam">USB webcam mode</a><a href="#usb">Control over USB</a><a href="#remote">Remote control in VIDEO (Cinema)</a><a href="#freeze">Freezes and error messages</a><a href="#power">Power and heat</a><a href="#files">Recording and files</a><a href="#lens">Lenses and picture</a><a href="#firmware">Firmware</a></nav>
 <main>
 <section>
   <h1>Known R5 C issues</h1>
@@ -32,7 +32,7 @@
     <tr><td>External recorder no longer starts with the camera</td><td>Turn on Rec Command (EXT REC) and HDMI Time Code again, for example after a firmware update. Not available in slow and fast motion, interval and frame recording.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>No signal until the cable was replaced</td><td>Try another micro HDMI cable, and connect it before switching on.</td><td><a href="https://community.usa.canon.com/t5/Video-Accessories/Canon-EOS-R5C-not-connecting-to-FeelWorld-4K-7-quot-monitor/m-p/538524"><span class="mark ">One user</span></a></td></tr>
     <tr><td>Micro HDMI socket fails</td><td>Use the cable protector that comes with the camera. Canon recommends it too.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/EOS-R5C-micro-HDMI-suddenly-stopped-working/m-p/430433"><span class="mark built">Several users</span></a></td></tr>
-    <tr><td>Camera screen stays dark while HDMI is connected</td><td>Reported for PHOTO mode, also with the R5 and R5 Mark II. In VIDEO mode both work. No remedy known.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/Using-LCD-Screen-and-External-Monitor-at-the-same-time-in-Photo/m-p/568671"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Camera screen stays dark while HDMI is connected</td><td>Reported for PHOTO mode, also with the R5 and R5 Mark II. In VIDEO (Cinema) both work. No remedy known.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/Using-LCD-Screen-and-External-Monitor-at-the-same-time-in-Photo/m-p/568671"><span class="mark built">Several users</span></a></td></tr>
     <tr><td>Nothing on the card although REC was shown</td><td>Check Main Rec Format, 2nd Card Rec Functions and the card. The app never claims that the camera has recorded something.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/EOS-R5-C-Not-Recording-to-SD-Card-Even-Though-REC-is-Indicated/td-p/461267"><span class="mark built">Several users</span></a></td></tr>
   </tbody></table></div>
 </section>
@@ -49,8 +49,8 @@
 <section id="usb">
   <h2>Control over USB</h2>
   <div class="scroll"><table class="issues"><thead><tr><th>Problem</th><th>What to do</th><th>Based on</th></tr></thead><tbody>
-    <tr><td>Camera freezes in VIDEO mode</td><td>Never use USB control while the switch is on VIDEO. One user had to remove the battery after a gphoto2 command.</td><td><a href="https://github.com/gphoto/libgphoto2/issues/984"><span class="mark ">One user</span></a></td></tr>
-    <tr><td>Camera freezes when a gimbal starts recording</td><td>Start on the camera, or try another cable. Another reason why the app sends no USB commands in VIDEO mode.</td><td><a href="https://forum.dji.com/thread-268518-1-1.html"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Camera freezes in VIDEO (Cinema)</td><td>Never use USB control while the switch is on VIDEO (Cinema). One user had to remove the battery after a gphoto2 command.</td><td><a href="https://github.com/gphoto/libgphoto2/issues/984"><span class="mark ">One user</span></a></td></tr>
+    <tr><td>Camera freezes when a gimbal starts recording</td><td>Start on the camera, or try another cable. Another reason why the app sends no USB commands in VIDEO (Cinema).</td><td><a href="https://forum.dji.com/thread-268518-1-1.html"><span class="mark built">Several users</span></a></td></tr>
     <tr><td>USB does nothing after switching on</td><td>Enter the PIN first. Firmware 1.1.1.1 introduced it, and updates ask for a new one.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Another program holds the camera</td><td>Quit Photos, Image Capture, Preview, EOS Utility and other tethering apps. The app names the ones it finds running.</td><td><a href="https://github.com/gphoto/gphoto2/issues/562"><span class="mark ready">Source code</span></a></td></tr>
     <tr><td>Camera refuses to connect after a crash</td><td>A transfer that is cut off can block the camera until the battery is removed. Shown with the EOS R50 and M50. The app always closes the connection properly, also before sleep.</td><td><a href="https://github.com/gphoto/libgphoto2/pull/1490"><span class="mark ready">Source code</span></a></td></tr>
@@ -62,22 +62,22 @@
   </tbody></table></div>
 </section>
 <section id="remote">
-  <h2>Remote control in VIDEO mode</h2>
+  <h2>Remote control in VIDEO (Cinema)</h2>
   <div class="scroll"><table class="issues"><thead><tr><th>Problem</th><th>What to do</th><th>Based on</th></tr></thead><tbody>
     <tr><td>Built-in Wi-Fi offers no remote control</td><td>Browser Remote needs the WFT-R10 transmitter.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Canon Multi-Camera Control does not connect</td><td>Canon does not support the R5 C in this app.</td><td><a href="https://apps.apple.com/app/id6463831402"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>EOS Utility cannot record or show live view</td><td>Canon excludes both for the R5 C.</td><td><a href="https://cam.start.canon/en/S003/manual/html/UG-00_Before_0050.html"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Wired N3 remote: does it start recording?</td><td>Reports contradict each other. Try it with your own remote.</td><td><a href="https://community.usa.canon.com/t5/Video-Accessories/Wired-video-remote-for-R5-C/td-p/473256"><span class="mark ">One user</span></a></td></tr>
     <tr><td>BR-E1 and RC-6 do not start recording</td><td>They only release photos.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/EOS-R5-C-No-menu-option-for-shooting-via-wireless-remote/td-p/534099"><span class="mark built">Several users</span></a></td></tr>
-    <tr><td>Gimbals only start and stop</td><td>No ISO or aperture from a DJI RS 3 Pro in VIDEO mode.</td><td><a href="https://forum.dji.com/thread-303308-1-1.html"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Gimbals only start and stop</td><td>No ISO or aperture from a DJI RS 3 Pro in VIDEO (Cinema).</td><td><a href="https://forum.dji.com/thread-303308-1-1.html"><span class="mark built">Several users</span></a></td></tr>
   </tbody></table></div>
 </section>
 <section id="freeze">
   <h2>Freezes and error messages</h2>
   <div class="scroll"><table class="issues"><thead><tr><th>Problem</th><th>What to do</th><th>Based on</th></tr></thead><tbody>
     <tr><td>“An error has occurred. Turn the camera off, then on again”</td><td>Switch off and on. If it returns, switch off while holding MENU. This resets all settings.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
-    <tr><td>Screen dark for half a minute after switching from VIDEO to PHOTO</td><td>Fixed in firmware 1.0.8.1. With older firmware, pause at OFF.</td><td><a href="https://sg.canon/en/support/0401109902"><span class="mark ready">Canon</span></a></td></tr>
-    <tr><td>Camera does not start after VIDEO mode</td><td>Reported with dummy batteries. Remove and restore the power, and use an LP-E6NH or LP-E6P.</td><td><a href="https://community.usa.canon.com/t5/EOS-DSLR-Mirrorless-Cameras/R5c-usb-c-dummy-battery-issue/m-p/403385"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Screen dark for half a minute after switching from VIDEO (Cinema) to PHOTO</td><td>Fixed in firmware 1.0.8.1. With older firmware, pause at OFF.</td><td><a href="https://sg.canon/en/support/0401109902"><span class="mark ready">Canon</span></a></td></tr>
+    <tr><td>Camera does not start after VIDEO (Cinema)</td><td>Reported with dummy batteries. Remove and restore the power, and use an LP-E6NH or LP-E6P.</td><td><a href="https://community.usa.canon.com/t5/EOS-DSLR-Mirrorless-Cameras/R5c-usb-c-dummy-battery-issue/m-p/403385"><span class="mark built">Several users</span></a></td></tr>
     <tr><td>Repeated freezes in both modes</td><td>One body, on every firmware up to 1.0.5.1. Use Canon batteries and a tested card, reset the camera, then contact service.</td><td><a href="https://community.usa.canon.com/t5/EOS-DSLR-Mirrorless-Cameras/My-Canon-R5C-Freezes-all-the-Time-Have-to-Remove-Battery/td-p/435748"><span class="mark ">One user</span></a></td></tr>
     <tr><td>Buttons do nothing</td><td>Check the LOCK button first.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Err 70</td><td>All reports we found concern the EOS R5, not the R5 C.</td><td><a href="https://community.usa.canon.com/t5/EOS-DSLR-Mirrorless-Cameras/Canon-R5-err70/td-p/437758"><span class="mark built">Several users</span></a></td></tr>
@@ -87,7 +87,7 @@
   <h2>Power and heat</h2>
   <div class="scroll"><table class="issues"><thead><tr><th>Problem</th><th>What to do</th><th>Based on</th></tr></thead><tbody>
     <tr><td>“Insufficient power. The lens does not work.”</td><td>8K RAW at high frame rates needs an LP-E6P, a PD-E1 or PD-E2, or a DC coupler. Power Source Navigation in the menu shows what your settings need.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
-    <tr><td>USB power does not last</td><td>A battery must be fitted. In VIDEO mode it is not charged, and the camera asks for a battery or DC coupler after some time.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
+    <tr><td>USB power does not last</td><td>A battery must be fitted. In VIDEO (Cinema) it is not charged, and the camera asks for a battery or DC coupler after some time.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Third-party USB chargers do not work</td><td>Canon supports only the PD-E1 and PD-E2. The display must show USB PD.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>Standby drains the battery almost like recording</td><td>Switch to MEDIA mode or off during breaks. Power Saving Mode helps, but blocks RAW, 8K and webcam mode.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/Canon-R5C-Battery-Drains-Quickly-in-Video-Mode/m-p/392642"><span class="mark built">Several users</span></a></td></tr>
     <tr><td>Temperature warning</td><td>Yellow: you may continue. Red: switch off and wait. Set Fan Mode to Always On and keep the vents clear.</td><td><a href="https://gdlp01.c-wss.com/gds/5/0300043545/10/eosr5c-aug11-video-en.pdf"><span class="mark ready">Canon</span></a></td></tr>
@@ -107,9 +107,9 @@
 <section id="lens">
   <h2>Lenses and picture</h2>
   <div class="scroll"><table class="issues"><thead><tr><th>Problem</th><th>What to do</th><th>Based on</th></tr></thead><tbody>
-    <tr><td>Older EF and some third-party lenses fail in VIDEO mode</td><td>They may still work in PHOTO mode. Users keep a list.</td><td><a href="https://community.usa.canon.com/t5/EF-RF-Lenses/R5C-Canon-EF-lenses-that-don-t-work-in-video-mode/m-p/434739"><span class="mark built">Several users</span></a></td></tr>
-    <tr><td>No autofocus with Tamron lenses in VIDEO mode</td><td>No remedy known.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/AF-not-working-with-TAMRON-lenses-on-R5C-in-video-mode/td-p/391775"><span class="mark built">Several users</span></a></td></tr>
-    <tr><td>Aperture jumps open in VIDEO mode</td><td>Reported with adapted EF lenses.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/R5c-aperture-fluctuates-in-video-mode/td-p/397015"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Older EF and some third-party lenses fail in VIDEO (Cinema)</td><td>They may still work in PHOTO mode. Users keep a list.</td><td><a href="https://community.usa.canon.com/t5/EF-RF-Lenses/R5C-Canon-EF-lenses-that-don-t-work-in-video-mode/m-p/434739"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>No autofocus with Tamron lenses in VIDEO (Cinema)</td><td>No remedy known.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/AF-not-working-with-TAMRON-lenses-on-R5C-in-video-mode/td-p/391775"><span class="mark built">Several users</span></a></td></tr>
+    <tr><td>Aperture jumps open in VIDEO (Cinema)</td><td>Reported with adapted EF lenses.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/R5c-aperture-fluctuates-in-video-mode/td-p/397015"><span class="mark built">Several users</span></a></td></tr>
     <tr><td>Digital stabilization shakes the picture</td><td>Leave Motion Vector For Digital IS disabled when the subject moves a lot.</td><td><a href="https://sg.canon/en/support/0401109902"><span class="mark ready">Canon</span></a></td></tr>
     <tr><td>The camera’s waveform ends at 80%</td><td>One reply ties this to the PQ setting. The scopes in the app measure the HDMI signal and may differ.</td><td><a href="https://community.usa.canon.com/t5/Professional-Video/EOS-R5-C-info-screen-stays-on-waveform-graph-clipping-at-80/td-p/468264"><span class="mark ">One user</span></a></td></tr>
   </tbody></table></div>

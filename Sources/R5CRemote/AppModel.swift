@@ -25,10 +25,10 @@ enum ConnectionChoice: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .none: "Not connected"
-        case .usbPhoto: "USB: Photo"
-        case .networkVideo: "Network: Video (WFT-R10)"
-        case .simulatedPhoto: "Simulator: Photo"
-        case .simulatedVideo: "Simulator: Video"
+        case .usbPhoto: "USB: PHOTO"
+        case .networkVideo: "Network: VIDEO (Cinema)"
+        case .simulatedPhoto: "Simulator: PHOTO"
+        case .simulatedVideo: "Simulator: VIDEO (Cinema)"
         }
     }
 
@@ -37,6 +37,7 @@ enum ConnectionChoice: String, CaseIterable, Identifiable {
         switch self {
         case .usbPhoto: "USB"
         case .networkVideo: "Network"
+        case .simulatedPhoto, .simulatedVideo: "Simulator"
         default: label
         }
     }
@@ -455,12 +456,12 @@ final class AppModel {
         case .recording where recordingStart == nil:
             takes.begin(project, timecode: status.timecode, exposure: exposureSummary())
             recordingStart = takes.takes.first?.start ?? Date()
-            self.status = "Recording in the camera"
+            self.status = "Recording a clip in the camera"
         case .standby:
             takes.end(timecode: recordingStart == nil ? nil : status.timecode, isSeen: recordingStart != nil)
             guard recordingStart != nil else { break }
             recordingStart = nil
-            self.status = "Recording stopped"
+            self.status = "Clip stopped"
         default: break
         }
     }

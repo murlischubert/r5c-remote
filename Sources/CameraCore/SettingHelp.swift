@@ -47,7 +47,7 @@ public enum SettingHelp {
         "isomode": "Sensitivity as ISO or as gain in dB.",
         "baseiso": "The base sensitivity of the dual-gain sensor. With Canon Log 3 and RAW, 800 and 3200 give the full dynamic range, with BT.709 400 and 1600.",
         "irismode": "Manual iris, or automatic iris done by the camera.",
-        "aeshift": "Makes the automatic exposure in VIDEO mode brighter or darker.",
+        "aeshift": "Makes the automatic exposure in VIDEO (Cinema) brighter or darker.",
         "colorcompensation": "Shifts the white balance towards green or magenta, in CC steps.",
         "fullauto": "The camera sets exposure and colour by itself.",
         "custompicture": "The look the camera records with, for example Canon Log 3 or BT.709.",

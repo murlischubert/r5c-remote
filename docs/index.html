@@ -28,7 +28,7 @@
     <h1>Your R5 C.<span>Measured live.</span></h1>
     <p>A free Mac app for your Canon EOS R5 C. Shoot tethered over USB-C, merge HDR and focus brackets on the Mac, and judge every picture with the instruments of a studio monitor.</p>
     <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="#try">Try it in your browser</a><a class="button" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
-    <p class="facts">Version 0.5.0 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
+    <p class="facts">Version 0.5.1 for Apple silicon, macOS 26 or later. Free and open source. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p>
     <div class="states">
       <div><h3>Photo control over USB-C</h3><p>Settings, release, RAW files on the Mac</p><span class="mark ready">Tested with an R5 C on M1 Pro and M1 Max</span></div>
       <div><h3>Bursts, brackets, merging</h3><p>HDR, focus stacking, long exposures</p><span class="mark ready">Tested with an R5 C</span></div>
@@ -77,12 +77,16 @@
       <img class="shot" src="img/grid.webp" width="2400" height="1500" loading="lazy" alt="Grid with the list of days on the left, an exposure bracket in its own frame, and stars below every photo.">
     </div>
     <div class="split">
+      <div><h3>Film in PHOTO, too</h3><p>The R5 C takes no movies in PHOTO. The app does: press <strong>Mac</strong>, and it records the live view that comes over the USB cable as a movie on your Mac, while you keep shooting. For a making-of, to document a set, or to see a series again. In VIDEO (Cinema), the camera records its clips in full quality, and the app can keep a copy of the HDMI picture.</p></div>
+      <img class="shot" src="img/maclive.webp" width="2400" height="1500" loading="lazy" alt="The live view of the photo simulator with the red frame and the REC MAC badge of a recording on the Mac.">
+    </div>
+    <div class="split">
       <div><h3>Judge exposure by numbers</h3><p>Zebra, false color and scopes always measure the incoming signal, even while a LUT changes what you see. Freeze the picture and keep measuring, or let a wrong signal range be corrected first.</p></div>
       <img class="shot" src="img/cinema.webp" width="2400" height="1500" loading="lazy" alt="False color on the studio set, with the color scale, scopes and audio meters.">
     </div>
     <div class="split">
-      <div><h3>Set up like a cinema camera</h3><p>In VIDEO mode the app compares shutter angle, base ISO and white balance with studio practice and sets what differs. A checklist covers what only the camera's menus can do, and every take ends up in a camera report.</p></div>
-      <img class="shot" src="img/studio.webp" width="2400" height="1500" loading="lazy" alt="Cinema Setup with project, studio standards and the orange bar for VIDEO mode, recording with timecode.">
+      <div><h3>Set up like a cinema camera</h3><p>In VIDEO (Cinema) the app compares shutter angle, base ISO and white balance with studio practice and sets what differs. A checklist covers what only the camera's menus can do, and every take ends up in a camera report.</p></div>
+      <img class="shot" src="img/studio.webp" width="2400" height="1500" loading="lazy" alt="Cinema Setup with project, studio standards and the orange bar for VIDEO (Cinema), a clip running with timecode.">
     </div>
     <div class="split">
       <div><h3>Match shots with a wipe</h3><p>Grab a still and drag the edge across the live picture to compare light, color and framing. Any photo can be the reference too.</p></div>
@@ -95,7 +99,7 @@
   </section>
 
   <section class="part" id="functions">
-    <div class="lead"><h2>Everything it does</h2><p>All functions at a glance. The R5 C has a switch between PHOTO and VIDEO, and every entry names the side it belongs to.</p></div>
+    <div class="lead"><h2>Everything it does</h2><p>All functions at a glance. The R5 C has a switch between PHOTO and VIDEO (Cinema), and every entry names the side it belongs to.</p></div>
     <p class="legend"><span class="mark ready">Tested with a real R5 C</span><span class="mark sim">Tested in the simulator</span><span class="mark built">Built, not yet tried with the hardware</span></p>
     <div class="group">
       <div class="side"><h3>Shoot</h3><a href="img/bracket.webp"><img class="shot" src="img/bracket.webp" width="2400" height="1500" loading="lazy" alt="The app with the release, the burst button, the tool for brackets and the filmstrip"></a></div>
@@ -104,8 +108,8 @@
         <tbody>
           <tr><th>Tethered shooting over USB-C<small>Release on the Mac, and every photo arrives seconds later, RAW included</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>All camera settings<small>ISO, aperture, shutter, white balance, format, drive mode and everything else your camera reports</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Only what the camera allows <span class="new">New</span><small>Locks what the camera decides in its exposure mode, says why, and reports values it does not take</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>Live view you can trust <span class="new">New</span><small>Notices when the live view does not show the exposure, and explains the setting of the camera</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Only what the camera allows<small>Locks what the camera decides in its exposure mode, says why, and reports values it does not take</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Live view you can trust<small>Notices when the live view does not show the exposure, and explains the setting of the camera</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Photos from the camera button<small>Press the release on the body, and the photo lands on the Mac too</small></th><td>PHOTO</td><td><span class="mark built">Not yet tried</span></td></tr>
           <tr><th>Continuous shooting<small>Hold the burst button, or hold the release</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Exposure bracket<small>3 to 15 photos, a third to three stops apart, with shutter or exposure compensation</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
@@ -173,14 +177,16 @@
       </table>
     </div>
     <div class="group">
-      <div class="side"><h3>Film</h3><a href="img/studio.webp"><img class="shot" src="img/studio.webp" width="2400" height="1500" loading="lazy" alt="Cinema Setup with studio standards, slate and the orange bar for VIDEO mode"></a></div>
+      <div class="side"><h3>Film</h3><a href="img/studio.webp"><img class="shot" src="img/studio.webp" width="2400" height="1500" loading="lazy" alt="Cinema Setup with studio standards, slate and the orange bar for VIDEO (Cinema)"></a></div>
       <table>
         <thead><tr><th>Function</th><th>Switch</th><th>State</th></tr></thead>
         <tbody>
-          <tr><th>Recording on the Mac<small>HEVC or ProRes 422 LT with sound, safe against a power cut</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>Cinema control<small>REC, shutter angle, ISO and base ISO, iris, Kelvin, focus and timecode over the WFT-R10</small></th><td>VIDEO</td><td><span class="mark built">Not yet tried</span></td></tr>
-          <tr><th>Studio standards<small>Compares the camera with studio practice and sets what differs</small></th><td>VIDEO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>Slate and camera report<small>Scene, take and settings of every recording as a CSV file</small></th><td>VIDEO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Film the live view in PHOTO <span class="new">New</span><small>The R5 C records no movies in PHOTO. The app records its live view on this Mac, while you keep taking photos</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Recording on this Mac<small>HEVC or ProRes 422 LT with sound, safe against a power cut, from the live view or a capture card</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Clips in the camera<small>Start and stop the camera's own recording, with timecode and the state of its cards</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
+          <tr><th>Cinema control<small>REC, shutter angle, ISO and base ISO, iris, Kelvin, focus and timecode over the WFT-R10</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
+          <tr><th>Studio standards<small>Compares the camera with studio practice and sets what differs</small></th><td>VIDEO (Cinema)</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Slate and camera report<small>Scene, take and settings of every clip as a CSV file</small></th><td>VIDEO (Cinema)</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Webcams<small>Every camera that macOS offers can be a picture source</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>HDMI picture of the R5 C<small>From any capture card, or with the webcam mode of the camera</small></th><td>Both</td><td><span class="mark built">Not yet tried</span></td></tr>
         </tbody>
@@ -191,24 +197,24 @@
       <table>
         <thead><tr><th>Function</th><th>Switch</th><th>State</th></tr></thead>
         <tbody>
-          <tr><th>PHOTO or VIDEO at a glance<small>A colored bar shows the side of the camera, with a guide for switching safely</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>PHOTO or VIDEO (Cinema) at a glance<small>A colored bar shows the side of the camera, with a guide for switching safely</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>A frozen camera stays alone<small>USB control runs in its own process, so the app keeps going</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>No old picture as live<small>If the source stops, the viewer says so in red</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Simulator<small>Learn everything without a camera</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>Private<small>No account, no analytics. The app talks to your camera and to nothing else.</small></th><td>Both</td><td></td></tr>
-          <tr><th>Explained where you need it <span class="new">New</span><small>An (i) next to every setting and function says what it does and why it may not be available</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Explained where you need it<small>An (i) next to every setting and function says what it does and why it may not be available</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Manual built in<small>With 57 known R5 C issues and their sources</small></th><td>Both</td><td></td></tr>
         </tbody>
       </table>
     </div>
     <p class="dim">What no app can do: turn the switch, or change recording format, frame rate and RAW video. Canon leaves these to the menus of the camera, also in its own Browser Remote.</p>
-    <div class="notice warning"><p><strong>Never use USB control while the switch is on VIDEO.</strong> One user reports that the camera froze until the battery was removed (<a href="https://github.com/gphoto/libgphoto2/issues/984">libgphoto2 issue 984</a>). The app asks for the switch position before every USB connection.</p></div>
+    <div class="notice warning"><p><strong>Never use USB control while the switch is on VIDEO (Cinema).</strong> One user reports that the camera froze until the battery was removed (<a href="https://github.com/gphoto/libgphoto2/issues/984">libgphoto2 issue 984</a>). The app asks for the switch position before every USB connection.</p></div>
   </section>
 
   <section class="part" id="cameras">
     <div class="lead"><h2>Made for the R5 C. Open to its relatives.</h2><p>Only the EOS R5 C has been tested. The camera driver inside the app knows many more Canon EOS cameras, and this is what to expect from them, with every limit we know of.</p></div>
     <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
-    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view, bursts, brackets, BULB. Control in VIDEO mode over the WFT-R10</td><td>Live view over USB, control in VIDEO mode and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested</span></td></tr>
+    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. Control in VIDEO (Cinema) over the WFT-R10</td><td>Control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested</span></td></tr>
     <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB</td><td>Photos only, no control of movies</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS R50 V</th><td>As above</td><td>The release on the camera itself is often blocked while a computer is connected (<a href="https://github.com/gphoto/libgphoto2/issues/1514">report</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS R5 Mark II, R6 Mark III, R1</th><td>Settings, live view</td><td>R5 Mark II: the photo is taken and is on the card, but it does not reach the Mac, and after 90 seconds an error appears. So no series and no merging. The driver does not understand yet how this camera announces photos; a correction exists, but no released version has it (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>). The R6 Mark III probably behaves the same, the R1 possibly</td><td><span class="mark">Not recommended yet</span></td></tr>
@@ -227,7 +233,7 @@
     <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a> 2.5.34 and from reports of its users.</li>
     <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
     <li>USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.</li>
-    <li>The bar for PHOTO and VIDEO, the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
+    <li>The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
     <li>The camera needs a card. Every photo is saved there first and then copied.</li>
     <li>Focus brackets need an autofocus lens with its switch on AF.</li>
     <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>

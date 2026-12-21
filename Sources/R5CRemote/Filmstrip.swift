@@ -516,7 +516,7 @@ extension AppModel {
         if session.reading != nil { return "Reading the folder…" }
         if session.filter != .all { return "No photo matches the filter." }
         return switch session.place {
-        case .session: "Photos, stills and recordings from this session appear here."
+        case .session: "Photos, stills and recordings on this Mac from this session appear here."
         case .today: "No photos from today yet. New ones appear here."
         case .folder, .all: "There are no photos in this folder."
         }

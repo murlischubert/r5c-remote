@@ -8,7 +8,7 @@ struct CinemaPanel: View {
     var body: some View {
         if model.mode == .photo {
             ToolSection(title: "Switch on PHOTO") {
-                Note("Cinema functions are on the other side of the camera. Turn its switch to VIDEO to use them.")
+                Note("Cinema functions are on the other side of the camera. Turn its switch to VIDEO (Cinema) to use them.")
                 Button("How to Switch…") { model.modeGuide = .video }.buttonStyle(FlatButtonStyle())
             }
         }
@@ -54,7 +54,7 @@ private struct StandardsList: View {
     var body: some View {
         let checks = model.info?.mode == .video ? model.studioChecks : []
         if checks.isEmpty {
-            Note("Connect a camera in VIDEO mode or start the video simulator to compare its settings with common studio practice.")
+            Note("Connect a camera in VIDEO (Cinema) or start its simulator to compare the settings with common studio practice.")
         } else {
             ForEach(checks) { check in
                 HStack(spacing: 8) {
@@ -74,7 +74,7 @@ private struct StandardsList: View {
             }
             let open = checks.filter { !$0.changes.isEmpty }.count
             if open > 0 { Button(open == 1 ? "Set 1 Value" : "Set All \(open) Values") { model.applyStudioStandards() }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.isRecording) }
-            Note(model.isRecording ? "Change settings between takes. The camera's manual advises against new ISO values while recording." : "A starting point that most productions agree on. Point at a line to see the reason.")
+            Note(model.isRecording ? "Change settings between takes. The camera's manual advises against new ISO values during a clip." : "A starting point that most productions agree on. Point at a line to see the reason.")
         }
     }
 }
@@ -142,7 +142,7 @@ private struct SlateView: View {
         .confirmationDialog("Remove all \(takes.takes.count) takes from the list?", isPresented: $isClearing) {
             Button("Remove All", role: .destructive) { takes.removeAll() }
         } message: { Text("Export the camera report first if you still need it. The clips in the camera stay untouched.") }
-        Note("Every recording is added by itself, also if it was started on the camera.")
+        Note("Every clip is added by itself, also if it was started on the camera.")
     }
 
     private func field(_ title: String, _ text: Binding<String>, width: CGFloat) -> some View {

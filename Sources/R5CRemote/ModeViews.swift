@@ -4,9 +4,9 @@ import SwiftUI
 
 extension CameraMode {
     /// As printed next to the power switch.
-    var title: String { self == .photo ? "PHOTO" : "VIDEO" }
+    var title: String { self == .photo ? "PHOTO" : "VIDEO (Cinema)" }
     var color: Color { self == .photo ? Theme.photo : Theme.video }
-    var summary: String { self == .photo ? "Stills, with the EOS menus" : "Cinema EOS: angle, log, timecode" }
+    var summary: String { self == .photo ? "Stills with the EOS menus, and the live view recorded on this Mac" : "Cinema EOS: clips, angle, log, timecode" }
     var other: CameraMode { self == .photo ? .video : .photo }
 }
 
@@ -24,7 +24,7 @@ struct ModeBar: View {
             }
             .frame(height: 20).background(Theme.window, in: .capsule)
             .accessibilityElement(children: .contain).accessibilityLabel("Power switch of the camera")
-            Text(model.mode?.summary ?? "Click PHOTO or VIDEO to see how to turn the switch on the camera").font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
+            Text(model.mode?.summary ?? "Click PHOTO or VIDEO (Cinema) to see how to turn the switch on the camera").font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
             Spacer(minLength: 8)
             if let status = model.cameraStatus { CameraReadout(status: status, project: model.project) }
         }
@@ -37,7 +37,7 @@ struct ModeBar: View {
         let isActive = model.mode == mode
         return Button { model.modeGuide = mode } label: {
             Text(mode.title).font(.system(size: 10.5, weight: .bold)).foregroundStyle(isActive ? Color.black : Theme.text)
-                .frame(width: 62, height: 20).background(isActive ? mode.color : .clear, in: .capsule).contentShape(.capsule)
+                .padding(.horizontal, 12).frame(minWidth: 62).frame(height: 20).fixedSize().background(isActive ? mode.color : .clear, in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .help(isActive ? "This connection works with the switch on \(mode.title)" : "How to turn the camera to \(mode.title)")
@@ -97,7 +97,7 @@ struct PowerSwitch: View {
                 CGPoint(x: center.x + sin(degrees * .pi / 180) * distance, y: center.y - cos(degrees * .pi / 180) * distance)
             }
             let angle = target == .photo ? -42.0 : 42.0
-            for (name, degrees, mode) in [("PHOTO", -42.0, CameraMode?.some(.photo)), ("OFF", 0, nil), ("VIDEO", 42, .video)] {
+            for (name, degrees, mode) in [("PHOTO", -42.0, CameraMode?.some(.photo)), ("OFF", 0, nil), ("VIDEO (Cinema)", 42, .video)] {
                 let isTarget = mode == target
                 context.stroke(Path { $0.move(to: point(degrees, radius * 1.1)); $0.addLine(to: point(degrees, radius * 1.22)) }, with: .color(isTarget ? target.color : Theme.dim), lineWidth: 2)
                 context.draw(Text(name).font(.system(size: (isTarget ? 15 : 12) * scale, weight: .bold)).foregroundStyle(isTarget ? target.color : Theme.dim),
@@ -125,7 +125,7 @@ struct ModeGuide: View {
 
     private var steps: [String] {
         target == .video
-            ? ["Turn the power switch on the camera's left shoulder past OFF to VIDEO.",
+            ? ["Turn the power switch on the camera's left shoulder past OFF to VIDEO (Cinema).",
                "Enter the PIN if the camera asks for it. Until then, network and USB stay off.",
                "Wait for STBY at the top of the camera's screen. If you see clips instead, press the MEDIA button to return to CAMERA mode.",
                "With the WFT-R10: the network icon turns white as soon as the connection is ready."]
@@ -145,7 +145,7 @@ struct ModeGuide: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                step(1, target == .video ? "End USB control first. In VIDEO mode it can freeze the camera until you remove the battery." : "Stop recording and end the network connection.", isWarning: blocks) {
+                step(1, target == .video ? "End USB control first. In VIDEO (Cinema) it can freeze the camera until you remove the battery." : "Stop the clip and end the network connection.", isWarning: blocks) {
                     if blocks { Button("Disconnect Now") { model.select(connection: .none) }.buttonStyle(FlatButtonStyle(prominent: true)) } else { done }
                 }
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, text in step(index + 2, text) { EmptyView() } }
@@ -190,8 +190,8 @@ struct NetworkSheet: View {
             HStack(alignment: .top, spacing: 18) {
                 PowerSwitch(target: .video).frame(width: 130, height: 104).background(Theme.window, in: .rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Control in VIDEO mode").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                    Text("Needs the WFT-R10 on the camera, the switch on VIDEO, and a network connection setting with Browser Remote. The camera shows its address under Network Settings › IPv4 address name.")
+                    Text("Control in VIDEO (Cinema)").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text("Needs the WFT-R10 on the camera, the switch on VIDEO (Cinema), and a network connection setting with Browser Remote. The camera shows its address under Network Settings › IPv4 address name.")
                         .font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             }

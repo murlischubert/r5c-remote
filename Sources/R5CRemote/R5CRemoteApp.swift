@@ -116,7 +116,7 @@ struct AppCommands: Commands {
         }
         CommandMenu("Camera") {
             Button("Take Photo") { model.capture() }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
-            Button(model.isRecording ? "Stop Recording" : "Start Recording") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording))
+            Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording))
             Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { model.toggleMacRecording() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
             Divider()
             Group {
@@ -125,7 +125,7 @@ struct AppCommands: Commands {
             }
             .disabled(!model.has(.focusDrive) || !model.isIdle)
             Divider()
-            Button("How to Switch to VIDEO…") { model.modeGuide = .video }
+            Button("How to Switch to VIDEO (Cinema)…") { model.modeGuide = .video }
             Button("How to Switch to PHOTO…") { model.modeGuide = .photo }
             Button("Set Studio Standards") { model.applyStudioStandards() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model.info?.mode != .video || model.isRecording || model.studioChecks.allSatisfy(\.changes.isEmpty))

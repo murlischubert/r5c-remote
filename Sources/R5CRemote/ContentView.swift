@@ -51,7 +51,7 @@ struct ContentView: View {
             Button("It's on PHOTO, Connect") { model.connectConfirmedUSB() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Check the power switch on the camera. In VIDEO mode, USB control can freeze the EOS R5 C until you remove the battery.")
+            Text("Check the power switch on the camera. In VIDEO (Cinema), USB control can freeze the EOS R5 C until you remove the battery.")
         }
         .fileImporter(isPresented: $model.isImportingLUT, allowedContentTypes: [.init(filenameExtension: "cube") ?? .data], allowsMultipleSelection: true) { result in
             switch result {
