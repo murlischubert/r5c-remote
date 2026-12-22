@@ -261,6 +261,8 @@
           <li>Open System Settings › Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>. You only need to do this once per version.</li>
           <li>No camera at hand? Choose the simulator on the start screen.</li>
         </ol>
+        <p>Does macOS call the app damaged, or is there no <strong>Open Anyway</strong>? Then type this in Terminal, but only for the app from the release page. It removes the download mark, so macOS no longer checks the app. <a href="help/#damaged">More in the help</a>.</p>
+<pre><code>xattr -dr com.apple.quarantine &quot;/Applications/R5C Remote.app&quot;</code></pre>
         <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="https://github.com/murlischubert/r5c-remote/releases/latest">Release notes and checksums</a></div>
       </div>
       <div>

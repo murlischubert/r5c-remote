@@ -8,6 +8,14 @@ INSTALL
 3. Open System Settings > Privacy & Security, scroll down and click
    "Open Anyway" next to R5C Remote. You only need to do this once.
 
+If macOS says that the app is damaged, or there is no "Open Anyway",
+open Terminal and type this line, with the quotes:
+
+   xattr -dr com.apple.quarantine "/Applications/R5C Remote.app"
+
+It removes the mark that macOS puts on every download, so macOS no
+longer checks the app. Only do this with the app from the release page.
+
 No camera at hand? Choose the simulator on the start screen.
 
 BEFORE YOU CONNECT A CAMERA

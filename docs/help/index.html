@@ -34,6 +34,9 @@
     <li>Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.</li>
     <li>Open System Settings › Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>.</li>
   </ol>
+  <p id="damaged">If macOS says that the app is damaged, or there is no <strong>Open Anyway</strong>, open Terminal and type:</p>
+<pre><code>xattr -dr com.apple.quarantine &quot;/Applications/R5C Remote.app&quot;</code></pre>
+  <p>This removes the mark that macOS puts on every download, so macOS no longer checks R5C Remote when it opens. Only do this with the app from the <a href="https://github.com/murlischubert/r5c-remote/releases/latest">release page</a>, best after comparing its checksum with <code>shasum -a 256 R5C-Remote.dmg</code>. The quotes are needed because of the space in the name.</p>
   <p>The app needs Apple silicon and macOS 26 or later. After an update, macOS may ask you to allow the app and its camera access again.</p>
   <h3 id="updates">Finding out about new versions</h3>
   <ul>

@@ -31,6 +31,14 @@ Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cin
 2. Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.
 3. Open System Settings › Privacy & Security, scroll down and click **Open Anyway**. You only need to do this once per version.
 
+If macOS says that the app is damaged, or there is no **Open Anyway**, open Terminal and type:
+
+```
+xattr -dr com.apple.quarantine "/Applications/R5C Remote.app"
+```
+
+This removes the mark that macOS puts on every download, so macOS no longer checks R5C Remote when it opens. Only do this with the app from the release page, best after comparing the checksum below. The quotes are needed because of the space in the name.
+
 No camera at hand? Choose the simulator on the start screen. To hear about new versions, choose R5C Remote › Check for Updates Automatically. To check the download, compare `shasum -a 256 R5C-Remote.dmg` with `SHA256SUMS.txt` from the [release](https://github.com/murlischubert/r5c-remote/releases/latest).
 
 ## Features
