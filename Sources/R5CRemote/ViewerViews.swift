@@ -330,6 +330,12 @@ private struct ReleaseButtons: View {
     }
 }
 
+/// The mouse or trackpad button itself, not the events that the app has handled so far.
+enum PointerButton {
+    /// Replaced in tests, which send their own events.
+    @MainActor static var isDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
+}
+
 /// Knows how long it is held. Lets go in any case: gesture states are also reset when the system interrupts the gesture.
 private struct HoldButton<Label: View>: View {
     let isEnabled: Bool
@@ -350,6 +356,8 @@ private struct HoldButton<Label: View>: View {
             .task(id: isDown) {
                 guard isDown, isEnabled, let delay else { return }
                 guard (try? await Task.sleep(for: delay)) != nil, !Task.isCancelled else { return }
+                // A busy app can get here after the button was let go, before it has seen that event. That was a click, not a hold.
+                guard delay == .zero || PointerButton.isDown() else { return }
                 isHeld = true
                 press()
             }

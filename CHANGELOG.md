@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3 – 2026-12-22
+
+A click on the release stays one photo.
+
+- **Release:** a click stays one photo, also when the app was busy and saw the end of the click only after the time that makes a press a hold. Before, it could start continuous shooting
+- **Help in the app** jumps straight to the topic of a message instead of scrolling there
+- **Project page and online help:** copy buttons next to the Terminal commands
+
 ## 0.6.2 – 2026-12-22
 
 Fixes for the update note, and help when macOS calls the app damaged.

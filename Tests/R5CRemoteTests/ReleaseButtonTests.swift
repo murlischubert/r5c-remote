@@ -9,6 +9,9 @@ import Testing
 struct ReleaseButtonTests {
     private let model: AppModel
     private let window: NSWindow
+    /// Whether the simulated finger is on the button, which is not always what the app has seen yet.
+    private final class Pointer { var isDown = false }
+    private let pointer = Pointer()
 
     init() async throws {
         _ = NSApplication.shared
@@ -17,6 +20,7 @@ struct ReleaseButtonTests {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TransportBar(model: model))
         window.orderBack(nil)
+        PointerButton.isDown = { [pointer] in pointer.isDown }
         model.select(connection: .simulatedPhoto)
         try await eventually("connected") { [model] in model.info != nil && model.isLive }
         // Let the bar show the buttons of the camera.
@@ -24,6 +28,7 @@ struct ReleaseButtonTests {
     }
 
     private func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double = 26) throws {
+        pointer.isDown = type != .leftMouseUp
         window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
     }
@@ -48,6 +53,24 @@ struct ReleaseButtonTests {
         // Never a second photo, however long the press was.
         #expect(model.session.items.count == 1)
         if isClick { #expect(model.session.series.isEmpty) }
+    }
+
+    /// A busy app may see the end of a click only after the 450 ms that make a press a hold.
+    /// It stays one photo, because the button itself was up by then.
+    @Test func clickLetGoWhileTheAppWasBusyStaysOnePhoto() async throws {
+        defer { window.close() }
+        try mouse(.leftMouseDown, position(burst: false))
+        try await Task.sleep(for: .milliseconds(30))
+        // The finger is up, but the app is busy and has not seen that yet.
+        pointer.isDown = false
+        usleep(600_000)
+        // The timer of the button comes first, then the event.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!model.isBursting)
+        try mouse(.leftMouseUp, position(burst: false))
+        try await eventually("photo") { model.session.items.count == 1 && model.isIdle }
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(model.session.items.count == 1 && model.session.series.isEmpty)
     }
 
     @Test func holdingTheReleaseShootsUntilItIsLetGo() async throws {

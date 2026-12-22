@@ -102,7 +102,7 @@ footer { margin-top: clamp(80px, 10vw, 130px); border-top: 1px solid var(--line)
 .help main section { padding-bottom: 52px; } .help h1 { font-size: clamp(2rem, 4vw, 2.7rem); margin-bottom: 16px; } .help h2 { font-size: 1.65rem; margin-bottom: 14px; } .help h3 { margin: 28px 0 6px; }
 .swatch { display: inline-block; width: 22px; height: 11px; border-radius: 2px; margin-right: 8px; }
 .issues td:first-child { width: 36%; font-weight: 600; } .issues td:last-child { width: 17%; white-space: nowrap; font-size: 0.88rem; }
-.in-app .top, .in-app footer { display: none; } .in-app .help { padding-top: 24px; gap: 36px; } .in-app { scroll-padding-top: 20px; } .in-app .help nav { top: 20px; max-height: calc(100vh - 40px); }
+.in-app .top, .in-app footer { display: none; } .in-app .help { padding-top: 24px; gap: 36px; } .in-app { scroll-padding-top: 20px; scroll-behavior: auto; } .in-app .help nav { top: 20px; max-height: calc(100vh - 40px); }
 
 @media (max-width: 900px) {
   .stage, .split, .lead, .help, .get, .group { grid-template-columns: minmax(0, 1fr); }

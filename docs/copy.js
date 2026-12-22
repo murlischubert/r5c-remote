@@ -1,5 +1,7 @@
 // Adds a copy button to every code block, so a command never has to be selected by hand.
 (() => {
+  // Not in the help inside the app: its commands are for opening the app, and its clipboard has not been tried.
+  if (document.documentElement.classList.contains('in-app')) return;
   const icon = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 3.2V2.5A1.5 1.5 0 0 0 9 1H2.5A1.5 1.5 0 0 0 1 2.5V9a1.5 1.5 0 0 0 1.5 1.5h.7"/></svg>';
   const tick = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
 

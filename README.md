@@ -181,7 +181,7 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
 15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
-16. Choose R5C Remote › Check for Updates…. It should say that 0.6.2 is the latest version, or name a newer one.
+16. Choose R5C Remote › Check for Updates…. It should say that 0.6.3 is the latest version, or name a newer one.
 17. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
