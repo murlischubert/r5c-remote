@@ -64,7 +64,7 @@ struct ContentView: View {
             Button("Skip This Version") { model.skip(update) }
             Button("Later", role: .cancel) {}
         } message: { update in
-            Text("Version \(update.version.description) is on GitHub, and you have \(update.running.description). Its page says what has changed and has the download. Nothing is installed by itself, and your photos and settings stay as they are.")
+            Text("Version \(update.version.description) is on GitHub, and you have \(update.running.description). The release page says what has changed and has the download. Nothing is installed by itself, and your photos and settings stay as they are.")
         }
         .fileImporter(isPresented: $model.isImportingLUT, allowedContentTypes: [.init(filenameExtension: "cube") ?? .data], allowsMultipleSelection: true) { result in
             switch result {

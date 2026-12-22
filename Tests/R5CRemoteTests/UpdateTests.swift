@@ -21,8 +21,10 @@ import Testing
     for data in [release("v0.7.0", draft: true), release("v0.7.0", prerelease: true), release("latest"), Data("<html>".utf8)] {
         #expect(throws: UpdateCheck.Failure.unreadable) { try UpdateCheck.version(from: data) }
     }
-    // The page is made from the version, never from a link in the answer.
-    #expect(UpdateCheck.releasePage(for: try #require(AppVersion("0.7.0"))).absoluteString == "https://github.com/murlischubert/r5c-remote/releases/tag/v0.7.0")
+    // Tags in another form still count, and the download is never a link from the answer, nor a page made from the tag.
+    for tag in ["0.7.0", "v0.7", "v0.07.0"] { #expect(try UpdateCheck.version(from: release(tag)).description == "0.7.0", "\(tag)") }
+    let update = AvailableUpdate(version: try #require(AppVersion("v0.7")), running: try #require(AppVersion("0.6.1")))
+    #expect(update.page.absoluteString == "https://github.com/murlischubert/r5c-remote/releases/latest")
 }
 
 @Test func canonToolsAreFoundAmongProcesses() {
@@ -172,7 +174,55 @@ struct UpdateTests {
         let opened = OSAllocatedUnfairLock(initialState: [URL]())
         model.openExternally = { url in opened.withLock { $0.append(url) } }
         model.download(try #require(model.updateNotice))
-        #expect(opened.withLock { $0.map(\.absoluteString) } == ["https://github.com/murlischubert/r5c-remote/releases/tag/v0.7.0"])
+        #expect(opened.withLock { $0.map(\.absoluteString) } == ["https://github.com/murlischubert/r5c-remote/releases/latest"])
+    }
+
+    /// Skipped stays skipped in the top bar, also after asking by the menu, which still names the version.
+    @Test func skippedVersionsStayOutOfTheTopBar() async throws {
+        turnOn()
+        answer(.success("0.7.0"))
+        model.checkForUpdates(manually: false)
+        try await checked()
+        model.skip(try #require(model.availableUpdate))
+        model.checkForUpdates(manually: true)
+        try await eventually("shown when asked") { model.updateNotice?.version.description == "0.7.0" }
+        model.updateNotice = nil
+        #expect(model.availableUpdate == nil && defaults.string(forKey: "availableUpdate") == nil)
+        // Over another question, the status line says that it was skipped, instead of pointing at a note that is not there.
+        model.notice = ("Series", "Please check the camera")
+        model.checkForUpdates(manually: true)
+        try await eventually("answered") { model.status.contains("skipped") }
+        #expect(model.availableUpdate == nil && model.notice?.title == "Series")
+    }
+
+    /// Without the daily check nothing keeps a note up to date, so it is not kept across launches.
+    @Test func withoutTheDailyCheckTheNoteIsNotKept() async throws {
+        answer(.success("0.7.0"))
+        model.checkForUpdates(manually: true)
+        try await eventually("shown") { model.updateNotice != nil }
+        #expect(model.availableUpdate?.version.description == "0.7.0" && defaults.string(forKey: "availableUpdate") == nil)
+        // Also a note kept by an earlier version is not shown again while the check is off.
+        defaults.set("0.7.0", forKey: "availableUpdate")
+        let next = try AppModel(defaults: defaults)
+        next.runningVersion = AppVersion("0.6.1")
+        next.restoreAvailableUpdate()
+        #expect(next.availableUpdate == nil && defaults.string(forKey: "availableUpdate") == nil)
+    }
+
+    /// Turned off and on again within a day, it looks at once, so a known version is not hidden until the next day.
+    @Test func turningOnAgainLooksAtOnce() async throws {
+        answer(.success("0.7.0"))
+        let time = Date(timeIntervalSince1970: 2_000_000_000)
+        model.now = { time }
+        model.checksForUpdates = true
+        try await checked()
+        #expect(model.availableUpdate?.version.description == "0.7.0")
+        model.checksForUpdates = false
+        #expect(model.availableUpdate == nil)
+        answer(.success("0.7.0"))
+        model.checksForUpdates = true
+        try await checked()
+        #expect(model.availableUpdate?.version.description == "0.7.0" && defaults.string(forKey: "availableUpdate") == "0.7.0")
     }
 
     /// Turned off while GitHub answers, nothing is shown, and an earlier note goes.

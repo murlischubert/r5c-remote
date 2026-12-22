@@ -2036,7 +2036,8 @@ extension AppModel {
         get { access(keyPath: \.checksForUpdates); return defaults.bool(forKey: "checksForUpdates") }
         set {
             withMutation(keyPath: \.checksForUpdates) { defaults.set(newValue, forKey: "checksForUpdates") }
-            if newValue { checkForUpdatesIfDue() } else { remember(nil) }
+            // Turned on, it looks at once, also when the last check was less than a day ago, so a known version is not hidden for a day.
+            if newValue { checkForUpdates(manually: false) } else { remember(nil) }
         }
     }
 
@@ -2076,12 +2077,15 @@ extension AppModel {
                 return
             }
             let update = AvailableUpdate(version: latest, running: running)
-            if manually {
-                remember(update)
+            // A skipped version stays out of the top bar. Asked for by the menu, it is still named.
+            let skipped = isSkipped(latest)
+            if !skipped { remember(update) }
+            guard manually else { return }
+            if !isAsking {
+                updateNotice = update
+            } else {
                 // Over another question, the note in the top bar is enough.
-                if isAsking { status = "Version \(latest) is available. Click the note at the top right of the window." } else { updateNotice = update }
-            } else if !isSkipped(latest) {
-                remember(update)
+                status = skipped ? "Version \(latest) is available. You skipped it; Help › Releases has it." : "Version \(latest) is available. Click the note at the top right of the window."
             }
         }
     }
@@ -2093,14 +2097,15 @@ extension AppModel {
     }
 
     /// Kept across launches, so a version found just before quitting is not forgotten for a day.
+    /// Only while the daily check is on: nothing else keeps the note up to date.
     private func remember(_ update: AvailableUpdate?) {
         availableUpdate = update
-        defaults.set(update?.version.description, forKey: "availableUpdate")
+        defaults.set(checksForUpdates ? update?.version.description : nil, forKey: "availableUpdate")
     }
 
-    /// The note from the last launch, unless this version is already as new, or the user skipped it.
+    /// The note from the last launch, unless this version is already as new, the user skipped it, or the daily check is off.
     func restoreAvailableUpdate() {
-        guard let version = defaults.string(forKey: "availableUpdate").flatMap(AppVersion.init), let running = runningVersion,
+        guard checksForUpdates, let version = defaults.string(forKey: "availableUpdate").flatMap(AppVersion.init), let running = runningVersion,
               version > running, !isSkipped(version) else { return remember(nil) }
         availableUpdate = AvailableUpdate(version: version, running: running)
     }

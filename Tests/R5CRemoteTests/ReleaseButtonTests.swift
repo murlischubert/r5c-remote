@@ -33,13 +33,21 @@ struct ReleaseButtonTests {
 
     @Test func clickTakesOnePhoto() async throws {
         defer { window.close() }
+        let pressed = ContinuousClock.now
         try mouse(.leftMouseDown, position(burst: false))
         try await Task.sleep(for: .milliseconds(80))
-        #expect(!model.isBursting)
+        // In a busy test run the main thread can wake this test only after the 450 ms that make a press a hold.
+        // Then the button rightly shot a burst of one, so only a press that was let go in time must stay a single photo.
+        let held = ContinuousClock.now - pressed
+        let isClick = held < .milliseconds(400)
+        if !isClick { print("clickTakesOnePhoto: held \(held) by a busy main thread") }
+        if isClick { #expect(!model.isBursting) }
         try mouse(.leftMouseUp, position(burst: false))
         try await eventually("photo") { model.session.items.count == 1 && model.isIdle }
         try await Task.sleep(for: .milliseconds(600))
-        #expect(model.session.items.count == 1 && model.session.series.isEmpty)
+        // Never a second photo, however long the press was.
+        #expect(model.session.items.count == 1)
+        if isClick { #expect(model.session.series.isEmpty) }
     }
 
     @Test func holdingTheReleaseShootsUntilItIsLetGo() async throws {

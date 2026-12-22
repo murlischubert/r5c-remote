@@ -24,10 +24,9 @@ struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
 enum UpdateCheck {
     static let endpoint = URL(string: "https://api.github.com/repos/murlischubert/r5c-remote/releases/latest")!
 
-    /// Made from the checked version number, never taken from the answer.
-    static func releasePage(for version: AppVersion) -> URL {
-        URL(string: "https://github.com/murlischubert/r5c-remote/releases/tag/v\(version)")!
-    }
+    /// GitHub's page of the latest release, never a link from the answer. It is right for any tag,
+    /// and still right when an even newer version came out after the note was shown.
+    static let releasesPage = URL(string: "https://github.com/murlischubert/r5c-remote/releases/latest")!
 
     enum Failure: LocalizedError, Equatable {
         case unreachable, refused(Int), unreadable
@@ -82,7 +81,7 @@ struct AvailableUpdate: Identifiable, Equatable {
     let version: AppVersion
     let running: AppVersion
     var id: String { version.description }
-    var page: URL { UpdateCheck.releasePage(for: version) }
+    var page: URL { UpdateCheck.releasesPage }
 }
 
 /// Programs that can hold the USB connection of the camera, which talks to one program at a time.

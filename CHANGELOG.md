@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2 – 2026-12-22
+
+Fixes for the update note, and help when macOS calls the app damaged.
+
+- **Update note fixed:** after Check for Updates…, a skipped version no longer comes back in the top bar. The note is kept across launches only while the daily check is on, so it cannot go out of date. Turning the daily check on looks at once. Show Download always opens the page of the latest release
+- **Help:** what to do if macOS calls the app damaged
+
 ## 0.6.1 – 2026-12-21
 
 Tested at the R5 C, no Canon software, and news of new versions.

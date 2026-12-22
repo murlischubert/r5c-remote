@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds dist/R5C Remote.app (release, ad-hoc signed) with everything it needs inside.
 set -euo pipefail
-version=0.6.1
+version=0.6.2
 root=${0:A:h:h}
 app="$root/dist/R5C Remote.app"
 contents="$app/Contents"
@@ -55,7 +55,7 @@ cat > "$contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleVersion</key><string>10</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
