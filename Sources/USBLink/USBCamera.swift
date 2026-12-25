@@ -149,8 +149,10 @@ public actor USBCamera: CameraBackend {
 
     public func newFiles(within limit: Duration) async throws -> [CapturedFile] {
         while hold == .bulb { await withCheckedContinuation { waiting.append($0) } }
+        // More files may come in while the camera is being asked, and none may get lost if it does not answer.
+        let files = try await askForFiles(within: late.isEmpty ? limit : .zero)
         defer { late = [] }
-        return try await late + askForFiles(within: late.isEmpty ? limit : .zero)
+        return late + files
     }
 
     private func askForFiles(within limit: Duration) async throws -> [CapturedFile] {

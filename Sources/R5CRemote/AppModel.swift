@@ -112,6 +112,8 @@ final class AppModel {
     private var reported: [CameraSetting] = []
     /// Values that have been chosen but not confirmed by the camera yet.
     private var requested: [SettingKey: String] = [:]
+    /// Counts the changes of each setting by the user.
+    @ObservationIgnored private var changes: [SettingKey: Int] = [:]
     /// Values that the camera did not take, so they are not offered again until the mode changes.
     private(set) var refused: [SettingKey: Set<String>] = [:]
     /// The live view kept its brightness although the exposure changed, so the camera does not show the exposure in it.
@@ -281,7 +283,10 @@ final class AppModel {
     @ObservationIgnored private var originalDriveMode: String?
     /// Photos of this connection by name, so that files arriving later find their photo.
     @ObservationIgnored private var recentShots: [String: (shot: UUID, series: PhotoSeries.ID?, date: Date)] = [:]
-    @ObservationIgnored private var knownFiles: Set<CapturedFile> = []
+    /// Files that have been listed, with the time. The camera may announce a file twice.
+    @ObservationIgnored private var knownFiles: [CapturedFile: Date] = [:]
+    /// After this time, the same name is another photo, because the camera can start its numbers again, for example after formatting the card.
+    @ObservationIgnored var nameLifetime = 600.0
     @ObservationIgnored private var lastSettingsRead = ContinuousClock.now
     /// An earlier camera that is still completing its last command.
     @ObservationIgnored private var releasing: Task<Void, Never>?
@@ -557,6 +562,9 @@ final class AppModel {
         cameraWorking.withLock { $0 = isWorking }
     }
 
+    /// The Mac does not go to sleep by itself.
+    var keepsAwake: Bool { activity != nil }
+
     private func updateActivity() {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
@@ -675,7 +683,7 @@ final class AppModel {
         lateSeries = nil
         originalDriveMode = nil
         recentShots = [:]
-        knownFiles = []
+        knownFiles = [:]
         focusMarks = FocusMarks()
         isSwitchingRecording = false
         status = "Not connected"
@@ -804,10 +812,11 @@ final class AppModel {
                 } else { status = "\(item.name) cannot be played here. Double-click it to open it in its own app." }
                 return
             }
-            player?.pause()
-            player = AVPlayer(url: url)
             still = nil
+            // Leaving another movie ends its player, so the new one comes afterwards.
             viewing = .movie(item.id)
+            stopPlayback()
+            player = AVPlayer(url: url)
             pump.setPaused(true)
         }
     }
@@ -1071,6 +1080,7 @@ final class AppModel {
                     PixelFrame(try processor.process(frame, options: look, isStill: true).texture)
                 }.value
                 let url = try session.destination(for: "Still_\(Self.timestamp).png")
+                defer { session.release(url) }
                 try await Task.detached(priority: .userInitiated) { try picture.write(to: url, as: .png) }.value
                 session.add(.still, name: url.lastPathComponent, detail: exposureSummary(), state: .onMac(url))
                 renderer.setReference(try picture.makeTexture(device: renderer.device))
@@ -1164,7 +1174,12 @@ final class AppModel {
         }
         guard isLive else { return }
         do {
-            let recorder = try MovieRecorder(url: session.destination(for: "R5C_\(Self.timestamp).mov"), codec: session.codec, hasAudio: audioLevels != nil)
+            // The name stays reserved until the recording is saved, so the unfinished file is not shown.
+            let url = try session.destination(for: "R5C_\(Self.timestamp).mov"), recorder: MovieRecorder
+            do { recorder = try MovieRecorder(url: url, codec: session.codec, hasAudio: audioLevels != nil) } catch {
+                session.release(url)
+                throw error
+            }
             macRecorder = recorder
             macRecordingStart = Date()
             updateActivity()
@@ -1187,6 +1202,7 @@ final class AppModel {
     }
 
     private func save(_ recorder: MovieRecorder, reason: (any Error)?) async {
+        defer { session.release(recorder.url) }
         do {
             let summary = try await recorder.finish()
             let length = Duration.seconds(summary.duration).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
@@ -1211,6 +1227,7 @@ final class AppModel {
     func set(_ setting: CameraSetting, to value: String) {
         guard let camera else { return }
         let key = setting.key, isSending = requested[key] != nil
+        changes[key, default: 0] += 1
         // The new choice counts, not the one from before the burst.
         if key == .driveMode { originalDriveMode = nil }
         requested[key] = value
@@ -1218,7 +1235,7 @@ final class AppModel {
         Task {
             do {
                 while isCurrent(camera), let value = requested[key] {
-                    let check = exposureCheck(key, to: value)
+                    let check = exposureCheck(key, to: value), change = changes[key]
                     let updated = try await camera.set(key, to: value)
                     guard isCurrent(camera), requested[key] == value else { continue }
                     // One setting can change others, for example the mode changes which apertures are available.
@@ -1230,9 +1247,10 @@ final class AppModel {
                     if mode == .photo, now?.value != value, updated.value != value {
                         // Some cameras confirm a change only after a while, so they get a second chance.
                         try await Task.sleep(for: Self.confirmationTime)
-                        guard isCurrent(camera), requested[key] == nil else { continue }
+                        // A newer change of the same setting is checked by itself, and says nothing about this one.
+                        guard isCurrent(camera), changes[key] == change else { return }
                         let later = try await camera.settings()
-                        guard isCurrent(camera), requested[key] == nil else { continue }
+                        guard isCurrent(camera), changes[key] == change else { return }
                         update(later)
                         now = later.first { $0.key == key }
                     }
@@ -1540,9 +1558,11 @@ final class AppModel {
 
     private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil) {
         let copies = session.copiesPhotos && has(.fileTransfer)
-        for file in files where knownFiles.insert(file).inserted {
-            // RAW and JPEG have the same name. After 9999 photos, names start again.
-            let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < 600 ? $0 : nil }
+        for file in files {
+            if let listed = knownFiles[file], Date().timeIntervalSince(listed) < nameLifetime { continue }
+            knownFiles[file] = Date()
+            // RAW and JPEG have the same name.
+            let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < nameLifetime ? $0 : nil }
             let id = session.add(.photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
                                  state: copies ? .copying : .onCard)
             if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }

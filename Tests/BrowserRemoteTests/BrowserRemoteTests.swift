@@ -322,6 +322,17 @@ private final class DyingTransport: RemoteTransport {
     #expect(report.contains("setprop?gcv=800") && report.contains("seq=2)") == false && report.contains("seq=1000 ") && report.contains("740 repeated status requests left out"))
 }
 
+/// The end of a long session matters most in a report.
+@Test func longReportsKeepTheLatestEvents() {
+    let log = ConnectionLog()
+    log.begin("First", hiding: [])
+    for number in 0..<5000 { log.add("event \(number)") }
+    log.add("the error at the end")
+    let report = log.report()
+    #expect(report.contains("===== First") && report.contains("event 10\n") && report.contains("event 4999\n") && report.contains("the error at the end"))
+    #expect(report.contains("… 2002 entries from the middle of the session left out …") && !report.contains("repeated status requests"))
+}
+
 // MARK: - Details
 
 @Test func readsAddresses() {
@@ -329,7 +340,7 @@ private final class DyingTransport: RemoteTransport {
     #expect(url("192.168.0.80") == "http://192.168.0.80")
     #expect(url(" http://192.168.0.80:8080/ ") == "http://192.168.0.80:8080")
     #expect(url("https://camera.local/login") == "https://camera.local")
-    for wrong in ["", "   ", "ftp://192.168.0.80", "two words", "http://user:pw@192.168.0.80"] { #expect(url(wrong) == nil, "\(wrong)") }
+    for wrong in ["", "   ", "ftp://192.168.0.80", "two words", "http://user:pw@192.168.0.80", "192.168.0.80:80800", "192.168.0.80:0"] { #expect(url(wrong) == nil, "\(wrong)") }
 }
 
 @Test func understandsRecordingWords() {

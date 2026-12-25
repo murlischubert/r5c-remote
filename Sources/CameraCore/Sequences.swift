@@ -227,7 +227,13 @@ public enum SequenceRunner {
         }
         let way = plan.returnToStart ? position : 0
         return try await finish(results, failure: failure, task: "drive the focus back to where it was") {
-            for _ in 0..<abs(way) where !control.skipsReturn { try await patiently { try await camera.driveFocus(way > 0 ? plan.direction.reversed : plan.direction, plan.stepSize) } }
+            do {
+                for _ in 0..<abs(way) where !control.skipsReturn { try await patiently { try await camera.driveFocus(way > 0 ? plan.direction.reversed : plan.direction, plan.stepSize) } }
+            } catch {
+                // If the series failed too, only its error is reported. The focus is somewhere on the way all the same.
+                control.skipReturn()
+                throw error
+            }
         }
     }
 

@@ -136,10 +136,11 @@ final class MergeQueue {
             current = work
             let result = await work.result
             inWork = []
-            job.finish(result)
             current = nil
+            // Over before it is reported, so that the Mac may sleep after the last one.
+            title = nil
+            job.finish(result)
         }
-        title = nil
         task = nil
     }
 }

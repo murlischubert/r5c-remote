@@ -754,17 +754,14 @@ final class SessionStore {
     func freeBytes() async -> Int64? { await Self.freeBytes(at: folder) }
 
     @concurrent
-    private nonisolated static func freeBytes(at folder: URL) async -> Int64? {
-        var place = folder
-        while !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
-        guard let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else { return nil }
-        return usableBytes(important: values.volumeAvailableCapacityForImportantUsage, plain: values.volumeAvailableCapacity)
-    }
+    private nonisolated static func freeBytes(at folder: URL) async -> Int64? { availableBytes(at: folder) }
 
     /// Free bytes of the disk a folder is on, also before the folder exists.
     nonisolated static func availableBytes(at folder: URL) -> Int64? {
         var place = folder
         while !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
+        // Otherwise the same address keeps answering with the number from the first time.
+        place.removeAllCachedResourceValues()
         guard let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else { return nil }
         return usableBytes(important: values.volumeAvailableCapacityForImportantUsage, plain: values.volumeAvailableCapacity)
     }
@@ -802,7 +799,7 @@ enum Sidecar {
     static func read(_ url: URL) -> Content? { (try? String(contentsOf: url, encoding: .utf8)).map(content) }
 
     private static func content(_ text: String) -> Content {
-        Content(rating: value("xmp:Rating", in: text).flatMap { Double(text[$0]) }.map { max(-1, min(5, Int($0))) }, orientation: value("tiff:Orientation", in: text).flatMap { UInt32(text[$0]) })
+        Content(rating: value("xmp:Rating", in: text).flatMap { Double(text[$0]) }.flatMap(PhotoFacts.stars), orientation: value("tiff:Orientation", in: text).flatMap { UInt32(text[$0]) })
     }
 
     /// Place of a number, which programs write as an attribute or as an element.

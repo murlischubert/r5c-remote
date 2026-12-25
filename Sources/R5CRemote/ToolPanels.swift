@@ -287,6 +287,11 @@ private struct FramingPanel: View {
     }
 }
 
+/// The free space is read again when files have been added or removed.
+private struct FreeSpaceKey: Equatable {
+    let folder: URL, files: Int, isRecording: Bool
+}
+
 private struct SessionPanel: View {
     @Bindable var model: AppModel
     @State private var freeBytes: Int64?
@@ -309,7 +314,7 @@ private struct SessionPanel: View {
             Button("Choose Folder…") { chooseFolder() }.buttonStyle(FlatButtonStyle())
             Note("A folder is created for each day. Existing files are never overwritten. To look at other folders, use the grid (⌥⌘2).")
         }
-        .task(id: session.folder) { freeBytes = await session.freeBytes() }
+        .task(id: FreeSpaceKey(folder: session.folder, files: session.items.count, isRecording: model.isRecordingOnMac)) { freeBytes = await session.freeBytes() }
         ToolSection(title: "Photos") {
             SwitchRow("Copy new photos to this Mac", info: "Copies every new photo unchanged into the folder of the day, RAW files included. The original always stays on the card.", isOn: $session.copiesPhotos)
             SwitchRow("Show new photos in the viewer", info: "Opens every photo in the viewer as soon as it has arrived, with all aids and scopes. Back to the live picture with ⌘L.", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)

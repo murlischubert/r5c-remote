@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.4 – 2026-12-25
+
+Fixes from a review of the whole app.
+
+- **Movies in the viewer:** going from one movie straight to the next shows it. Before, the viewer stayed empty
+- **Settings:** two quick changes of the same setting no longer bring the message that the camera did not take the first one
+- **Photos after formatting the card:** if the camera starts its numbers again, the new photos are listed and copied. Before, a photo with a name from earlier in the same connection stayed on the card without a word. Within ten minutes, the same name still counts as the same photo. Not tried with the camera yet
+- **Network address:** a mistyped port such as :80800 no longer ends the app. Connect stays grey until the address is possible
+- **Damaged files:** impossible numbers in the metadata of a photo or in an XMP file no longer end the app
+- **Connection report:** a long session keeps its beginning and its end. Before, everything after 3000 entries was missing, and with it the error that the report was saved for
+- **Focus bracket:** if a series fails and the focus cannot return either, the marks for the near and far end are cleared, because they no longer fit
+- **Stills and recordings** that were moved away in the Finder and put back show up again without a restart
+- **Sleep:** the Mac may sleep again after the last merge or movie is done
+- **Free space** in the Session tool is up to date after new photos and recordings
+- **USB:** a file that the camera has announced is not forgotten when the next question fails
+
 ## 0.6.3 – 2026-12-22
 
 A click on the release stays one photo.

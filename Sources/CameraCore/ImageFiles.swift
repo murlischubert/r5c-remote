@@ -113,17 +113,22 @@ public struct PhotoFacts: Equatable, Sendable {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
         self.init(properties: properties)
         if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil), let text = CGImageMetadataCopyStringValueWithPath(metadata, nil, "xmp:Rating" as CFString) as String? {
-            rating = Double(text).map { max(-1, min(5, Int($0))) }
+            rating = Double(text).flatMap(Self.stars)
         }
     }
+
+    /// From -1 for rejected to five stars, whatever number another program or a damaged file contains.
+    public static func stars(_ value: Double) -> Int? { value.isNaN ? nil : Int(max(-1, min(5, value))) }
 
     /// From the metadata of ImageIO, without stars.
     public init(properties: [CFString: Any]) {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         orientation = (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init) ?? .up
-        seconds = (exif[kCGImagePropertyExifExposureTime] as? Double).flatMap { $0 > 0 ? $0 : nil }
-        aperture = (exif[kCGImagePropertyExifFNumber] as? Double).flatMap { $0 > 0 ? $0 : nil }
-        iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Double])?.first.map { Int($0) }
+        // Damaged files contain fractions such as 1/0. Only numbers that a camera can have are used.
+        func plausible(_ value: Double?, _ range: ClosedRange<Double>) -> Double? { value.flatMap { range.contains($0) ? $0 : nil } }
+        seconds = plausible(exif[kCGImagePropertyExifExposureTime] as? Double, 1e-6...1e6)
+        aperture = plausible(exif[kCGImagePropertyExifFNumber] as? Double, 0.1...1000)
+        iso = plausible((exif[kCGImagePropertyExifISOSpeedRatings] as? [Double])?.first, 1...1e8).map { Int($0) }
         date = (exif[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap {
             Self.date($0, fraction: exif[kCGImagePropertyExifSubsecTimeOriginal] as? String, offset: exif[kCGImagePropertyExifOffsetTimeOriginal] as? String)
         }
@@ -152,7 +157,7 @@ public struct PhotoFacts: Equatable, Sendable {
         calendar.timeZone = .current
         if let offset, let sign = offset.first, "+-".contains(sign) {
             let numbers = offset.dropFirst().split(separator: ":").compactMap { Int($0) }
-            if numbers.count == 2, let zone = TimeZone(secondsFromGMT: (numbers[0] * 60 + numbers[1]) * (sign == "-" ? -60 : 60)) { calendar.timeZone = zone }
+            if numbers.count == 2, numbers.allSatisfy({ $0 < 100 }), let zone = TimeZone(secondsFromGMT: (numbers[0] * 60 + numbers[1]) * (sign == "-" ? -60 : 60)) { calendar.timeZone = zone }
         }
         let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4], second: parts[5]))
         return date?.addingTimeInterval(fraction.flatMap { Double("0." + $0.trimmingCharacters(in: .whitespaces)) } ?? 0)

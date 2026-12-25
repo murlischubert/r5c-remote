@@ -14,7 +14,9 @@ public struct RemoteAccess: Hashable, Sendable {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(where: \.isWhitespace),
               let parts = URLComponents(string: text.contains("://") ? text : "http://" + text),
-              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = parts.host, !host.isEmpty, parts.user == nil else { return nil }
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = parts.host, !host.isEmpty, parts.user == nil,
+              // A typing mistake such as :80800 is no address.
+              (1...65535).contains(parts.port ?? 80) else { return nil }
         var base = URLComponents()
         base.scheme = scheme
         base.host = host
@@ -194,7 +196,7 @@ private final class SingleRequest: Sendable {
         guard let status = lines[0].split(separator: " ").dropFirst().first.flatMap({ Int($0) }) else { return nil }
         let body = data[end.upperBound...]
         func header(_ name: String) -> String? { lines.first { $0.lowercased().hasPrefix(name + ":") }.map { $0.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces) } }
-        if let length = header("content-length").flatMap({ Int($0) }) { return body.count >= length ? RemoteResponse(status: status, body: Data(body.prefix(length))) : nil }
+        if let length = header("content-length").flatMap({ Int($0) }), length >= 0 { return body.count >= length ? RemoteResponse(status: status, body: Data(body.prefix(length))) : nil }
         if header("transfer-encoding")?.lowercased() == "chunked" {
             guard body.range(of: Data("0\r\n\r\n".utf8)) != nil || isComplete else { return nil }
             guard let first = body.firstIndex(of: UInt8(ascii: "{")), let last = body.lastIndex(of: UInt8(ascii: "}")), first < last else { return RemoteResponse(status: status, body: Data(body)) }

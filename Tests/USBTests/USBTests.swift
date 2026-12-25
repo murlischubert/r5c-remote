@@ -260,6 +260,27 @@ private func file(_ name: String) -> CapturedFile { CapturedFile(folder: "/card/
     #expect(try await camera.newFiles(within: .zero) == [file("IMG_6.JPG")])
 }
 
+/// The camera does not answer the question for new files. What it has announced before is still handed over later.
+@Test func filesSurviveAnUnansweredQuestion() async throws {
+    let questions = OSAllocatedUnfairLock(initialState: 0)
+    let helper = FakeHelper { request in
+        switch request {
+        case .detect: (.cameras([r5c]), Data())
+        case .settings: (.settings([], features: [.release, .bulb]), Data())
+        case .press: (.files([file("IMG_1.CR3")], missed: 0), Data())
+        case .newFiles where questions.withLock({ $0 += 1; return $0 }) == 1: (.failure("The camera is busy."), Data())
+        case .newFiles: (.files([file("IMG_2.CR3")], missed: 0), Data())
+        default: (.done, Data())
+        }
+    }
+    let camera = USBCamera { helper }
+    _ = try await camera.connect()
+    try await camera.startBurst()
+    try await camera.endBurst()
+    await #expect(throws: (any Error).self) { try await camera.newFiles(within: .zero) }
+    #expect(try await camera.newFiles(within: .zero) == [file("IMG_1.CR3"), file("IMG_2.CR3")])
+}
+
 /// A photo taken with the button on the camera just before must not be taken for the long exposure.
 @Test func earlierFilesAreNotTheLongExposure() async throws {
     let helper = ShutterHelper(announces: [[], [file("IMG_9.CR3")]], earlier: [file("IMG_8.CR3")]), camera = USBCamera { helper }
