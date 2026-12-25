@@ -37,9 +37,50 @@ public struct CubeLUT: Equatable, Sendable {
         return CubeLUT(size: size, rgba: values)
     }()
 
-    private init(size: Int, rgba: [Float]) {
+    /// Four values for each entry, with red varying fastest.
+    public init(size: Int, rgba: [Float]) {
+        precondition((2...128).contains(size) && rgba.count == size * size * size * 4)
         self.size = size
         self.rgba = rgba
+    }
+
+    /// The file that other programs read. `comments` are written at the top.
+    public func text(title: String, comments: [String] = []) -> String {
+        let plain = title.filter { $0 != "\"" && !$0.isNewline }
+        var lines = comments.flatMap { $0.split(whereSeparator: \.isNewline).map { "# \($0)" } } + ["TITLE \"\(plain)\"", "LUT_3D_SIZE \(size)"]
+        lines.reserveCapacity(lines.count + rgba.count / 4)
+        for i in stride(from: 0, to: rgba.count, by: 4) { lines.append("\(Self.number(rgba[i])) \(Self.number(rgba[i + 1])) \(Self.number(rgba[i + 2]))") }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Six decimals without exponents, which some programs cannot read, and quicker than a format string.
+    private static func number(_ value: Float) -> String {
+        let millionths = Int((Double(value.isFinite ? min(100, max(-100, value)) : 0) * 1_000_000).rounded()), digits = String(abs(millionths) % 1_000_000)
+        return (millionths < 0 ? "-" : "") + "\(abs(millionths) / 1_000_000)." + String(repeating: "0", count: 6 - digits.count) + digits
+    }
+
+    /// Red, green and blue between the entries, as the graphics chip reads them.
+    public func color(_ r: Float, _ g: Float, _ b: Float) -> SIMD3<Float> {
+        let last = Float(size - 1), p = SIMD3(r, g, b).clamped(lowerBound: .zero, upperBound: .one) * last
+        let low = SIMD3<Int>(min(size - 2, Int(p.x)), min(size - 2, Int(p.y)), min(size - 2, Int(p.z)))
+        let f = p - SIMD3<Float>(Float(low.x), Float(low.y), Float(low.z))
+        var sum = SIMD3<Float>.zero
+        for corner in 0..<8 {
+            let dr = corner & 1, dg = corner >> 1 & 1, db = corner >> 2, i = (((low.z + db) * size + low.y + dg) * size + low.x + dr) * 4
+            let weight = (dr == 1 ? f.x : 1 - f.x) * (dg == 1 ? f.y : 1 - f.y) * (db == 1 ? f.z : 1 - f.z)
+            sum += SIMD3(rgba[i], rgba[i + 1], rgba[i + 2]) * weight
+        }
+        return sum
+    }
+
+    /// One LUT that does the same as this one and then the other, mixed in with `strength`.
+    public func followed(by other: CubeLUT, strength: Float = 1) -> CubeLUT {
+        var values = rgba
+        for i in stride(from: 0, to: values.count, by: 4) {
+            let color = SIMD3(values[i], values[i + 1], values[i + 2]), result = color + (other.color(color.x, color.y, color.z) - color) * strength
+            for c in 0..<3 { values[i + c] = result[c] }
+        }
+        return CubeLUT(size: size, rgba: values)
     }
 
     public init(parsing text: String) throws { try self.init(parsing: Data(text.utf8)) }

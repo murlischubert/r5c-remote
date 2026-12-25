@@ -11,7 +11,7 @@
 <script src="../copy.js" defer></script>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="wide" href="../movies.html">Movies</a><a class="button main small" href="../index.html#download">Download</a></div></header>
+<header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="wide" href="../movies.html">Movies</a><a class="wide" href="../film.html">Scan film</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
   <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
@@ -19,6 +19,7 @@
   <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
   <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#recording">Recording on this Mac</a>
   <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#modes-series">Series and camera modes</a><a href="#interval">Interval, astro, time-lapse</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
+  <strong>Film on a light table</strong><a href="#film">Scanning film</a><a href="#film-setup">Table and camera</a><a href="#film-develop">Developing</a><a href="#film-roll">Rolls and recipes</a><a href="#film-save">Saving positives</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
 <main>
@@ -26,7 +27,7 @@
   <h1>First steps</h1>
   <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. Scanning film has been tested with the simulator and calculated RAW files, but not with real film. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
 </section>
 <section id="install">
   <h2>Install and update</h2>
@@ -439,6 +440,62 @@
   <p>The result is a new file in the folder of the photos: TIFF with 16 bits or JPEG, in Display P3. RAW files are used if there are any, developed by macOS, all with the same white balance. The originals are never changed.</p>
   <p><strong>Also save 32-bit light (EXR)</strong> writes an OpenEXR file with the measured light in proportion to the scene, without any tone curve. Use it in DaVinci Resolve, Affinity Photo, Photoshop or Nuke, or to light 3D scenes.</p>
 </section>
+<section id="film">
+  <h2>Scanning film</h2>
+  <p>The tool <strong>Film Scan</strong> is for negatives and slides on a light table, photographed with the switch on PHOTO. The photo on the card and on this Mac stays the original. What you change is kept as a recipe next to it, in the folder's record.</p>
+  <ol>
+    <li>Open <strong>Film Scan</strong> and switch on <strong>Scan film</strong>. It is off again after every start of the app, so that ordinary photos are not taken for film.</li>
+    <li>Choose Color Negative, B&amp;W Negative or Slide, and the film. Its name is usually printed along the edge. If it is not in the list, choose the general profile.</li>
+    <li>The live view turns into a positive, marked with <strong>POSITIVE</strong>. The app measures it about once per second. <strong>Hold brightness and color</strong> keeps the values while you move the film.</li>
+    <li>Set the exposure, focus on the grain, and take the photo. It appears as a finished picture, cropped to the frame.</li>
+  </ol>
+  <p>Photos you already have can be developed too: click one and choose <strong>Develop This Photo as Film</strong>, or right-click several. <strong>Not a Film Photo</strong> takes it back.</p>
+  <p>To try it without a camera, choose the simulator in PHOTO. It puts its studio set on the negative film you have chosen.</p>
+</section>
+<section id="film-setup">
+  <h2>Light table and camera</h2>
+  <div class="scroll"><table><tbody>
+    <tr><th>Light</th><td>An even white light table with a high color rendering index (CRI 95 or more). Cover everything around the film, and turn off the lights in the room: stray light takes contrast from the dense parts.</td></tr>
+    <tr><th>Distance</th><td>Keep the film 2 to 5 cm above the table, so its surface and dust on it are out of focus.</td></tr>
+    <tr><th>Lens</th><td>A macro lens. At 1:1, a 35 mm frame fills the sensor of the R5 C. Check with a small mirror on the table that the camera looks straight down: the lens should be in the middle of its own reflection.</td></tr>
+    <tr><th>Camera</th><td>M, ISO 100, f/8, RAW, focus by hand. White balance does not matter for RAW files, because the app uses the same one for all of them. For the live view, a fixed one is steadier.</td></tr>
+    <tr><th>Exposure</th><td>Point the camera at clear film. <strong>Measured</strong> shows its light in percent: the brightest color should reach 50 to 90%. Keep this exposure for the whole roll. For slides, the clear edge or the bare table should stay just below 100%.</td></tr>
+    <tr><th>Focus</th><td>Switch on <strong>Show the original</strong> and Focus Peaking, zoom to 1:1 and focus on the grain.</td></tr>
+    <tr><th>Side</th><td>With the dull side to the camera, the picture is mirrored. <strong>Photographed from the back</strong> turns it around.</td></tr>
+  </tbody></table></div>
+</section>
+<section id="film-develop">
+  <h2>Developing film</h2>
+  <p>The app takes away the film base first, then undoes the density curve of each color layer. What remains is the light of the scene, and all settings work on that, like on a normal photo.</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Film base</th><td>The clear film with its orange mask. The app looks for it by itself. If there is none in the photo, click <strong>Pick Film Base</strong> and then a clear place, for example in the first photo of the roll that shows the edge. New photos take it over.</td></tr>
+    <tr><th>Crop</th><td>Found once, when the photo is opened for the first time. <strong>Adjust Crop</strong> shows the whole photo with a frame to move, <strong>Straighten</strong> turns it by up to 10 degrees.</td></tr>
+    <tr><th>Tone</th><td>Five contrast curves from Flat to Hard, exposure in stops (EV), and sliders from -100 to 100 for parts of the brightness range. Soft highlights and soft shadows go from 0 to 100.</td></tr>
+    <tr><th>Balance</th><td><strong>Film</strong> relies on the data sheet and keeps the mood of the light. <strong>Auto</strong> makes the average of the picture grey, which helps with old, faded film. <strong>Mixed</strong> is half way. <strong>Pick Neutral Grey</strong> makes the place you click neutral.</td></tr>
+    <tr><th>Color separation</th><td>Pulls colors apart that the overlapping filters of the camera have mixed. Try 20 to 50 if colors look pale.</td></tr>
+    <tr><th>Color by brightness</th><td>Tints shadows, middle and highlights on their own. For black and white film, this is the toning.</td></tr>
+  </tbody></table></div>
+  <div class="notice"><p>The curves come from the data sheets of the makers. They describe fresh film in the right developer, and a camera sees dyes a little differently than the instruments of the makers. Take them as a good start, not as a measurement. Dust and scratches are not removed.</p></div>
+</section>
+<section id="film-roll">
+  <h2>Rolls and recipes</h2>
+  <p>Mark photos in the filmstrip with <kbd>⌘</kbd>-click or <kbd>⇧</kbd>-click, and work on them together:</p>
+  <ul>
+    <li><strong>Apply to Marked</strong> gives them the settings of the photo in the viewer. Each one keeps its own film base, brightness range and crop.</li>
+    <li><strong>Measure Marked as One Roll</strong> takes black, white and color from all of them together. A night scene stays dark next to a beach.</li>
+    <li><strong>Use for New</strong> gives the settings to the live view and to the next photos.</li>
+    <li><strong>Save</strong> keeps the settings as a recipe with a name. Click it later to use it.</li>
+  </ul>
+</section>
+<section id="film-save">
+  <h2>Saving positives</h2>
+  <p><strong>Save Positive</strong> (<kbd>⌥ ⌘ E</kbd>) writes a JPEG or a 16-bit TIFF next to the photo, with “-Positive” in its name, in full resolution and with the date and exposure of the photo. Nothing is ever overwritten. It looks like the picture in the viewer. Two files for other programs can be added:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>LUT (.cube)</th><td>The recipe as a 3D LUT. It fits a program that opens the photo with 5500 K, tint 0 and no tone curve, in sRGB. The crop is not part of it.</td></tr>
+    <tr><th>Lightroom, Camera Raw (.xmp)</th><td>The recipe as one tone curve per color, next to the RAW file, with your stars. Lightroom reads it when it imports the photo. The result is only close, because it converts colors in its own way, and it has not been tried in Lightroom yet. If there is already a file of another program, it stays as it is and the app says so.</td></tr>
+  </tbody></table></div>
+  <p>A <a href="#recording">recording on this Mac</a> always shows the film as the camera sees it.</p>
+</section>
 <section id="keys">
   <h2>Keyboard shortcuts</h2>
   <div class="scroll"><table><tbody>
@@ -455,6 +512,7 @@
     <tr><th>Previous, next photo</th><td><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd>, or <kbd>←</kbd> <kbd>→</kbd> after clicking a photo</td></tr>
     <tr><th>Select several photos</th><td><kbd>⌘</kbd>-click, <kbd>⇧</kbd>-click, <kbd>⇧ ←</kbd> <kbd>⇧ →</kbd>, all with <kbd>⌥ ⌘ A</kbd></td></tr>
     <tr><th>Rotate left, right</th><td><kbd>⇧ ⌘ [</kbd> <kbd>⇧ ⌘ ]</kbd></td></tr>
+    <tr><th>Save the positive of a film photo</th><td><kbd>⌥ ⌘ E</kbd></td></tr>
     <tr><th>Move to Trash, undo</th><td><kbd>⌘ ⌫</kbd>, or <kbd>⌫</kbd> after clicking a photo; <kbd>⌘ Z</kbd></td></tr>
     <tr><th>Open a folder</th><td><kbd>⌘ O</kbd></td></tr>
     <tr><th>Stars, clear, reject</th><td><kbd>1</kbd> to <kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd> after clicking a photo</td></tr>

@@ -1,4 +1,5 @@
 import CameraCore
+import FilmScan
 import Foundation
 import ImageIO
 import os
@@ -23,6 +24,8 @@ struct FolderRecord: Codable, Equatable {
         var turns: Int?
         /// What the file was like, to notice if it has been edited or replaced.
         var print: FilePrint?
+        /// Set for photos of film. The file itself still shows the negative.
+        var film: FilmRecipe?
     }
 
     static let currentVersion = 1
@@ -79,6 +82,7 @@ struct FoundFile: Equatable, Sendable {
     /// What the file says. Only known if it had to be read.
     var orientation: CGImagePropertyOrientation?
     var print: FilePrint?
+    var film: FilmRecipe?
     var sidecar: Sidecar?
 }
 
@@ -238,7 +242,7 @@ final class PhotoLibrary: @unchecked Sendable {
                     let sidecar = Self.rawTypes.contains(type) ? sidecars[stem].flatMap { Sidecar.read(folder.appending(path: $0)) } : nil, entry = record.files[name]
                     var file = FoundFile(url: url, kind: entry?.kind ?? (Self.movieTypes.contains(type) ? .movie : MergedName(stem) != nil ? .merged : name.hasPrefix("Still_") ? .still : .photo), date: entry?.date ?? .distantPast)
                     if let entry {
-                        (file.detail, file.shot, file.series, file.rating, file.turns, file.print) = (entry.detail, entry.shot, entry.series, entry.rating, entry.turns ?? 0, entry.print)
+                        (file.detail, file.shot, file.series, file.rating, file.turns, file.print, file.film) = (entry.detail, entry.shot, entry.series, entry.rating, entry.turns ?? 0, entry.print, entry.film)
                         file.orientation = entry.print?.orientation.flatMap(CGImagePropertyOrientation.init)
                     } else { file.date = Self.modified(url) ?? .distantPast }
                     if let sidecar { file.sidecar = .init(rating: sidecar.rating) }

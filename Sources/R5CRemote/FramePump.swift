@@ -130,9 +130,9 @@ final class FramePump: @unchecked Sendable {
     }
 
     /// Processes a frozen frame or a photo with the current settings.
-    func render(still frame: VideoFrame) throws -> FrameDelivery {
+    func render(still frame: VideoFrame, usesFilm: Bool = false) throws -> FrameDelivery {
         let (options, mode) = lock.withLock { (self.options, waveformMode) }
-        let result = try processor.process(frame, options: options, isStill: true)
+        let result = try processor.process(frame, options: options, isStill: true, usesFilm: usesFilm)
         return FrameDelivery(texture: result.texture, scopes: ScopeImages(result.scopes, mode: mode))
     }
 

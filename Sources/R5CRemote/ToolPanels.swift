@@ -40,6 +40,7 @@ struct ToolSidebar: View {
                         case .look: LookPanel(model: model)
                         case .framing: FramingPanel(model: model)
                         case .shooting: ShootingPanel(model: model)
+                        case .film: FilmPanel(model: model)
                         case .session: SessionPanel(model: model)
                         }
                     }

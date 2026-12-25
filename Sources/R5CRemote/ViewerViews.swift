@@ -10,7 +10,10 @@ struct ViewerPane: View {
     @State private var panStart: CGSize?
 
     private var look: ViewLook {
-        ViewLook(output: .monitor, settings: model.viewer, pan: model.pan, wipe: model.isComparing && model.referenceName != nil ? model.wipe : nil)
+        var settings = model.viewer
+        // Film with its dull side to the camera is seen from the back. Photos are turned around when they are developed.
+        if model.film.settings.isOn, model.film.settings.roll.isMirrored, model.viewing == .live || model.viewing == .frozen { settings.mirrored.toggle() }
+        return ViewLook(output: .monitor, settings: settings, pan: model.pan, wipe: model.isComparing && model.referenceName != nil ? model.wipe : nil)
     }
 
     var body: some View {
@@ -25,7 +28,17 @@ struct ViewerPane: View {
             }.onEnded { _ in panStart = nil })
             .onTapGesture(count: 2) { if model.hasPicture { model.viewer.zoom = model.viewer.zoom == .fit ? .full : .fit } }
             .overlay { if look.wipe != nil, let image = model.imageSize { wipeHandle(image: image) } }
-            .overlay(alignment: .topLeading) { if model.isSimulated { badge("SIMULATOR", Theme.accent) } }
+            .overlay {
+                if model.film.pick != nil || model.film.isFraming, let image = model.imageSize {
+                    GeometryReader { area in FilmOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }.coordinateSpace(.named("film"))
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: -16) {
+                    if model.isSimulated { badge("SIMULATOR", Theme.accent) }
+                    if model.showsPositive { badge("POSITIVE", Theme.text) }
+                }
+            }
             .overlay(alignment: .top) { notice }
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {

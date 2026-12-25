@@ -1,5 +1,6 @@
 import AppKit
 import CameraCore
+import FilmScan
 import Merging
 import MetalKit
 import SwiftUI
@@ -181,6 +182,66 @@ func snapshots() async throws {
     for (name, tool) in [("tool-cinema", AnyView(CinemaPanel(model: model))), ("tool-shooting", AnyView(ShootingPanel(model: photoModel))), ("tool-camera", AnyView(CameraPanel(model: photoModel)))] {
         try await panel(AnyView(VStack(spacing: 0) { tool }.frame(width: 272).background(Theme.panel).preferredColorScheme(.dark))).write(to: folder.appending(path: name + ".png"))
     }
+}
+
+/// The pictures of film scanning: R5C_SNAPSHOT=/some/folder swift test --filter filmPictures
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["R5C_SNAPSHOT"] != nil))
+func filmPictures() async throws {
+    _ = NSApplication.shared
+    let folder = URL(filePath: try #require(ProcessInfo.processInfo.environment["R5C_SNAPSHOT"]))
+    let defaults = try temporaryDefaults(), root = URL(filePath: try #require(defaults.string(forKey: "folder"))).deletingLastPathComponent().appending(path: "R5C Remote", directoryHint: .isDirectory)
+    defaults.set(root.path(percentEncoded: false), forKey: "folder")
+    let model = try AppModel(defaults: defaults)
+    let host = NSHostingView(rootView: ContentView(model: model))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.titlebarAppearsTransparent = true
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.titleVisibility = .hidden
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.close() }
+    func save(_ name: String) async throws {
+        try await Task.sleep(for: .milliseconds(900))
+        try picture(of: host, renderer: model.renderer).write(to: folder.appending(path: name + ".png"))
+    }
+
+    model.showsScopes = false
+    model.film.settings.roll = FilmRecipe(kind: .colorNegative, stock: "Kodak Portra 400")
+    model.film.settings.isOn = true
+    model.tool = .film
+    model.select(connection: .simulatedPhoto)
+    try await eventually("live") { model.isLive && model.film.liveAnalysis != nil }
+    model.film.showsOriginal = true
+    try await save("film-original")
+    model.film.showsOriginal = false
+    try await save("film-live")
+    for (index, stops) in [0, 2, -2, 1, 0].enumerated() {
+        model.set(try #require(model.setting(.shutterSpeed)), to: ["1/125", "1/100", "1/160", "1/125", "1/125"][index])
+        model.capture()
+        try await eventually("photo") { model.isIdle && model.waitingCopies == 0 && model.session.items.count { $0.kind == .photo && $0.url != nil } == index + 1 }
+        let shot = model.session.items[0].shot
+        model.show(model.session.items[0])
+        try await eventually("developed") { model.filmShot == shot && model.filmRecipe.analysis != nil }
+        model.changeFilm { $0.exposure = Double(stops) / 3; $0.contrast = 10; if index == 2 { $0.saturation = -100 } }
+    }
+    model.showsFilmstrip = true
+    let shots = model.session.groups.flatMap(\.shots)
+    model.click(shots[3])
+    try await eventually("shown") { model.filmShot == shots[3].id }
+    try await save("film-photo")
+    model.film.isFraming = true
+    try await save("film-crop")
+    model.film.isFraming = false
+    model.workspace = .grid
+    model.thumbnailWidth = 260
+    try await save("film-grid")
+    model.workspace = .viewer
+    try await panel(AnyView(VStack(spacing: 0) { FilmPanel(model: model) }.frame(width: 272).background(Theme.panel).preferredColorScheme(.dark))).write(to: folder.appending(path: "tool-film.png"))
 }
 
 /// A view on its own, in its natural size.

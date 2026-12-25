@@ -1,4 +1,5 @@
 import CameraCore
+import FilmScan
 import Monitoring
 import SwiftUI
 
@@ -229,13 +230,18 @@ struct ShotCell: View {
         .simultaneousGesture(TapGesture().onEnded { model.click(shot, modifiers: NSEvent.modifierFlags) })
         .help(help)
         .contextMenu { ShotMenu(model: model, shot: shot) }
-        .task(id: Preview(url: item.url, turns: item.turns)) { image = await Thumbnails.shared.image(for: item) }
+        .task(id: Preview(url: item.url, turns: item.turns, film: item.film)) {
+            if let source = model.filmSource(item) {
+                // A photo that cannot be developed, or a change that came too late, keeps the picture it has.
+                if let picture = await Thumbnails.shared.picture(source.url, turns: item.turns, source.recipe) { image = picture } else if image == nil, !Task.isCancelled { image = await Thumbnails.shared.image(for: item) }
+            } else { image = await Thumbnails.shared.image(for: item) }
+        }
         .accessibilityElement().accessibilityLabel("\(title), \(item.detail)\(shot.rating > 0 ? ", \(shot.rating) stars" : shot.rating < 0 ? ", rejected" : "")").accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(shot) }
     }
 
     /// The picture is loaded again when one of these changes.
-    private struct Preview: Equatable { let url: URL?, turns: Int }
+    private struct Preview: Equatable { let url: URL?, turns: Int, film: FilmRecipe? }
 
     /// “IMG_0001 RAW+JPG” says more than two entries.
     private var title: String { shot.items.count > 1 ? "\((item.name as NSString).deletingPathExtension) \(Set(shot.items.map { ($0.name as NSString).pathExtension.uppercased() }).sorted().joined(separator: "+"))" : item.name }
@@ -305,6 +311,14 @@ private struct ShotMenu: View {
         if !urls.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) } }
         ForEach(shot.items.filter { $0.url == nil }) { file in
             Button("Copy \(file.name) to This Mac") { model.copyToMac(file) }.disabled(file.state == .copying || !model.has(.fileTransfer))
+        }
+        if item.url != nil, item.kind != .movie {
+            let targets = model.targets(of: shot)
+            Divider()
+            if item.film == nil { Button("Develop as Film") { model.setFilm(targets, isFilm: true) } } else {
+                Button("Save Positive") { model.saveFilm(targets) }
+                Button("Not a Film Photo") { model.setFilm(targets, isFilm: false) }
+            }
         }
         Divider()
         PhotoActions(model: model, shots: model.targets(of: shot))

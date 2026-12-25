@@ -3,6 +3,7 @@ import AVFoundation
 import ImageIO
 import BrowserRemote
 import CameraCore
+import FilmScan
 import Merging
 import Monitoring
 import Observation
@@ -52,7 +53,7 @@ enum VideoChoice: Hashable {
 }
 
 enum Tool: String, CaseIterable, Identifiable {
-    case camera = "Camera", shooting = "Bracketing & Series", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", session = "Session"
+    case camera = "Camera", shooting = "Bracketing & Series", film = "Film Scan", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", session = "Session"
     var id: Self { self }
 
     var symbol: String {
@@ -63,6 +64,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .look: "camera.filters"
         case .framing: "rectangle.dashed"
         case .shooting: "square.stack.3d.down.right"
+        case .film: "film"
         case .session: "folder"
         }
     }
@@ -196,6 +198,16 @@ final class AppModel {
     /// Series that is being shot.
     private var runningSeries: PhotoSeries.ID?
 
+    // Film
+    let film: FilmDesk
+    @ObservationIgnored private let developer = FilmDeveloper()
+    /// The film photo in the viewer with linear values, so that every change shows at once.
+    @ObservationIgnored private var negative: (shot: UUID, item: SessionItem.ID, image: FilmImage, isLarge: Bool)?
+    @ObservationIgnored private var isDeveloping = false
+    @ObservationIgnored private var filmIsOutdated = false
+    @ObservationIgnored private var liveLookToken = 0
+    @ObservationIgnored private var isMeasuringFilm = false
+
     // Picture
     /// Size of the picture in the viewer, `nil` without one.
     private(set) var imageSize: CGSize?
@@ -214,7 +226,13 @@ final class AppModel {
     private(set) var referenceName: String?
     private(set) var luts: [LUTFile] = [] { didSet { store(luts, "luts") } }
     private(set) var activeLUT: LUTFile?
-    var options = AnalysisOptions() { didSet { store(options, "analysis"); configurePump() } }
+    var options = AnalysisOptions() {
+        didSet {
+            store(options, "analysis")
+            configurePump()
+            if options.lutStrength != oldValue.lutStrength || options.expandsRange != oldValue.expandsRange { updateLiveFilm() }
+        }
+    }
     var waveformMode = WaveformMode.parade { didSet { store(waveformMode, "waveform"); configurePump() } }
     var viewer = ViewerSettings() {
         didSet {
@@ -294,6 +312,7 @@ final class AppModel {
     @ObservationIgnored private var background: Task<Void, Never>?
     @ObservationIgnored private var lutCache: [LUTFile: (modified: Date?, lut: CubeLUT)] = [:]
     @ObservationIgnored private var lutToken = 0
+    @ObservationIgnored private var activeCube: CubeLUT?
     @ObservationIgnored private var lastLUT: LUTFile?
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var copying: Task<Void, Never>?
@@ -329,6 +348,7 @@ final class AppModel {
         session = SessionStore(defaults: defaults, trash: trash)
         network = NetworkSettings(defaults: defaults)
         takes = TakeLog(defaults: defaults)
+        film = FilmDesk(defaults.data(forKey: "film").flatMap { try? JSONDecoder().decode(FilmSettings.self, from: $0) } ?? FilmSettings())
         processor = try MonitorProcessor()
         renderer = try MonitorRenderer(processor: processor)
         pump = FramePump(processor: processor)
@@ -343,6 +363,8 @@ final class AppModel {
         bottomHeight = load("bottomHeight") ?? bottomHeight
         luts = load("luts") ?? luts
         project = load("project") ?? project
+        film.onSettings = { [weak self] old in self?.filmChanged(old) }
+        film.onView = { [weak self] in self?.filmViewChanged() }
         configurePump()
     }
 
@@ -549,6 +571,7 @@ final class AppModel {
         // While the shutter is open or the release is held, the camera sends no picture.
         let stalled = isLive && isIdle && (pump.timeSinceNewestFrame ?? .zero) > Self.stallLimit
         if isStalled != stalled { isStalled = stalled }
+        measureLiveFilm()
     }
 
     private func checkDisk() async {
@@ -706,7 +729,7 @@ final class AppModel {
             if connected.mode == .video {
                 configureSimulator()
                 watch(backend)
-            }
+            } else { await putFilmInSimulator() }
             // USB live view is unconfirmed for the R5 C, so there it only starts on request.
             if connected.capabilities.contains(.liveView) && video == .none && !choice.isHardware {
                 video = .backend
@@ -770,6 +793,8 @@ final class AppModel {
         if isStalled { isStalled = false }
         if let clean = delivery.clean { renderer.show(clean: clean) }
         if let rate = delivery.framesPerSecond { framesPerSecond = rate }
+        // The first look at the film does not wait for the next second.
+        if film.settings.isOn, film.liveAnalysis == nil { measureLiveFilm() }
         if viewing == .live { show(delivery) }
     }
 
@@ -836,6 +861,11 @@ final class AppModel {
             guard token == stillToken else { return }
             // The orientation may have been corrected meanwhile.
             let turns = session.items.first { $0.id == item.id }?.turns ?? item.turns
+            if session.items.first(where: { $0.id == item.id })?.film != nil {
+                shownTurns = turns
+                if await !showFilm(item, turns: turns, token: token), token == stillToken { cannotDisplay(item) }
+                return
+            }
             let frame = await Self.load(url, maxPixelSize: viewer.zoom == .fit ? Self.previewSize : Self.fullSize, turns: turns)
             guard token == stillToken else { return }
             shownTurns = turns
@@ -1060,6 +1090,8 @@ final class AppModel {
         stopPlayback()
         stillToken += 1
         still = nil
+        negative = nil
+        film.isFraming = false
         viewing = .live
         pump.setPaused(false)
         pump.releaseStill()
@@ -1073,11 +1105,11 @@ final class AppModel {
     /// Saves the current picture with the LUT but without aids, and makes it the reference for comparisons.
     func grabStill() {
         guard let frame = still ?? pump.newestFrame else { return }
-        let processor = processor, look = AnalysisOptions(lutStrength: options.lutStrength, expandsRange: options.expandsRange)
+        let processor = processor, look = AnalysisOptions(lutStrength: options.lutStrength, expandsRange: options.expandsRange), usesFilm = still == nil || viewing == .frozen
         Task {
             do {
                 let picture = try await Task.detached(priority: .userInitiated) {
-                    PixelFrame(try processor.process(frame, options: look, isStill: true).texture)
+                    PixelFrame(try processor.process(frame, options: look, isStill: true, usesFilm: usesFilm).texture)
                 }.value
                 let url = try session.destination(for: "Still_\(Self.timestamp).png")
                 defer { session.release(url) }
@@ -1101,7 +1133,13 @@ final class AppModel {
         guard let url = item.url else { return }
         let turns = item.turns
         Task {
-            guard let picture = await Task.detached(priority: .userInitiated, operation: { PixelFrame.load(url, maxPixelSize: 4096, turns: turns) }).value else {
+            let source = filmSource(item), developer = developer
+            guard let picture = await Task.detached(priority: .userInitiated, operation: { () -> PixelFrame? in
+                guard let source else { return PixelFrame.load(url, maxPixelSize: 4096, turns: turns) }
+                guard let image = try? developer.load(source.url, turns: turns, maxPixelSize: 4096) else { return nil }
+                let ready = FilmAnalyzer.prepare(source.recipe, image)
+                return image.framed(ready.frame, mirrored: ready.isMirrored).developed(FilmModel(ready))
+            }).value else {
                 cannotDisplay(item)
                 return
             }
@@ -1120,7 +1158,7 @@ final class AppModel {
     private static let fullSize = 16384
 
     private func loadFullPhotoIfNeeded() {
-        guard viewer.zoom != .fit, case .item(let id) = viewing, let still, max(still.width, still.height) == Self.previewSize,
+        guard viewer.zoom != .fit, case .item(let id) = viewing, let still, negative.map({ $0.item == id && !$0.isLarge }) ?? false || max(still.width, still.height) == Self.previewSize,
               let item = session.items.first(where: { $0.id == id }) else { return }
         load(item)
     }
@@ -1146,9 +1184,10 @@ final class AppModel {
         }
         isRenderingStill = true
         stillIsOutdated = false
-        let token = stillToken, pump = pump
+        // A frozen live view is still a negative. Photos have been developed already.
+        let token = stillToken, pump = pump, usesFilm = viewing == .frozen
         Task {
-            let result = await Task.detached(priority: .userInitiated) { Result { try pump.render(still: frame) } }.value
+            let result = await Task.detached(priority: .userInitiated) { Result { try pump.render(still: frame, usesFilm: usesFilm) } }.value
             isRenderingStill = false
             if token == stillToken {
                 switch result {
@@ -1164,6 +1203,314 @@ final class AppModel {
         pump.configure(options: options, waveformMode: waveformMode)
         renderStill()
     }
+
+    // MARK: - Film
+
+    /// The photo of film in the viewer, which the Film Scan tool works on.
+    var filmShot: UUID? {
+        guard case .item(let id) = viewing, let item = session.items.first(where: { $0.id == id }), item.film != nil else { return nil }
+        return item.shot
+    }
+
+    /// What the viewer shows is not what the camera saw.
+    var showsPositive: Bool {
+        guard !film.showsOriginal else { return false }
+        return filmShot != nil || film.settings.isOn && film.liveBase != nil && hasPicture && (viewing == .live || viewing == .frozen)
+    }
+
+    /// Recipe of the photo in the viewer, or else of the live view and new photos.
+    var filmRecipe: FilmRecipe {
+        guard let shot = filmShot else { return film.settings.roll }
+        return session.items.first { $0.shot == shot }?.film ?? film.settings.roll
+    }
+
+    /// Changes the photo in the viewer, or else the live view and new photos.
+    func changeFilm(_ change: (inout FilmRecipe) -> Void) {
+        let old = filmRecipe
+        var new = old
+        change(&new)
+        guard new != old else { return }
+        // On another film, the same density is another exposure.
+        if new.kind != old.kind { (new.stock, new.base, new.analysis) = (new.film.id, nil, nil) } else if new.stock != old.stock { new.analysis = nil }
+        if let shot = filmShot {
+            session.setFilm([shot]) { _ in new }
+            developAgain()
+        } else { film.settings.roll = new }
+    }
+
+    /// RAW if there is one, because a JPEG has lost most of what is in the dense parts of a negative.
+    func filmSource(_ item: SessionItem) -> (url: URL, recipe: FilmRecipe)? {
+        let files = session.items.filter { $0.shot == item.shot && $0.url != nil }
+        guard let file = files.first(where: \.isRAW) ?? files.first(where: { $0.id == item.id }) ?? files.first, let url = file.url, let recipe = file.film ?? item.film else { return nil }
+        return (url, recipe)
+    }
+
+    /// Fit is quick, and 1:1 shows the grain without needing a gigabyte.
+    private static let filmPreviewSize = 2400, filmLargeSize = 6000
+
+    private func showFilm(_ item: SessionItem, turns: Int, token: Int) async -> Bool {
+        guard let source = filmSource(item) else { return false }
+        let developer = developer, isLarge = viewer.zoom != .fit, size = isLarge ? Self.filmLargeSize : Self.filmPreviewSize
+        guard let image = await Task.detached(priority: .userInitiated, operation: { try? developer.load(source.url, turns: turns, maxPixelSize: size) }).value else { return false }
+        guard token == stillToken else { return true }
+        negative = (item.shot, item.id, image, isLarge)
+        guard let frame = await develop(image, item.shot), token == stillToken else { return true }
+        present(still: frame, as: .item(item.id))
+        return true
+    }
+
+    /// Measures what is missing, notes it with the photo and returns the picture for the viewer.
+    private func develop(_ image: FilmImage, _ shot: UUID) async -> VideoFrame? {
+        guard let recipe = session.items.first(where: { $0.shot == shot })?.film else { return nil }
+        let isWhole = film.showsWholePhoto, isOriginal = film.showsOriginal
+        let (ready, frame) = await Task.detached(priority: .userInitiated) { () -> (FilmRecipe, VideoFrame?) in
+            let ready = FilmAnalyzer.prepare(recipe, image), frame = isWhole ? FilmFrame(angle: ready.frame.angle) : ready.frame
+            let part = image.framed(frame, mirrored: ready.isMirrored)
+            return (ready, try? VideoFrame(isOriginal ? part.original : part.developed(FilmModel(ready))))
+        }.value
+        // Only what was measured, and only if nobody has changed the recipe meanwhile.
+        if ready != recipe { session.setFilm([shot]) { $0.film == recipe ? ready : $0.film } }
+        return frame
+    }
+
+    /// Shows the photo with its new recipe. Changes made meanwhile lead to exactly one more pass.
+    private func developAgain() {
+        guard case .item(let id) = viewing, let negative, negative.item == id else { return }
+        guard !isDeveloping else {
+            filmIsOutdated = true
+            return
+        }
+        isDeveloping = true
+        filmIsOutdated = false
+        Task {
+            let frame = await develop(negative.image, negative.shot)
+            isDeveloping = false
+            if let frame, viewing == .item(id), self.negative?.item == id {
+                still = frame
+                renderStill()
+            }
+            if filmIsOutdated { developAgain() }
+        }
+    }
+
+    private func filmViewChanged() {
+        if film.isFraming, filmShot == nil { film.isFraming = false }
+        developAgain()
+        updateLiveFilm()
+    }
+
+    private func filmChanged(_ old: FilmSettings) {
+        store(film.settings, "film")
+        let new = film.settings
+        if new.roll.kind != old.roll.kind || new.isOn != old.isOn { film.forgetLive() } else if new.roll.stock != old.roll.stock { film.liveAnalysis = nil }
+        if new.isOn != old.isOn || new.roll.stock != old.roll.stock || new.roll.kind != old.roll.kind {
+            Task {
+                await putFilmInSimulator()
+                measureLiveFilm()
+            }
+        } else { measureLiveFilm() }
+        updateLiveFilm()
+    }
+
+    /// The simulator has a negative on its light table as soon as somebody wants to scan one.
+    private func putFilmInSimulator() async {
+        guard mode == .photo, let simulator = camera as? SimulatedCamera else { return }
+        await simulator.setFilm(film.settings.isOn ? film.settings.roll.film.simulated : nil)
+    }
+
+    private func updateLiveFilm() {
+        liveLookToken += 1
+        let token = liveLookToken, settings = film.settings
+        guard settings.isOn, !film.showsOriginal, let base = film.liveBase, let analysis = film.liveAnalysis else {
+            try? processor.setFilm(nil)
+            if viewing == .frozen { renderStill() }
+            return
+        }
+        let recipe = settings.roll, lut = activeCube, strength = options.lutStrength, processor = processor
+        Task {
+            let look = await Task.detached(priority: .userInitiated) { LiveFilm.look(recipe, base: base, analysis: analysis, then: lut, strength: strength) }.value
+            guard token == liveLookToken else { return }
+            do { try processor.setFilm(look, measuresResult: settings.measuresPositive) } catch { report(error) }
+            if viewing == .frozen { renderStill() }
+        }
+    }
+
+    /// Follows the film on the table about once per second.
+    private func measureLiveFilm() {
+        guard film.settings.isOn, isLive, !isMeasuringFilm, viewing == .live || viewing == .frozen && film.liveBase == nil, !film.holdsLive || film.liveAnalysis == nil, let frame = pump.newestFrame else { return }
+        isMeasuringFilm = true
+        let recipe = film.settings.roll, base = film.liveBase, keeps = film.isLiveBasePicked, last = film.liveAnalysis, expands = options.expandsRange
+        Task {
+            let result = await Task.detached(priority: .utility) { LiveFilm.measure(frame, recipe, base: base, keepsBase: keeps, last: last, expandsRange: expands) }.value
+            isMeasuringFilm = false
+            guard let result, film.settings.isOn, film.settings.roll.stock == recipe.stock, film.settings.roll.kind == recipe.kind, film.isLiveBasePicked == keeps else { return }
+            guard film.liveBase != result.base || film.liveAnalysis != result.analysis else { return }
+            (film.liveBase, film.liveAnalysis) = (result.base, result.analysis)
+            updateLiveFilm()
+        }
+    }
+
+    /// A click in the viewer while a place is being picked. `x` and `y` run from 0 to 1 over the picture on the screen.
+    func pickFilm(x: Double, y: Double) {
+        guard let pick = film.pick else { return }
+        let x = viewer.mirrored ? 1 - x : x, y = viewer.upsideDown ? 1 - y : y
+        if let shot = filmShot, let negative, negative.shot == shot {
+            let recipe = filmRecipe, image = negative.image.framed(pick == .base ? FilmFrame(angle: recipe.frame.angle) : recipe.frame, mirrored: recipe.isMirrored), light = image.average(x: x, y: y)
+            film.pick = nil
+            changeFilm { recipe in
+                if pick == .base {
+                    recipe.base = (0..<3).map { Double(max(1e-5, light[$0])) }
+                    recipe.analysis = nil
+                } else { (recipe.temperature, recipe.tint) = FilmAnalyzer.neutral(light, recipe) }
+            }
+            // The clear film of one frame counts for the whole roll.
+            if pick == .base, film.settings.roll.stock == filmRecipe.stock { film.settings.roll.base = filmRecipe.base }
+        } else if let sample = (still ?? pump.newestFrame)?.sample(maxPixelSize: 960, expandsRange: options.expandsRange) {
+            let light = FilmImage(sample).average(x: film.settings.roll.isMirrored ? 1 - x : x, y: y)
+            film.pick = nil
+            if pick == .base {
+                (film.liveBase, film.isLiveBasePicked, film.liveAnalysis) = ((0..<3).map { Double(max(1e-5, light[$0])) }, true, nil)
+                updateLiveFilm()
+                measureLiveFilm()
+            } else {
+                let white = FilmAnalyzer.neutral(light, film.settings.roll, base: film.liveBase, analysis: film.liveAnalysis)
+                changeFilm { ($0.temperature, $0.tint) = white }
+            }
+        }
+    }
+
+    /// Treats ordinary photos as film, or makes them ordinary again.
+    func setFilm(_ shots: Set<UUID>, isFilm: Bool) {
+        let recipe = film.newPhoto
+        session.setFilm(shots) { isFilm ? $0.film ?? recipe : nil }
+        if case .item(let id) = viewing, let item = session.items.first(where: { $0.id == id }), shots.contains(item.shot) {
+            film.isFraming = false
+            negative = nil
+            load(item)
+        }
+    }
+
+    /// The settings of the photo in the viewer for all marked ones. What was measured in each photo stays.
+    func applyFilmToMarked() {
+        let recipe = filmRecipe, shown = filmShot, others = chosen.subtracting(shown.map { [$0] } ?? [])
+        session.setFilm(others) { ($0.film ?? film.newPhoto).adjusted(like: recipe) }
+        status = "Settings applied to \(others.count) photo\(others.count == 1 ? "" : "s")"
+        developAgain()
+    }
+
+    func useFilmForNewPhotos() {
+        var recipe = filmRecipe
+        (recipe.frame, recipe.findsFrame) = (.full, false)
+        film.settings.roll = recipe
+        status = "The live view and new photos use these settings now"
+    }
+
+    /// Black, white and color from all marked frames together, so that they look like one roll.
+    func analyzeRoll() {
+        let shots = session.shots(chosen).filter { $0.lead.film != nil }
+        guard shots.count > 1 else { return report(CameraError.deviceFailure("Mark at least two photos of the same roll first.")) }
+        let sources = shots.compactMap { shot in filmSource(shot.lead).map { (id: shot.id, url: $0.url, recipe: $0.recipe, turns: shot.lead.turns) } }, developer = developer, stock = filmRecipe.stock
+        status = "Measuring \(sources.count) frames"
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { () -> [(id: UUID, recipe: FilmRecipe)] in
+                sources.compactMap { source in
+                    guard source.recipe.stock == stock, let image = try? developer.load(source.url, turns: source.turns, maxPixelSize: 600) else { return nil }
+                    return (source.id, FilmAnalyzer.prepare(source.recipe, image))
+                }
+            }.value
+            guard found.count > 1, let roll = FilmAnalysis.roll(found.compactMap(\.recipe.analysis)) else { return report(CameraError.deviceFailure("Only photos on the same film can be measured together.")) }
+            let ready = Dictionary(found.map { ($0.id, $0.recipe) }, uniquingKeysWith: { first, _ in first })
+            session.setFilm(Set(ready.keys)) { item in
+                guard var recipe = item.film else { return nil }
+                (recipe.base, recipe.analysis) = (recipe.base ?? ready[item.shot]?.base, roll)
+                return recipe
+            }
+            film.settings.roll.analysis = roll
+            status = "\(found.count) frames share black, white and color now"
+            developAgain()
+        }
+    }
+
+    // MARK: - Saving film
+
+    /// Saves finished pictures next to the photos. RAW files stay as they are.
+    func saveFilm(_ shots: Set<UUID>) {
+        let chosen = session.shots(shots).filter { $0.lead.film != nil && $0.lead.url != nil }
+        guard !chosen.isEmpty else { return report(CameraError.deviceFailure("These photos are not marked as film, or they are not on this Mac.")) }
+        let settings = film.settings
+        do {
+            var parts: [(url: URL, turns: Int, recipe: FilmRecipe, output: URL)] = []
+            for shot in chosen {
+                guard let source = filmSource(shot.lead) else { continue }
+                parts.append((source.url, shot.lead.turns, source.recipe, try session.destination(for: source.url.deletingPathExtension().lastPathComponent + "-Positive." + settings.export.format.fileExtension, in: source.url.deletingLastPathComponent(), sharing: SessionStore.mergedTypes)))
+            }
+            let release = { @MainActor [session] in for part in parts { session.release(part.output) } }
+            if let first = parts.first, let free = freeSpace(first.output.deletingLastPathComponent()) {
+                let size = Self.pixelSize(of: first.url), needed = Int64(size.width * size.height * parts.count) * (settings.export.format == .jpeg ? 2 : 8)
+                guard free > needed + Self.reservedBytes else {
+                    release()
+                    return report(CameraError.deviceFailure("There is not enough space for \(parts.count) picture\(parts.count == 1 ? "" : "s"). Free some space, or save them as JPEG."))
+                }
+            }
+            // Settings for Lightroom belong next to the RAW file, and nothing is ever written to a card.
+            let cards = session.cards
+            let developer = developer, work = parts, title = parts.count == 1 ? "Saving positive" : "Saving \(parts.count) positives", skipped = OSAllocatedUnfairLock(initialState: 0)
+            let partial: @Sendable (URL) -> URL = { $0.deletingPathExtension().appendingPathExtension("part").appendingPathExtension($0.pathExtension) }
+            merges.add(.init(title: title, photos: parts.map(\.url)) { progress in
+                for (index, part) in work.enumerated() {
+                    try Task.checkCancellation()
+                    var recipe = part.recipe
+                    if recipe.base == nil || recipe.analysis == nil || recipe.findsFrame { recipe = FilmAnalyzer.prepare(recipe, try developer.load(part.url, turns: part.turns, maxPixelSize: 2400)) }
+                    try? FileManager.default.removeItem(at: partial(part.output))
+                    do {
+                        try developer.develop(part.url, turns: part.turns, recipe, to: partial(part.output), settings.export) { progress((Double(index) + $0) / Double(work.count)) }
+                        try FileManager.default.moveItem(at: partial(part.output), to: part.output)
+                    } catch {
+                        try? FileManager.default.removeItem(at: partial(part.output))
+                        throw error
+                    }
+                    if settings.writesLUT {
+                        let lut = CubeLUT(size: 65, rgba: FilmModel(recipe).table(size: 65)), name = part.output.deletingPathExtension().lastPathComponent
+                        try Data(lut.text(title: name, comments: ["R5C Remote, \(recipe.film.title)", "For the photo with 5500 K, tint 0 and no tone curve, in sRGB"]).utf8).write(to: part.output.deletingPathExtension().appendingPathExtension("cube"), options: .atomic)
+                    }
+                    if settings.writesCameraRaw, PhotoLibrary.rawTypes.contains(part.url.pathExtension.lowercased()) {
+                        let url = Sidecar.url(for: part.url), known = Sidecar.read(url)
+                        if !cards.contains(part.url.folderPath), Sidecar.isFree(url) { try Data(CameraRaw.sidecar(recipe, rating: known?.rating ?? 0, orientation: known?.orientation).utf8).write(to: url, options: .atomic) } else { skipped.withLock { $0 += 1 } }
+                    }
+                }
+            } finish: { [weak self] result in
+                release()
+                self?.savedFilm(result, parts.map { ($0.output, $0.recipe) }, skipped: skipped.withLock { $0 })
+            })
+            status = title
+            updateActivity()
+        } catch { report(error) }
+    }
+
+    private func savedFilm(_ result: Result<Void, any Error>, _ outputs: [(url: URL, recipe: FilmRecipe)], skipped: Int) {
+        defer { updateActivity() }
+        // After an error or a stop, everything that is complete stays.
+        let saved = outputs.filter { FileManager.default.fileExists(atPath: $0.url.filePath) }
+        for output in saved { session.add(.merged, name: output.url.lastPathComponent, detail: "Positive from film · \(output.recipe.film.title)", state: .onMac(output.url)) }
+        switch result {
+        case .success: status = "Saved \(saved.count == 1 ? saved[0].url.lastPathComponent : "\(saved.count) positives")" + (skipped > 0 ? ". No Lightroom settings for \(skipped) photo\(skipped == 1 ? "" : "s"), because there is an XMP file of another program or the photo is on a card" : "")
+        case .failure(is CancellationError): status = "Saving stopped after \(saved.count) of \(outputs.count)"
+        case .failure(let error): report(error)
+        }
+    }
+
+    func saveFilmRecipe(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var recipe = filmRecipe
+        // Only what suits other photos too.
+        (recipe.base, recipe.analysis, recipe.frame, recipe.findsFrame) = (nil, nil, .full, false)
+        film.settings.saved.removeAll { $0.name == name }
+        film.settings.saved.append(SavedFilmRecipe(name: name, recipe: recipe))
+        status = "Saved the recipe “\(name)”"
+    }
+
+    func applyFilmRecipe(_ saved: SavedFilmRecipe) { changeFilm { $0 = $0.adjusted(like: saved.recipe) } }
 
     // MARK: - Recording on the Mac
 
@@ -1565,6 +1912,7 @@ final class AppModel {
             let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < nameLifetime ? $0 : nil }
             let id = session.add(.photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
                                  state: copies ? .copying : .onCard)
+            if known == nil, film.settings.isOn, mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
             if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }
             if copies { copy(file, id: id) }
         }
@@ -2000,6 +2348,8 @@ final class AppModel {
             guard token == lutToken else { return true }
             try processor.setLUT(lut)
             activeLUT = file
+            activeCube = lut
+            updateLiveFilm()
             if let file { lastLUT = file }
             renderStill()
             return true

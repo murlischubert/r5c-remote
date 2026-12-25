@@ -22,6 +22,7 @@ public actor SimulatedCamera: CameraBackend {
     private static let liveScene = StudioScene(width: 960, height: 540)
     private static let photoScene = StudioScene(width: 1440, height: 960)
     private var frameCount = 0
+    private var film: SimulatedFilm?
     /// Set on the body of a real camera, not over the network.
     private var curve = SignalCurve.canonLog3
     private var frameRate = 25.0
@@ -42,6 +43,9 @@ public actor SimulatedCamera: CameraBackend {
         displayName = mode == .photo ? "Simulated R5 C (Photo)" : "Simulated R5 C (Video with WFT-R10)"
         table = mode == .photo ? Self.photoSettings : CinemaValues.settings(curve: .canonLog3, frameRate: 25)
     }
+
+    /// Puts film on a light table in front of the camera, or takes it away again.
+    public func setFilm(_ film: SimulatedFilm?) { self.film = film }
 
     /// Plays the part of the menus on the camera body.
     public func setOnBody(frameRate: Double, curve: SignalCurve) {
@@ -259,7 +263,7 @@ public actor SimulatedCamera: CameraBackend {
         case "Flash": SIMD3(0.95, 1, 1.03)
         default: SIMD3(repeating: 1)
         }
-        return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973)
+        return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973, film: film)
     }
 
     private static let photoSettings = [

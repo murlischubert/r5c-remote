@@ -1,5 +1,6 @@
 import AppKit
 import CameraCore
+import FilmScan
 import ImageIO
 import Monitoring
 import Observation
@@ -32,10 +33,12 @@ struct SessionItem: Identifiable, Equatable {
     /// One to five stars, 0 without a rating, -1 for rejected.
     var rating = 0
     /// Quarter turns clockwise, in addition to what the file says.
-    var turns = 0
+    var turns = 0 { didSet { if turns != oldValue, let film { self.film?.frame = film.frame.turned(turns - oldValue) } } }
     /// What the file says, once it has been read.
     var orientation: CGImagePropertyOrientation?
     var print: FilePrint?
+    /// How the film in the photo is turned into a picture, `nil` for ordinary photos. The same for all files of one photo.
+    var film: FilmRecipe?
     /// Was already there when the folder was opened.
     var isFromDisk = false
     private(set) var folder: String?
@@ -187,7 +190,7 @@ final class SessionStore {
         item.series = series
         if let shot {
             item.shot = shot
-            if let other = items.first(where: { $0.shot == shot }) { (item.rating, item.turns) = (other.rating, other.turns) }
+            if let other = items.first(where: { $0.shot == shot }) { (item.rating, item.turns, item.film) = (other.rating, other.turns, other.film) }
         }
         // What is made from photos of another day belongs to them, not to this session.
         item.isFromDisk = kind != .photo && series != nil && !items.contains { $0.series == series && !$0.isFromDisk }
@@ -421,7 +424,7 @@ final class SessionStore {
                 if series[id] == nil { series[id] = PhotoSeries(id: id, kind: entry.kind, start: entry.start) }
                 item.series = id
             }
-            (item.rating, item.turns, item.orientation, item.print, item.isFromDisk) = (file.rating ?? 0, file.turns, file.orientation, file.print, true)
+            (item.rating, item.turns, item.orientation, item.print, item.film, item.isFromDisk) = (file.rating ?? 0, file.turns, file.orientation, file.print, file.film, true)
             if let sidecar = file.sidecar { sidecars[item.shot] = sidecar }
             new.append(item)
         }
@@ -460,7 +463,7 @@ final class SessionStore {
         guard let url = item.url, let folder = item.folder, !cards.contains(folder) else { return }
         for id in [item.shot, item.series].compactMap(\.self) where owners[id] == nil { owners[id] = folder }
         let name = url.lastPathComponent, series = item.series.flatMap { self.series[$0] }, id = series.map { recorded[$0.id] ?? $0.id }
-        let entry = FolderRecord.File(kind: item.kind, date: item.date, detail: item.detail, shot: recorded[item.shot] ?? item.shot, series: id, rating: item.rating == 0 ? nil : item.rating, turns: item.turns == 0 ? nil : item.turns, print: item.print)
+        let entry = FolderRecord.File(kind: item.kind, date: item.date, detail: item.detail, shot: recorded[item.shot] ?? item.shot, series: id, rating: item.rating == 0 ? nil : item.rating, turns: item.turns == 0 ? nil : item.turns, print: item.print, film: item.film)
         library.change(folder) { record in
             record.files[name] = entry
             if let series, let id { record.series[id.uuidString] = .init(kind: series.kind, start: series.start) }
@@ -500,7 +503,8 @@ final class SessionStore {
         change(shots) { item in
             guard item.kind != .movie else { return }
             if item.orientation == nil, item.isRAW, let url = item.url { item.orientation = PhotoFacts(url)?.orientation }
-            item.turns = ((item.turns + turns) % 4 + 4) % 4
+            // A mirrored photo turns the other way round.
+            item.turns = ((item.turns + (item.film?.isMirrored == true ? -turns : turns)) % 4 + 4) % 4
         }
     }
 
@@ -513,6 +517,20 @@ final class SessionStore {
             body(&changed[index])
             guard changed[index] != old else { continue }
             writeSidecar(changed[index], isTurned: changed[index].turns != old.turns)
+            record(changed[index])
+        }
+        items = changed
+    }
+
+    /// Sets how photos of film are developed, or makes them ordinary photos again with `nil`. Only the record of the folder changes.
+    func setFilm(_ shots: Set<UUID>, _ recipe: (SessionItem) -> FilmRecipe?) {
+        guard !shots.isEmpty else { return }
+        edits += 1
+        var changed = items
+        for index in changed.indices where shots.contains(changed[index].shot) && changed[index].kind != .movie {
+            let new = recipe(changed[index])
+            guard new != changed[index].film else { continue }
+            changed[index].film = new
             record(changed[index])
         }
         items = changed
@@ -617,6 +635,7 @@ final class SessionStore {
     private nonisolated static func companions(of url: URL) -> [URL] {
         let type = url.pathExtension.lowercased(), base = url.deletingPathExtension()
         let names: [URL] = PhotoLibrary.rawTypes.contains(type) ? [base.appendingPathExtension("xmp")] : ["tif", "jpg"].contains(type) && MergedName(base.lastPathComponent)?.kind == .bracket ? [base.appendingPathExtension("exr")] : []
+            + (["tif", "jpg"].contains(type) && base.lastPathComponent.contains("-Positive") ? [base.appendingPathExtension("cube")] : [])
         return names.filter { FileManager.default.fileExists(atPath: $0.filePath) }
     }
 
@@ -794,6 +813,13 @@ enum Sidecar {
     }
 
     static func url(for photo: URL) -> URL { photo.deletingPathExtension().appendingPathExtension("xmp") }
+
+    /// There is no file yet, or it only has what this app wrote, so nothing of another program would be lost.
+    static func isFree(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.filePath) else { return true }
+        guard let existing = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        return text(content(existing)) == existing || existing.contains(#"xmp:CreatorTool="R5C Remote""#) && existing.contains("crs:ToneCurvePV2012Red")
+    }
 
     /// `nil` without a readable file.
     static func read(_ url: URL) -> Content? { (try? String(contentsOf: url, encoding: .utf8)).map(content) }

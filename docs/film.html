@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan film: R5C Remote for the Canon EOS R5 C</title>
+<meta name="description" content="Photograph negatives and slides on a light table with the EOS R5 C. R5C Remote shows the negative as a positive in the live view, and develops it with the curves of the film.">
+<link rel="canonical" href="https://murlischubert.github.io/r5c-remote/film.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="R5C Remote">
+<meta property="og:url" content="https://murlischubert.github.io/r5c-remote/film.html">
+<meta property="og:title" content="Scan film with R5C Remote">
+<meta property="og:description" content="The live view shows your negative as a positive, and every photo is developed with the curves of its film.">
+<meta property="og:image" content="https://murlischubert.github.io/r5c-remote/img/film-live.webp">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap"><a class="name" href="index.html"><img src="img/icon.png" alt="">R5C Remote</a><a class="wide" href="index.html#features">Features</a><a class="wide" href="index.html#functions">All functions</a><a class="wide" href="movies.html">Movies</a><a href="film.html" aria-current="page">Scan film</a><a href="help/index.html">Help</a><a class="wide" href="https://github.com/murlischubert/r5c-remote">GitHub</a><a class="button main small" href="index.html#download">Download</a></div></header>
+<main class="wrap" id="main">
+  <div class="intro">
+    <h1>Negative on the table.<span>Positive on the screen.</span></h1>
+    <p>Put your film on a light table and the EOS R5 C on a copy stand. The live view shows the negative as a finished picture, in the right colors, before you press the release. Every photo is then developed with the curves of its film, and the RAW file is never changed.</p>
+    <div class="states">
+      <div><h3>Color and black &amp; white negatives</h3><p>With the density curves of 22 films, and a general profile for all others</p><span class="mark built">New, not yet tried with real film</span></div>
+      <div><h3>Slides</h3><p>White from the clear film, and the blue cast of Kodachrome taken out</p><span class="mark built">New, not yet tried with real film</span></div>
+      <div><h3>For other programs</h3><p>JPEG, 16-bit TIFF, .cube LUT, and settings for Lightroom</p><span class="mark built">New, not yet tried in Lightroom</span></div>
+    </div>
+  </div>
+
+  <section class="part" id="live">
+    <div class="split">
+      <div><h3>What the camera sees</h3><p>Everything is the wrong way round, and orange on top of it. Judging a picture like this takes years of practice.</p></div>
+      <img class="shot" src="img/film-original.webp" width="2400" height="1500" loading="lazy" alt="The simulated negative as the camera sees it, dark where the scene was bright, under an orange mask.">
+    </div>
+    <div class="split">
+      <div><h3>What you see</h3><p>The same live view in the same second. The app measures the clear film and the range of the picture about once per second, so the next frame is right as soon as it lies on the table. Focus, framing and dust are easy to check, and <strong>Show the original</strong> brings back the negative at any time.</p><p class="dim">Both pictures come from the simulator, which puts its studio set on film. Try it without a camera.</p></div>
+      <img class="shot" src="img/film-live.webp" width="2400" height="1500" loading="lazy" alt="The same live view as a positive, with natural colors, and the Film Scan tool on the left.">
+    </div>
+  </section>
+
+  <section class="part" id="color">
+    <div class="lead"><h2>Color that starts with the film</h2><p>Turning a negative around is easy. Getting its colors right is not, because each of its three layers answers to light in its own way.</p></div>
+    <div class="cards">
+      <div><h3>1. The mask goes first</h3><p>The clear film between the frames holds the orange mask and the color of your light. The app measures it and takes both out of every pixel.</p></div>
+      <div><h3>2. The curves of the film</h3><p>For every layer, the app knows from the data sheet how much light leads to which density. It goes that way back, to the light in the scene.</p></div>
+      <div><h3>3. Your picture</h3><p>Grey is now grey from the shadows to the highlights, and a sunset is still warm. Exposure, contrast and color work on the positive, like with any photo.</p></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Kind</th><th>Films with their own curves</th></tr></thead>
+      <tbody>
+        <tr><th>Color negative</th><td>Kodak Portra 160, 400, 800, Ektar 100, Gold 200, UltraMax 400, Vision3 250D. Fujifilm C200, Superia X-TRA 400, Pro 400H. Agfa Optima 100, 200, 400, Portrait 160, Ultra 100, Vista 100, 200, 400, 800. A general profile for all others.</td></tr>
+        <tr><th>Black &amp; white</th><td>Kodak Tri-X 400, Agfa APX 100, 400. A general profile for all others.</td></tr>
+        <tr><th>Slide</th><td>Kodak Ektachrome E100, Kodachrome. A general profile for all others.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="dim">The curves are read from the published data sheets. They describe fresh film in the right developer, measured with the filters of a densitometer. A camera has other filters, and old film fades. So a known film is a good start, and Auto balance, Pick Neutral Grey and Color separation do the rest.</p>
+  </section>
+
+  <section class="part" id="roll">
+    <div class="split">
+      <div><h3>One roll, one look</h3><p>New photos are cropped to the frame and developed by themselves. Set one of them the way you like it, mark the others and press <strong>Apply to Marked</strong>. Or measure all marked frames as one roll, so a dark scene stays dark next to a bright one. Keep what works as a recipe with a name.</p></div>
+      <img class="shot" src="img/film-photo.webp" width="2400" height="1500" loading="lazy" alt="A developed negative in the viewer, with the settings of the tool on the left and the other frames of the roll as positives in the filmstrip.">
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>What you can save</th><th>What it is for</th></tr></thead>
+      <tbody>
+        <tr><th>JPEG, 16-bit TIFF</th><td>The finished picture in full resolution, in sRGB, Display P3 or Adobe RGB. It looks exactly like in the viewer.</td></tr>
+        <tr><th>LUT (.cube)</th><td>The recipe as a 3D LUT with 65 steps, for programs that open the photo without a tone curve.</td></tr>
+        <tr><th>Lightroom, Camera Raw (.xmp)</th><td>The recipe as one tone curve per color, next to the RAW file. It is an approximation, because those programs convert colors in their own way, and it has not been compared in Lightroom yet. Files of other programs are never replaced.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="part" id="limits">
+    <div class="lead"><h2>Good to know</h2></div>
+    <ul class="plain">
+      <li>Everything here has been tested with the simulator and with calculated RAW files, but not with real film yet. <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">Tell us how your films turn out.</a></li>
+      <li>There is no automatic removal of dust. Scanners do that with infrared light, which a camera does not see. A blower before every frame helps most.</li>
+      <li>Recordings on this Mac show the film as the camera sees it, not the positive.</li>
+    </ul>
+    <div class="actions" style="margin-top:28px"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="help/index.html#film">Read the manual</a></div>
+  </section>
+</main>
+<footer><div class="wrap">
+  <p>Made by <a href="https://github.com/murlischubert">murlischubert</a>. Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc. The names of films belong to their makers.</p>
+  <p><a href="https://github.com/murlischubert/r5c-remote/blob/main/LICENSE">MIT License</a>. The app contains libgphoto2, libusb and libltdl under the <a href="https://github.com/murlischubert/r5c-remote/blob/main/licenses/THIRD-PARTY.md">LGPL</a>. This page sets no cookies of its own and loads nothing from other servers. It is hosted by GitHub, which logs visitors' IP addresses for security.</p>
+</div></footer>
+</body>
+</html>

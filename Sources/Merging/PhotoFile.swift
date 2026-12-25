@@ -70,8 +70,9 @@ struct PhotoFile {
         return WhiteBalance(temperature: filter.neutralTemperature, tint: filter.neutralTint)
     }
 
-    /// `isLinear` leaves out the tone curve, so that values are proportional to the light.
-    func image(_ balance: WhiteBalance?, isLinear: Bool = false, maxPixelSize: Int? = nil) throws -> CIImage {
+    /// `isLinear` leaves out the tone curve, so that values are proportional to the light. Clipped places are guessed from the other colors unless `guessesHighlights` is off,
+    /// which also changes places that are only bright.
+    func image(_ balance: WhiteBalance?, isLinear: Bool = false, guessesHighlights: Bool = true, maxPixelSize: Int? = nil) throws -> CIImage {
         var result: CIImage?
         if isRAW, let filter = CIRAWFilter(imageURL: url) {
             if let balance {
@@ -80,6 +81,9 @@ struct PhotoFile {
             }
             if isLinear {
                 filter.boostAmount = 0
+                // Otherwise a small amount is taken off everywhere, and a hundredth of the light becomes half of that.
+                filter.shadowBias = 0
+                filter.isHighlightRecoveryEnabled = guessesHighlights
                 filter.baselineExposure = 0
                 filter.isGamutMappingEnabled = false
                 filter.contrastAmount = 0

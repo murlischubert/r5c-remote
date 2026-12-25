@@ -171,6 +171,9 @@ struct AppCommands: Commands {
             PhotoActions(model: model, shots: model.chosen).disabled(model.chosen.isEmpty)
             Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
             Divider()
+            Button("Develop as Film") { model.setFilm(model.chosen, isFilm: true) }.disabled(model.chosen.isEmpty)
+            Button("Save Positive") { model.saveFilm(model.chosen) }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!model.chosen.contains { id in model.session.items.contains { $0.shot == id && $0.film != nil } })
+            Divider()
             Button("Find Series by Capture Time") { model.findSeries() }.disabled(model.session.groups.isEmpty)
         }
         CommandGroup(replacing: .newItem) {

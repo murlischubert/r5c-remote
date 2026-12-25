@@ -607,6 +607,14 @@ struct LibraryTests {
         #expect(removal.items.isEmpty)
         model.merge(series.id, .exposure(savesLight: false))
         try await eventually("merged", within: .seconds(90)) { !model.isMerging }
+        // Film from a card: the positive is saved on the Mac, and no settings for Lightroom next to the RAW file.
+        let negative = session.groups[0].shots[0].id
+        model.film.settings.writesCameraRaw = true
+        model.film.settings.writesLUT = true
+        model.setFilm([negative], isFilm: true)
+        model.saveFilm([negative])
+        try await eventually("positive", within: .seconds(60)) { !model.isMerging && names(root.appending(path: today)).contains { $0.hasSuffix("-Positive.cube") } }
+        #expect(names(root.appending(path: today)).contains("IMG_0001-Positive.jpg") && model.status.contains("on a card"))
         // Movies are in another folder of the card.
         let clips = mount.appending(path: "CONTENTS/CLIPS001")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
@@ -625,6 +633,30 @@ struct LibraryTests {
         // Also after another folder has been opened.
         await open(model, .session)
         #expect(try session.destination(for: "Late.tif", in: card).folderPath == root.appending(path: today).path)
+    }
+
+    /// Recipes for Lightroom go next to RAW files, with the stars, but never over the work of another program.
+    @Test func recipesForLightroomAreWrittenOnce() async throws {
+        let folder = try day(today), model = try makeModel(), session = model.session
+        for name in ["IMG_0001.CR3", "IMG_0002.CR3"] { try writePhoto(folder.appending(path: name)) }
+        let foreign = Data(#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><a crs:Exposure2012="+0.50"/></x:xmpmeta>"#.utf8)
+        try foreign.write(to: folder.appending(path: "IMG_0002.xmp"))
+        await open(model)
+        let shots = Dictionary(uniqueKeysWithValues: session.items.map { ($0.name, $0.shot) }), first = try #require(shots["IMG_0001.CR3"]), second = try #require(shots["IMG_0002.CR3"])
+        session.rate(shot: first, 4)
+        model.film.settings.writesCameraRaw = true
+        model.setFilm([first, second], isFilm: true)
+        for round in 1...2 {
+            model.saveFilm([first, second])
+            try await eventually("saved", within: .seconds(60)) { !model.isMerging && session.items.count { $0.kind == .merged } == round * 2 }
+        }
+        let text = try String(contentsOf: folder.appending(path: "IMG_0001.xmp"), encoding: .utf8)
+        #expect(text.contains("crs:ToneCurvePV2012Red") && Sidecar.read(folder.appending(path: "IMG_0001.xmp"))?.rating == 4)
+        #expect(try Data(contentsOf: folder.appending(path: "IMG_0002.xmp")) == foreign && model.status.contains("another program"))
+        // Other stars afterwards keep the recipe.
+        session.rate(shot: first, 2)
+        let later = try String(contentsOf: folder.appending(path: "IMG_0001.xmp"), encoding: .utf8)
+        #expect(later.contains("crs:ToneCurvePV2012Red") && Sidecar.read(folder.appending(path: "IMG_0001.xmp"))?.rating == 2)
     }
 
     @Test func starsOfOtherProgramsCountForTheWholePhoto() async throws {

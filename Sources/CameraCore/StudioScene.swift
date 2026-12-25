@@ -1,5 +1,31 @@
 import Foundation
 
+/// Film on a light table in front of the simulated camera: the set, as it would look on this film. Red, green and blue each have the values of `FilmStock.Layer`.
+public struct SimulatedFilm: Equatable, Sendable {
+    public struct Layer: Equatable, Sendable {
+        let base, slope, toe, start: Double
+        public init(base: Double, slope: Double, toe: Double, start: Double) { (self.base, self.slope, self.toe, self.start) = (base, slope, toe, start) }
+    }
+    let layers: [Layer]
+
+    public init(red: Layer, green: Layer, blue: Layer) { layers = [red, green, blue] }
+
+    static let tableSize = 4096, brightest: Float = 16
+
+    /// Light that comes through the film, for scene light from 0 to 16 in even steps of its square root. Blue, green, red.
+    var tables: [[Float]] {
+        // A light meter would put middle grey here.
+        let grey = layers[1].start + 1.05
+        return layers.reversed().map { layer in
+            (0..<Self.tableSize).map { index in
+                let root = Double(index) / Double(Self.tableSize - 1), light = max(1e-6, root * root * Double(Self.brightest))
+                let t = (log10(light / 0.18) + grey - layer.start) / layer.toe
+                return Float(0.92 * pow(10, -(layer.base + layer.slope * layer.toe * (t > 30 ? t : log1p(exp(t))))))
+            }
+        }
+    }
+}
+
 /// The simulator's subject: a small studio set with spheres at different distances, a colour chart and a lamp.
 /// Geometry and light are calculated once; every frame then only applies exposure, focus and noise.
 struct StudioScene: Sendable {
@@ -13,6 +39,8 @@ struct StudioScene: Sendable {
         var iso: Float = 400
         var seed = 0
         var curve = SignalCurve.rec709
+        /// The set is not in front of the camera, but on film.
+        var film: SimulatedFilm?
     }
 
     /// Linear light, 0.18 is middle grey. Channels are blue, green, red.
@@ -70,6 +98,12 @@ struct StudioScene: Sendable {
     })
     private static let curveSize = 16384, stepsPerUnit: Float = 1024
 
+    /// What cameras write into JPEG files, for film, where every density counts.
+    private static let photoCurve = (0..<curveSize).map { index in
+        let light = Double(index) / Double(stepsPerUnit)
+        return Float(light <= 0.0031308 ? light * 12.92 : 1.055 * pow(light, 1 / 2.4) - 0.055) * 255
+    }
+
     private static let noise: [Float] = {
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
         func next() -> Float {
@@ -81,7 +115,38 @@ struct StudioScene: Sendable {
         return (0..<65536).map { _ in next() + next() + next() - 1.5 }
     }()
 
+    /// The film in its holder: black around it, then its clear edge. The picture is what remains.
+    private func filmed(_ look: Look, _ film: SimulatedFilm) -> PixelFrame {
+        let tables = film.tables, width = width, height = height, grain = 0.35 * (look.iso / 100).squareRoot()
+        let holder = height / 50, edge = height / 16
+        let bytes = [UInt8](unsafeUninitializedCapacity: width * height * 4) { out, count in
+            let target = Output(bytes: out.baseAddress!)
+            DispatchQueue.concurrentPerform(iterations: height) { y in
+                for x in 0..<width {
+                    let i = y * width + x, border = min(min(x, width - 1 - x), min(y, height - 1 - y)), grainIndex = i &* 7 &+ look.seed
+                    let light = border < edge ? SIMD3<Float>.zero : sharp[i]
+                    // Blue, green and red light behind the film, first with the primaries of Rec. 2020.
+                    var wide = SIMD3<Float>(repeating: 0.0004)
+                    if border >= holder { for c in 0..<3 {
+                        let position = (min(SimulatedFilm.brightest, max(0, light[c])) / SimulatedFilm.brightest).squareRoot() * Float(SimulatedFilm.tableSize - 1)
+                        wide[c] = tables[c][Int(position + 0.5)]
+                    } }
+                    let seen = SIMD3<Float>(1.1187 * wide[0] - 0.1006 * wide[1] - 0.0182 * wide[2], -0.0083 * wide[0] + 1.1329 * wide[1] - 0.1246 * wide[2],
+                                            -0.0728 * wide[0] - 0.5876 * wide[1] + 1.6605 * wide[2])
+                    for c in 0..<3 {
+                        let level = Self.photoCurve[min(Self.curveSize - 1, Int(max(0, seen[c] * look.gain[c]) * Self.stepsPerUnit))] + Self.noise[(grainIndex &+ c &* 21001) & 65535] * grain
+                        target.bytes[i * 4 + c] = UInt8(min(255, max(0, level + 0.5)))
+                    }
+                    target.bytes[i * 4 + 3] = 255
+                }
+            }
+            count = width * height * 4
+        }
+        return PixelFrame(width: width, height: height, bgra: bytes)
+    }
+
     func frame(_ look: Look) -> PixelFrame {
+        if let film = look.film { return filmed(look, film) }
         // A wider aperture means less depth of field.
         // Log compresses noise together with everything else.
         let spread = 0.42 * 4 / look.aperture, grain = (look.curve == .rec709 ? 0.55 : 0.2) * (look.iso / 100).squareRoot()

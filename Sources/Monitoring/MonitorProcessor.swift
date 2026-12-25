@@ -45,6 +45,8 @@ public final class MonitorProcessor: @unchecked Sendable {
     private let unusedClean: any MTLTexture
     private var lut: any MTLTexture
     private var lutIsActive = false
+    /// Replaces the LUT for pictures that come from the source, while film is being photographed. It already contains the other one.
+    private var film: (lut: any MTLTexture, measuresResult: Bool)?
     private var framesSinceFlush = 0
 
     public init() throws {
@@ -78,12 +80,19 @@ public final class MonitorProcessor: @unchecked Sendable {
         }
     }
 
-    /// Blocks until the GPU has finished. Do not call on the main thread.
-    public func process(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool = false, isStill: Bool = false) throws -> MonitorResult {
-        try lock.withLock { try processLocked(frame, options: options, wantsClean: wantsClean, isStill: isStill) }
+    /// Shows pictures from the source through this LUT, for example a negative as a positive. `measuresResult` lets scopes, zebra and false color judge the result.
+    public func setFilm(_ cube: CubeLUT?, measuresResult: Bool = false) throws {
+        let texture = try cube.map { try Self.makeLUTTexture(size: $0.size, rgba: $0.rgba, device: device) }
+        lock.withLock { film = texture.map { ($0, measuresResult) } }
     }
 
-    private func processLocked(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool, isStill: Bool) throws -> MonitorResult {
+    /// Blocks until the GPU has finished. Do not call on the main thread. `usesFilm` is for pictures from the source, also frozen ones.
+    public func process(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool = false, isStill: Bool = false, usesFilm: Bool? = nil) throws -> MonitorResult {
+        try lock.withLock { try processLocked(frame, options: options, wantsClean: wantsClean, isStill: isStill, film: usesFilm ?? !isStill ? film : nil) }
+    }
+
+    private func processLocked(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool, isStill: Bool, film: (lut: any MTLTexture, measuresResult: Bool)?) throws -> MonitorResult {
+        let lut = film?.lut ?? lut
         let width = CVPixelBufferGetWidth(frame.pixelBuffer), height = CVPixelBufferGetHeight(frame.pixelBuffer)
         var wrapped: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, frame.pixelBuffer, nil, .bgra8Unorm, width, height, 0, &wrapped)
@@ -102,14 +111,15 @@ public final class MonitorProcessor: @unchecked Sendable {
         if options.zebra { flags |= 1 }
         if options.peaking { flags |= 2 }
         if options.falseColor { flags |= 4 }
-        if lutIsActive { flags |= 8 }
+        if lutIsActive || film != nil { flags |= 8 }
+        if film?.measuresResult == true { flags |= 64 }
         if wantsClean { flags |= 16 }
         if options.expandsRange { flags |= 32 }
         var params = Params(flags: flags, zebraLevel: Float(options.zebraThreshold / 100 * 255),
                             peakingThreshold: UInt32(max(0, options.peakingThreshold)), lutSize: UInt32(lut.width),
                             waveColumns: UInt32(columns), waveBin: UInt32(scale * samplesPerColumn), waveRows: UInt32(ScopeData.waveformRows),
                             vectorSize: UInt32(ScopeData.vectorscopeSize), scale: UInt32(scale),
-                            lutStrength: Float(min(1, max(0, options.lutStrength))), bandCount: 0)
+                            lutStrength: film != nil ? 1 : Float(min(1, max(0, options.lutStrength))), bandCount: 0)
         let bands = FalseColorBand.bands(for: options.curve).flatMap {
             [Float($0.range.lowerBound), Float($0.range.upperBound), Float($0.rgb.r) / 255, Float($0.rgb.g) / 255, Float($0.rgb.b) / 255]
         }

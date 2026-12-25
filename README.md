@@ -19,7 +19,7 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 ![The app with the simulator's studio set](docs/img/photo.webp)
 
-> **Early version.** The functions in PHOTO over USB-C work with a real R5 C: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
+> **Early version.** Scanning film is new and has not been tried with real film yet. The other functions in PHOTO over USB-C work with a real R5 C: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
 
 **No Canon software needed.** The camera driver is inside the app. Better quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
@@ -66,6 +66,10 @@ No camera at hand? Choose the simulator on the start screen. To hear about new v
 | 32-bit light (OpenEXR) | Tested with an R5 C |
 | Focus stacking with correction of lens breathing | Tested with an R5 C |
 | Star trails | Tested with an R5 C |
+| **Scan film** (negatives and slides on a light table, see [Scan film](https://murlischubert.github.io/r5c-remote/film.html)) | |
+| Live view of a negative as a positive, developing with the curves of 22 films, crop, tone, color, rolls and recipes | New, works in the simulator and with calculated RAW files, not tried with real film |
+| Positives as JPEG or 16-bit TIFF, recipes as .cube LUT | New, checked against the viewer |
+| Recipes as settings for Lightroom and Camera Raw (.xmp) | New, an approximation, not tried in Lightroom |
 | **Browse** | |
 | Filmstrip, grid and series view | Tested with an R5 C |
 | Days and any other folder, with series and stars from earlier sessions | Tested with an R5 C |
@@ -164,7 +168,7 @@ Connect an N3 remote such as the RS-80N3 and press it. Does a clip start? User r
 
 ### 4. Control over USB, switch on PHOTO
 
-Connecting, settings, release, RAW files, bursts, brackets, merging and BULB already work. This is the order for a first test, because the first steps are the harmless ones. New in this version are steps 8 to 10:
+Connecting, settings, release, RAW files, bursts, brackets, merging and BULB already work. This is the order for a first test, because the first steps are the harmless ones. New in this version is step 18:
 
 1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: PHOTO” and confirm the switch position.
 2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.
@@ -181,9 +185,10 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
 15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
-16. Choose R5C Remote › Check for Updates…. It should say that 0.6.4 is the latest version, or name a newer one.
+16. Choose R5C Remote › Check for Updates…. It should say that 0.7.0 is the latest version, or name a newer one.
 17. Take a photo, and format the card in the camera while the app stays connected. More than ten minutes after the first photo, take another one. It should arrive on the Mac, also if the camera starts its numbers again.
-18. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+18. Put a negative on a light table, open Film Scan and switch on Scan film. The live view should turn into a positive. Take a RAW photo, click Pick Film Base on a clear place, and compare the colors with a print or your memory of the scene. Save a positive, and note the film, the light and what looks wrong.
+19. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 
@@ -210,6 +215,7 @@ swift test --sanitize=thread --scratch-path .build/tsan
 |---|---|
 | `Sources/CameraCore` | `CameraBackend` interface, simulator, brackets and series, connection report |
 | `Sources/Merging` | HDR, focus stacking, star trails and time-lapse movies, in Metal |
+| `Sources/FilmScan` | Films, recipes, measuring and developing negatives and slides |
 | `Sources/Monitoring` | Picture sources, Metal pipeline, scopes, LUTs, movie recorder |
 | `Sources/BrowserRemote` | Control in VIDEO (Cinema) over the camera's web server |
 | `Sources/USBLink` | USB camera backend and the connection to the helper process |

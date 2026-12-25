@@ -39,6 +39,21 @@ public struct VideoFrame: @unchecked Sendable {
     }
 }
 
+extension VideoFrame {
+    /// A smaller copy for measuring, with every so many pixels left out. `expandsRange` as in `AnalysisOptions`.
+    public func sample(maxPixelSize: Int, expandsRange: Bool = false) -> PixelFrame? {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA, CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let step = max(1, (max(width, height) + maxPixelSize - 1) / maxPixelSize), rowBytes = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let columns = (width + step - 1) / step, rows = (height + step - 1) / step
+        let levels = (0..<256).map { UInt8(min(255, max(0, expandsRange ? (Double($0) - 16) * 255 / 219 : Double($0)))) }
+        var bytes = [UInt8](repeating: 255, count: columns * rows * 4)
+        for y in 0..<rows { for x in 0..<columns { for c in 0..<3 { bytes[(y * columns + x) * 4 + c] = levels[Int(base[y * step * rowBytes + x * step * 4 + c])] } } }
+        return PixelFrame(width: columns, height: rows, bgra: bytes)
+    }
+}
+
 public enum MonitorError: Error, LocalizedError {
     case metalUnavailable
     case gpu(String)

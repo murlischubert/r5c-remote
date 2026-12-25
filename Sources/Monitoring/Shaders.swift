@@ -20,7 +20,7 @@ enum Shaders {
     };
     /// Limits in percent, colour from 0 to 1.
     struct Band { float low; float high; float r; float g; float b; };
-    constant uint kZebra = 1, kPeaking = 2, kFalseColor = 4, kLUT = 8, kClean = 16, kExpand = 32;
+    constant uint kZebra = 1, kPeaking = 2, kFalseColor = 4, kLUT = 8, kClean = 16, kExpand = 32, kMeasureResult = 64;
 
     static inline float4 fetch(texture2d<float, access::read> src, uint2 position, uint flags) {
         float4 c = src.read(position);
@@ -49,6 +49,14 @@ enum Shaders {
                               uint2 gid [[thread_position_in_grid]]) {
         uint w = src.get_width(), h = src.get_height(), s = p.scale;
         float4 pixel = fetch(src, gid, p.flags);
+        float3 color = pixel.rgb;
+        if (p.flags & kLUT) {
+            constexpr sampler linear3d(coord::normalized, address::clamp_to_edge, filter::linear);
+            float n = float(p.lutSize);
+            color = mix(color, lut.sample(linear3d, (color * (n - 1) + 0.5) / n).rgb, p.lutStrength);
+        }
+        // A negative says little about the picture on it, so its positive can be measured instead.
+        if (p.flags & kMeasureResult) pixel.rgb = saturate(color);
         uint3 v = codes(pixel);
         uint l = lumaOf(v);
 
@@ -69,12 +77,6 @@ enum Shaders {
             atomic_fetch_add_explicit(&vectorscope[cell], 1, memory_order_relaxed);
         }
 
-        float3 color = pixel.rgb;
-        if (p.flags & kLUT) {
-            constexpr sampler linear3d(coord::normalized, address::clamp_to_edge, filter::linear);
-            float n = float(p.lutSize);
-            color = mix(color, lut.sample(linear3d, (color * (n - 1) + 0.5) / n).rgb, p.lutStrength);
-        }
         if (p.flags & kClean) clean.write(float4(saturate(color), 1), gid);
         if (p.flags & kFalseColor) color = falseColor(l, bands, p.bandCount);
         if ((p.flags & kZebra) && float(l) >= p.zebraLevel && (gid.x + gid.y) % (8 * s) < 4 * s) color = float3(0);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 – 2026-12-25
+
+Negatives and slides on a light table.
+
+- **Scan film:** a new tool for color negatives, black and white negatives and slides, photographed with the switch on PHOTO. Not tried with real film yet
+- **Positive live view:** the negative on the table appears as a finished picture before the release. Scopes, zebra and false color show the light on the sensor or the positive, as you choose
+- **Films:** density curves of 22 films of Kodak, Fujifilm and Agfa from their data sheets, a correction for Kodachrome, and general profiles for everything else
+- **Developing:** film base, automatic crop, straightening, contrast curves, tone, color balance, color separation, toning, and mirroring for film photographed from the back. The photo stays as it is, and the recipe is kept in the folder's record
+- **Rolls:** settings for all marked photos, black, white and color measured over a whole roll, and recipes with names
+- **Saving:** JPEG or 16-bit TIFF in sRGB, Display P3 or Adobe RGB, a .cube LUT, and tone curves for Lightroom and Camera Raw as XMP. XMP files of other programs are never replaced. Not tried in Lightroom yet
+- **HDR from RAW files:** deep shadows are read in exact proportion to the light. Before, the standard settings of the RAW converter of macOS made them a little too dark. Found with a calculated RAW file, not tried with photos of the camera yet
+- **Simulator:** shows its set on the chosen negative film
+
 ## 0.6.4 – 2026-12-25
 
 Fixes from a review of the whole app.
