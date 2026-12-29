@@ -7,7 +7,7 @@ import Observation
 
 /// Photos that belong together, because they were taken in one go.
 struct PhotoSeries: Identifiable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case burst = "Burst", bracket = "Exposure Bracket", focus = "Focus Bracket", interval = "Interval Series" }
+    enum Kind: String, Codable, CaseIterable { case burst = "Burst", bracket = "Exposure Bracket", focus = "Focus Bracket", interval = "Interval Series", animation = "Stop Motion" }
     var id = UUID()
     var kind: Kind
     var start = Date()
@@ -196,9 +196,12 @@ final class SessionStore {
         item.isFromDisk = kind != .photo && series != nil && !items.contains { $0.series == series && !$0.isFromDisk }
         items.insert(item, at: item.isFromDisk ? items.firstIndex(where: \.isFromDisk) ?? items.count : 0)
         record(item)
-        if isWaitingForToday, !item.isFromDisk { open(.today) }
+        if isWaitingForToday, !item.isFromDisk, series == nil || series != pinned { open(.today) }
         return item.id
     }
+
+    /// The animation that somebody works on. Its frames stay in the list, whatever folder is on the screen.
+    @ObservationIgnored var pinned: PhotoSeries.ID?
 
     func begin(_ kind: PhotoSeries.Kind) -> PhotoSeries.ID {
         let new = PhotoSeries(kind: kind)
@@ -400,7 +403,8 @@ final class SessionStore {
             if let url = item.url {
                 let file = found[url.filePath]
                 // Deleted or moved by another program. A folder that cannot be read says nothing about its files.
-                if file == nil, item.isFromDisk || content.read.contains(url.folderPath) && !FileManager.default.fileExists(atPath: url.filePath) {
+                let isPinned = item.series != nil && item.series == pinned && FileManager.default.fileExists(atPath: url.filePath)
+                if file == nil, !isPinned, item.isFromDisk || content.read.contains(url.folderPath) && !FileManager.default.fileExists(atPath: url.filePath) {
                     Thumbnails.shared.forget(url)
                     continue
                 }
@@ -720,7 +724,7 @@ final class SessionStore {
     // MARK: - Files
 
     /// Files with the same name and one of these types belong together.
-    private static let pairedTypes = ["cr3", "cr2", "crw", "dng", "jpg", "jpeg", "hif", "heif", "heic", "xmp"]
+    nonisolated static let pairedTypes = ["cr3", "cr2", "crw", "dng", "jpg", "jpeg", "hif", "heif", "heic", "xmp"]
     static let mergedTypes = ["tif", "jpg", "exr"]
 
     /// Where a photo from the camera is saved. A series stays in one folder, also if it goes on after midnight, and RAW and JPEG of one photo get the same name.
@@ -732,7 +736,9 @@ final class SessionStore {
                 return url
             }
         }
-        let start = item.series.flatMap { series in items.last { $0.series == series && !$0.isFromDisk && $0.url != nil }?.url?.deletingLastPathComponent() }
+        // An animation may go on for days, and all its frames belong together.
+        let isAnimation = item.series.flatMap { self.series[$0]?.kind } == .animation
+        let start = item.series.flatMap { series in items.last { $0.series == series && (isAnimation || !$0.isFromDisk) && $0.url != nil }?.url?.deletingLastPathComponent() }
         return try destination(for: item.name, in: start, sharing: Self.pairedTypes)
     }
 

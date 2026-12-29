@@ -49,6 +49,26 @@ private func picture(_ color: (Int, Int) -> [UInt8]) -> PixelFrame {
 }
 
 @MainActor
+@Test func overlaysShineThroughAndStayInPlace() throws {
+    let processor = try MonitorProcessor(), renderer = try MonitorRenderer(processor: processor)
+    renderer.show(monitor: try processor.process(VideoFrame(picture { _, _ in blue }), options: AnalysisOptions()).texture)
+    // The left half is transparent, the right half is red.
+    renderer.setOverlay(try picture { x, _ in x < 80 ? [0, 0, 0, 0] : red }.makeTexture(device: renderer.device))
+    let half = try draw(renderer, look: ViewLook(overlay: 0.5))
+    #expect(half(40, 80) == blue)
+    let mixed = half(120, 80)
+    #expect(abs(Int(mixed[0]) - 128) <= 1 && mixed[1] == 0 && abs(Int(mixed[2]) - 128) <= 1)
+    #expect(try draw(renderer, look: ViewLook(overlay: 1))(120, 80) == red && draw(renderer)(120, 80) == blue)
+    // A photo of another shape gets the width of the live picture, so the same things are in the same place. An upright one is fitted in.
+    let wide = CGRect(x: 0, y: 17.5, width: 80, height: 45)
+    let photo = try PixelFrame(width: 6, height: 4, bgra: Array(repeating: red, count: 24).flatMap(\.self)).makeTexture(device: renderer.device)
+    let upright = try PixelFrame(width: 4, height: 6, bgra: Array(repeating: red, count: 24).flatMap(\.self)).makeTexture(device: renderer.device)
+    let cover = MonitorRenderer.cover(photo, over: wide)
+    #expect(cover.width == 80 && abs(cover.midY - 40) < 1e-9 && abs(cover.height - 80 / 1.5) < 1e-9)
+    #expect(MonitorRenderer.cover(upright, over: wide).height <= 45.001)
+}
+
+@MainActor
 @Test func referenceCoversTheLeftPart() throws {
     let processor = try MonitorProcessor(), renderer = try MonitorRenderer(processor: processor)
     renderer.show(monitor: try processor.process(VideoFrame(picture { _, _ in blue }), options: AnalysisOptions()).texture)

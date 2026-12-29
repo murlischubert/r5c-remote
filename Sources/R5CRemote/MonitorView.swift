@@ -11,6 +11,8 @@ struct ViewLook: Equatable {
     var pan = CGSize.zero
     /// Share of the picture covered by the reference still, from the left. `nil` without comparison.
     var wipe: Double?
+    /// Strength of a picture laid over this one, from 0 to 1. `nil` without one.
+    var overlay: Double?
 }
 
 /// Draws the newest pictures into any number of views.
@@ -18,19 +20,22 @@ struct ViewLook: Equatable {
 final class MonitorRenderer: NSObject, MTKViewDelegate {
     let device: any MTLDevice
     private(set) var reference: (any MTLTexture)?
+    /// A layout, or the last frame of an animation. Can be transparent.
+    private(set) var overlay: (any MTLTexture)?
     private var monitor: (any MTLTexture)?
     private var clean: (any MTLTexture)?
     /// A copy of what the main viewer shows, for tests.
     var monitorPicture: PixelFrame? { monitor.map { PixelFrame($0) } }
     private let queue: any MTLCommandQueue
     private let pipeline: any MTLRenderPipelineState
+    private let overlayPipeline: any MTLRenderPipelineState
     private let views = NSHashTable<MonitorMTKView>.weakObjects()
 
     private struct Quad {
         var rect: SIMD4<Float>
         var flip: SIMD2<Float>
-        /// Metal reads 32 bytes, the alignment of `rect` included.
-        var padding = SIMD2<Float>.zero
+        /// Only the first number counts. Metal reads 32 bytes, the alignment of `rect` included.
+        var strength = SIMD2<Float>.zero
     }
 
     init(processor: MonitorProcessor) throws {
@@ -42,6 +47,12 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         descriptor.fragmentFunction = processor.library.makeFunction(name: "quadFragment")
         descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.fragmentFunction = processor.library.makeFunction(name: "overlayFragment")
+        let color = descriptor.colorAttachments[0]!
+        color.isBlendingEnabled = true
+        (color.sourceRGBBlendFactor, color.destinationRGBBlendFactor) = (.one, .oneMinusSourceAlpha)
+        (color.sourceAlphaBlendFactor, color.destinationAlphaBlendFactor) = (.zero, .one)
+        overlayPipeline = try device.makeRenderPipelineState(descriptor: descriptor)
     }
 
     func makeView() -> MonitorMTKView {
@@ -70,6 +81,11 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         redraw(.monitor)
     }
 
+    func setOverlay(_ texture: (any MTLTexture)?) {
+        overlay = texture
+        redraw(.monitor)
+    }
+
     private func redraw(_ output: ViewLook.Output) {
         for view in views.allObjects where view.look.output == output { view.needsDisplay = true }
     }
@@ -89,12 +105,13 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         guard viewSize.width > 0, viewSize.height > 0 else { return commands }
         encoder.setRenderPipelineState(pipeline)
 
-        func draw(_ texture: any MTLTexture, in rect: CGRect) {
+        func draw(_ texture: any MTLTexture, in rect: CGRect, strength: Double = 1) {
             let settings = look.settings
             var quad = Quad(rect: SIMD4(Float(rect.midX / viewSize.width * 2 - 1), Float(1 - rect.midY / viewSize.height * 2),
                                         Float(rect.width / viewSize.width), Float(rect.height / viewSize.height)),
-                            flip: SIMD2(settings.mirrored ? 1 : 0, settings.upsideDown ? 1 : 0))
+                            flip: SIMD2(settings.mirrored ? 1 : 0, settings.upsideDown ? 1 : 0), strength: SIMD2(Float(strength), 0))
             encoder.setVertexBytes(&quad, length: MemoryLayout<Quad>.stride, index: 0)
+            encoder.setFragmentBytes(&quad, length: MemoryLayout<Quad>.stride, index: 0)
             encoder.setFragmentTexture(texture, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
@@ -105,16 +122,32 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         if let texture = look.output == .clean ? clean : monitor {
             let rect = place(texture)
             draw(texture, in: rect)
+            if let strength = look.overlay, strength > 0, let overlay {
+                encoder.setRenderPipelineState(overlayPipeline)
+                draw(overlay, in: Self.cover(overlay, over: rect, desqueeze: look.settings.desqueeze), strength: min(1, strength))
+                encoder.setRenderPipelineState(pipeline)
+            }
             if let wipe = look.wipe, let reference {
                 let edge = rect.minX + rect.width * min(1, max(0, wipe))
                 let width = Int(min(viewSize.width, max(0, edge)) * backingScale), height = Int(viewSize.height * backingScale)
                 if width > 0 {
                     encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
-                    draw(reference, in: place(reference))
+                    draw(reference, in: Self.cover(reference, over: rect, desqueeze: look.settings.desqueeze))
                 }
             }
         }
         return commands
+    }
+}
+
+extension MonitorRenderer {
+    /// A photo has many more pixels than the live picture, and often another shape. The same thing has to be in the same place in both, so the width counts.
+    /// An upright picture over a wide one is only fitted in, because then nobody can say what belongs where.
+    /// `desqueeze` widens what comes from an anamorphic lens, like the live picture.
+    static func cover(_ texture: any MTLTexture, over rect: CGRect, desqueeze: Double = 1) -> CGRect {
+        let shape = Double(texture.width) * desqueeze / Double(max(1, texture.height)), isAlike = (shape >= 1) == (rect.width >= rect.height)
+        let width = isAlike ? rect.width : min(rect.width, rect.height * shape), height = width / shape
+        return CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
     }
 }
 

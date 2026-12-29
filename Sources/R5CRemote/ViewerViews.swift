@@ -11,14 +11,14 @@ struct ViewerPane: View {
 
     private var look: ViewLook {
         var settings = model.viewer
-        // Film with its dull side to the camera is seen from the back. Photos are turned around when they are developed.
-        if model.film.settings.isOn, model.film.settings.roll.isMirrored, model.viewing == .live || model.viewing == .frozen { settings.mirrored.toggle() }
-        return ViewLook(output: .monitor, settings: settings, pan: model.pan, wipe: model.isComparing && model.referenceName != nil ? model.wipe : nil)
+        settings.mirrored = model.isPictureMirrored
+        let isLive = model.viewing == .live || model.viewing == .frozen
+        return ViewLook(output: .monitor, settings: settings, pan: model.pan, wipe: model.isComparing && model.referenceName != nil ? model.wipe : nil, overlay: !isLive ? nil : model.peeksAtOverlay ? 1 : model.showsOverlay ? model.overlayStrength : nil)
     }
 
     var body: some View {
         MonitorView(renderer: model.renderer, look: look)
-            .overlay { if let image = model.imageSize { guides(image: image) } else { StartPanel(model: model) } }
+            .overlay { if let image = model.imageSize { guides(image: image) } else { NoPicture(model: model) } }
             .overlay { if case .movie = model.viewing, let player = model.player { MoviePlayerView(player: player).background(.black) } }
             .gesture(DragGesture().onChanged { drag in
                 guard model.viewer.zoom != .fit else { return }
@@ -27,6 +27,12 @@ struct ViewerPane: View {
                 model.pan = CGSize(width: start.width + drag.translation.width, height: start.height + drag.translation.height)
             }.onEnded { _ in panStart = nil })
             .onTapGesture(count: 2) { if model.hasPicture { model.viewer.zoom = model.viewer.zoom == .fit ? .full : .fit } }
+            .overlay {
+                if model.spot != nil, model.film.pick == nil, !model.film.isFraming, let image = model.imageSize {
+                    GeometryReader { area in SpotOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }
+                }
+            }
+            // Above the spot meter, or its edge could not be dragged any more.
             .overlay { if look.wipe != nil, let image = model.imageSize { wipeHandle(image: image) } }
             .overlay {
                 if model.film.pick != nil || model.film.isFraming, let image = model.imageSize {
@@ -84,6 +90,7 @@ struct ViewerPane: View {
         switch model.viewing {
         case .item(let id): model.session.items.first { $0.id == id }?.name ?? "Photo"
         case .movie(let id): model.session.items.first { $0.id == id }?.name ?? "Movie"
+        case .flipbook: "Preview at \(model.plan.movie.framesPerSecond) fps"
         default: "Frozen"
         }
     }
@@ -146,111 +153,214 @@ struct ViewerPane: View {
     }
 }
 
-/// Shown without a picture: both sides of the camera with the ways to connect to each, and the simulators.
-private struct StartPanel: View {
+/// Shown without a picture. The guide next to it has the same buttons with an explanation.
+private struct NoPicture: View {
     let model: AppModel
 
+    private var side: CameraMode { model.workflow?.mode ?? .photo }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                VStack(spacing: 5) {
-                    Text("No Signal").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
-                    Text("Which side of the camera do you work with? The power switch on its body decides what is possible.").font(.system(size: 12)).foregroundStyle(Theme.dim)
-                }
-                HStack(alignment: .top, spacing: 14) {
-                    side(.photo, control: "Settings, release, RAW copies and stacking over USB. Record the live view on this Mac.") {
-                        Button("Connect over USB…") { model.select(connection: .usbPhoto) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .usbPhoto)
-                        Button("Simulator") { model.select(connection: .simulatedPhoto) }.buttonStyle(FlatButtonStyle(prominent: true))
-                    }
-                    side(.video, control: "Clips, angle, base ISO, Kelvin and timecode over the WFT-R10") {
-                        Button("Connect over Network…") { model.select(connection: .networkVideo) }.buttonStyle(FlatButtonStyle()).disabled(model.connection == .networkVideo)
-                        Button("Simulator") { model.select(connection: .simulatedVideo) }.buttonStyle(FlatButtonStyle(prominent: true))
-                    }
-                }
-                HStack(spacing: 12) {
-                    Image(systemName: "display").font(.system(size: 18, weight: .light)).foregroundStyle(Theme.text)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Picture from an HDMI capture card").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.text)
-                        Text(model.devices.isEmpty ? "None found. Connect one and it appears here. Works on both sides, with or without control." : "The best picture for measuring, on both sides, with or without control.")
-                            .font(Theme.label).foregroundStyle(Theme.dim)
-                    }
-                    Spacer()
-                    if !model.devices.isEmpty {
-                        Menu("Choose…") { ForEach(model.devices) { device in Button(device.name) { model.select(video: .device(device)) } } }
-                            .menuStyle(.button).buttonStyle(FlatButtonStyle()).fixedSize()
-                    }
-                }
-                .padding(14).frame(width: 614).background(Theme.panel, in: .rect(cornerRadius: 6))
+        VStack(spacing: 14) {
+            Image(systemName: model.info == nil ? "cable.connector" : "display").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.dim)
+            VStack(spacing: 5) {
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(text).font(.system(size: 12)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 420)
             }
-            .padding(.vertical, 16).frame(maxWidth: .infinity)
+            // The guide next to it has the same buttons while its first step is open.
+            if !(model.showsTools && model.tool == .guide && [.connect, .picture].contains(model.openStep)) { HStack(spacing: 8) {
+                if model.info == nil, model.workflow != .monitor {
+                    Button(side == .photo ? "Connect over USB…" : "Connect over Network…") { model.select(connection: side == .photo ? .usbPhoto : .networkVideo) }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.connection.isHardware)
+                    Button("Simulator") { model.select(connection: side == .photo ? .simulatedPhoto : .simulatedVideo) }.buttonStyle(FlatButtonStyle())
+                } else if model.has(.liveView) {
+                    Button("Show the Live View") { model.select(video: .backend) }.buttonStyle(FlatButtonStyle(prominent: true))
+                }
+                if !model.devices.isEmpty {
+                    Menu("Capture Card…") { ForEach(model.devices) { device in Button(device.name) { model.select(video: .device(device)) } } }.menuStyle(.button).buttonStyle(FlatButtonStyle(prominent: model.workflow == .monitor)).fixedSize()
+                }
+            } }
         }
-        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.line)
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.line)
     }
 
-    private func side(_ mode: CameraMode, control: String, @ViewBuilder actions: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(mode.title).font(.system(size: 19, weight: .bold)).foregroundStyle(mode.color)
-                    Text(mode.summary).font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                PowerSwitch(target: mode).frame(width: 124, height: 84)
-            }
-            Text(control).font(Theme.label).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true).frame(height: 28, alignment: .topLeading)
-            HStack(spacing: 8) { actions() }
-            Button("How to turn the switch") { model.modeGuide = mode }.buttonStyle(.plain).font(Theme.label).foregroundStyle(mode.color)
-        }
-        .padding(14).frame(width: 300, alignment: .topLeading)
-        .background(Theme.panel, in: .rect(cornerRadius: 6))
-        .overlay(alignment: .top) { UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6).fill(mode.color).frame(height: 3) }
+    private var title: String {
+        if model.connection != .none, model.info == nil { return "Connecting…" }
+        return model.info != nil ? "Connected, but no picture yet" : model.workflow == .monitor ? "No picture" : "No camera yet"
+    }
+
+    private var text: String {
+        if model.info != nil { return "The live view of the camera starts when you ask for it. A capture card gives a larger picture." }
+        if model.workflow == .monitor { return model.devices.isEmpty ? "Connect an HDMI capture card to this Mac, and it appears here." : "Choose the capture card that the camera is connected to." }
+        return "Turn the switch of the camera to \(side.title), then connect it. The simulator shows everything without a camera."
     }
 }
 
-/// Overlay switches on the left, the main button in the middle, focus and zoom on the right.
+extension Aid {
+    var title: String {
+        switch self {
+        case .zebra: "Zebra"
+        case .skin: "Skin Zebra"
+        case .peaking: "Focus Peaking"
+        case .falseColor: "False Color"
+        case .spot: "Spot Meter"
+        case .lut: "LUT"
+        case .overlay: "Overlay"
+        case .freeze: "Freeze Picture"
+        case .still: "Grab Still"
+        case .compare: "Compare with Reference"
+        }
+    }
+
+    /// Below the symbol.
+    var short: String {
+        switch self {
+        case .skin: "Skin"
+        case .peaking: "Peaking"
+        case .falseColor: "False"
+        case .spot: "Spot"
+        case .freeze: "Freeze"
+        case .still: "Still"
+        case .compare: "Compare"
+        case .zebra, .lut, .overlay: title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .zebra: SymbolImage.zebra
+        case .skin: "face.smiling"
+        case .peaking: "circle.dotted.circle"
+        case .falseColor: "paintpalette"
+        case .spot: "plus.viewfinder"
+        case .lut: "camera.filters"
+        case .overlay: "square.on.square.intersection.dashed"
+        case .freeze: "snowflake"
+        case .still: "photo.badge.plus"
+        case .compare: "square.split.2x1"
+        }
+    }
+
+    var shortcut: String {
+        switch self {
+        case .zebra: "⌥⌘Z"
+        case .skin: ""
+        case .peaking: "⌥⌘P"
+        case .falseColor: "⌥⌘F"
+        case .spot: "⌥⌘X"
+        case .lut: "⌥⌘L"
+        case .overlay: "⌥⌘G"
+        case .freeze: "⌘L"
+        case .still: "⌘G"
+        case .compare: "⌥⌘C"
+        }
+    }
+}
+
+extension AppModel {
+    /// Film with its dull side to the camera is seen from the back, so the live picture is turned around. Photos are when they are developed.
+    var isPictureMirrored: Bool { viewer.mirrored != (film.settings.isOn && film.settings.roll.isMirrored && (viewing == .live || viewing == .frozen)) }
+
+    /// On or off, for the bar and the menu below the picture. Grabbing a still is no state, so it is always off.
+    func binding(_ aid: Aid) -> Binding<Bool> {
+        switch aid {
+        case .zebra: Binding(get: { self.options.zebra }, set: { self.options.zebra = $0 })
+        case .skin: Binding(get: { self.options.zebraBand }, set: { self.options.zebraBand = $0 })
+        case .peaking: Binding(get: { self.options.peaking }, set: { self.options.peaking = $0 })
+        case .falseColor: Binding(get: { self.options.falseColor }, set: { self.options.falseColor = $0 })
+        case .spot: Binding(get: { self.spot != nil }, set: { _ in self.toggleSpot() })
+        case .lut: Binding(get: { self.activeLUT != nil }, set: { _ in self.toggleLUT() })
+        case .overlay: Binding(get: { self.showsOverlay }, set: { self.showsOverlay = $0 })
+        case .freeze: Binding(get: { self.viewing == .frozen }, set: { _ in self.toggleFreeze() })
+        case .still: Binding(get: { false }, set: { _ in self.grabStill() })
+        case .compare: Binding(get: { self.isComparing }, set: { self.isComparing = $0 })
+        }
+    }
+
+    func isAvailable(_ aid: Aid) -> Bool {
+        switch aid {
+        case .freeze: isLive
+        case .still: hasPicture
+        case .compare: referenceName != nil
+        default: true
+        }
+    }
+}
+
+/// Aids of the workflow on the left, the main button in the middle, focus and zoom on the right.
 struct TransportBar: View {
     @Bindable var model: AppModel
 
+    private var aids: [Aid] { model.workflow?.aids ?? Aid.allCases }
+    /// Something that is on has to be seen, also if this workflow does not need it.
+    private var extra: [Aid] { Aid.allCases.filter { !aids.contains($0) && model.binding($0).wrappedValue } }
+
     var body: some View {
-        ZStack {
-            HStack(spacing: 4) {
-                IconToggle(title: "Zebra", symbol: "line.3.horizontal.decrease.circle", shortcut: "⌥⌘Z", isOn: $model.options.zebra)
-                IconToggle(title: "Focus Peaking", symbol: "scope", shortcut: "⌥⌘P", isOn: $model.options.peaking)
-                IconToggle(title: "False Color", symbol: "thermometer.medium", shortcut: "⌥⌘F", isOn: $model.options.falseColor)
-                IconToggle(title: "LUT", symbol: "camera.filters", shortcut: "⌥⌘L", isOn: Binding(get: { model.activeLUT != nil }, set: { _ in model.toggleLUT() }))
-                separator
-                IconToggle(title: "Freeze Picture", symbol: "snowflake", shortcut: "⌘L", isOn: Binding(get: { model.viewing == .frozen }, set: { _ in model.toggleFreeze() }))
-                    .disabled(!model.isLive)
-                iconButton("Grab Still (⌘G)", "photo.badge.plus") { model.grabStill() }.disabled(!model.hasPicture)
-                IconToggle(title: "Compare with Reference", symbol: "square.split.2x1", shortcut: "⌥⌘C", isOn: $model.isComparing).disabled(model.referenceName == nil)
-                separator
-                IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", isOn: $model.showsScopes)
-                IconToggle(title: "Filmstrip", symbol: "film.stack", shortcut: "⌥⌘B", isOn: $model.showsFilmstrip)
-                Spacer()
-                if model.has(.focusDrive) { focus }
-                Picker("Zoom", selection: $model.viewer.zoom) { ForEach(ViewerZoom.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                    .help("Zoom: drag the picture to move it")
-            }
-            HStack(spacing: 14) {
-                mainButton
-                macButton
-            }
+        // What a narrow window has no room for is in the guide and in the menus as well.
+        ViewThatFits(in: .horizontal) {
+            bar(showsNames: true, showsCaption: true, showsFocus: true)
+            bar(showsNames: false, showsCaption: true, showsFocus: true)
+            bar(showsNames: false, showsCaption: true, showsFocus: false)
+            bar(showsNames: false, showsCaption: false, showsFocus: false)
         }
         .padding(.horizontal, 12)
-        .frame(height: 52)
+        .frame(height: 56)
         .background(Theme.panel)
+    }
+
+    /// The same width on both sides keeps the main button in the middle.
+    private func bar(showsNames: Bool, showsCaption: Bool, showsFocus: Bool) -> some View {
+        HStack(spacing: 12) {
+            switches(showsNames: showsNames).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 14) {
+                MainButtons(model: model, showsCaption: showsCaption)
+                if showsMacButton { macButton }
+            }
+            .fixedSize()
+            HStack(spacing: 12) {
+                if showsFocus, model.has(.focusDrive), model.workflow != .review, model.workflow != .action {
+                    HStack(spacing: 6) {
+                        Text("Near").font(Theme.label).foregroundStyle(Theme.dim)
+                        FocusButtons(model: model)
+                        Text("Far").font(Theme.label).foregroundStyle(Theme.dim)
+                    }
+                    .help("Moves the focus of the lens, in three sizes")
+                }
+                Picker("Zoom", selection: $model.viewer.zoom) { ForEach(ViewerZoom.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+                    .help("Zoom: drag the picture to move it")
+            }
+            .fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    /// Names help, and only disappear in a narrow window.
+    private func switches(showsNames: Bool) -> some View {
+        HStack(spacing: 2) {
+            ForEach(aids + extra) { aid in IconToggle(title: aid.title, symbol: aid.symbol, shortcut: aid.shortcut, name: showsNames ? aid.short : nil, isOn: model.binding(aid)).disabled(!model.isAvailable(aid)) }
+            let others = Aid.allCases.filter { !aids.contains($0) && !extra.contains($0) }
+            if !others.isEmpty {
+                Menu { ForEach(others) { aid in Toggle(aid.title, isOn: model.binding(aid)).disabled(!model.isAvailable(aid)) } } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 13)).foregroundStyle(Theme.dim).frame(width: 28, height: 26).contentShape(.rect)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More aids").accessibilityLabel("More aids")
+            }
+            separator
+            IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", name: showsNames ? "Scopes" : nil, isOn: $model.showsScopes)
+            IconToggle(title: "Filmstrip", symbol: "film.stack", shortcut: "⌥⌘B", name: showsNames ? "Photos" : nil, isOn: $model.showsFilmstrip)
+            // Its place is in the filmstrip, if there is one.
+            if !model.showsFilmstrip, model.workflow == .review || model.workspace != .viewer { WorkspaceSwitch(workspace: $model.workspace).padding(.leading, 6) }
+        }
+        .fixedSize()
     }
 
     private var separator: some View { Rectangle().fill(Theme.raised).frame(width: 1, height: 20).padding(.horizontal, 4) }
 
-    private func iconButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Theme.dim).frame(width: 30, height: 26).contentShape(.rect)
+    /// Only where a movie of the live picture makes sense, or while one is being recorded.
+    private var showsMacButton: Bool {
+        if model.isRecordingOnMac { return model.primary != .macRecording }
+        switch model.workflow {
+        case nil, .everything, .scene, .interview, .slowMotion, .event: return model.primary != .macRecording
+        default: return false
         }
-        .buttonStyle(.plain).help(title).accessibilityLabel(title)
     }
 
     /// Records the incoming picture on the Mac, whatever the camera does.
@@ -258,7 +368,7 @@ struct TransportBar: View {
         Button { model.toggleMacRecording() } label: {
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: model.isRecordingOnMac ? 2 : 5).fill(Theme.record).frame(width: 10, height: 10)
-                Text(model.isRecordingOnMac ? "Stop" : "Mac").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(model.isRecordingOnMac ? "Stop" : "Record on Mac").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text)
             }
             .padding(.horizontal, 10).frame(height: 28).background(Theme.raised, in: .capsule).contentShape(.capsule)
             .opacity(model.isLive ? 1 : 0.35)
@@ -267,33 +377,17 @@ struct TransportBar: View {
         .help(model.isRecordingOnMac ? "Stop recording on this Mac (⌥⌘R)" : model.isLive ? "Record on this Mac (⌥⌘R): \(model.mode == .photo ? "the live view of the camera" : "the incoming picture") as a movie, while the camera keeps working. It records nothing itself." : "Record on this Mac: choose a picture first, Camera live view or a capture card.")
         .accessibilityLabel(model.isRecordingOnMac ? "Stop recording on this Mac" : "Record on this Mac")
     }
+}
 
-    @ViewBuilder private var mainButton: some View {
-        if model.has(.movieRecording) {
-            Button { model.toggleRecording() } label: {
-                ZStack {
-                    Circle().strokeBorder(Theme.text, lineWidth: 2)
-                    RoundedRectangle(cornerRadius: model.isRecording ? 3 : 14).fill(Theme.record)
-                        .frame(width: model.isRecording ? 16 : 28, height: model.isRecording ? 16 : 28)
-                }
-                .frame(width: 38, height: 38).contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .disabled(model.isSwitchingRecording)
-            .help(model.isRecording ? "Stop the clip in the camera (⌘R)" : "Record a clip in the camera (⌘R)")
-            .accessibilityLabel(model.isRecording ? "Stop the clip in the camera" : "Record a clip in the camera")
-        } else if model.has(.stillCapture) {
-            if model.isSequenceRunning { SequenceButton(model: model) } else { ReleaseButtons(model: model) }
-        }
-    }
+/// Moves the focus of the lens in three sizes, nearer on the left and farther on the right.
+struct FocusButtons: View {
+    let model: AppModel
 
-    private var focus: some View {
+    var body: some View {
         HStack(spacing: 1) {
-            Text("FOCUS").font(Theme.caption).foregroundStyle(Theme.dim).padding(.trailing, 5)
             ForEach(Array(zip(["chevron.left.2", "chevron.left", "minus"], [FocusStepSize.large, .medium, .small])), id: \.0) { drive($0.0, .near, $0.1) }
             ForEach(Array(zip(["plus", "chevron.right", "chevron.right.2"], [FocusStepSize.small, .medium, .large])), id: \.0) { drive($0.0, .far, $0.1) }
         }
-        .padding(.trailing, 12)
         .disabled(!model.isIdle)
         .opacity(model.isIdle ? 1 : 0.35)
     }
@@ -308,22 +402,106 @@ struct TransportBar: View {
     }
 }
 
+/// The round button does what the workflow is about. Next to it, a small one takes a single photo as a test.
+private struct MainButtons: View {
+    let model: AppModel
+    var showsCaption = true
+
+    var body: some View {
+        if model.isSequenceRunning { SequenceButton(model: model) } else {
+            switch model.primary {
+            case .clip: record(isRunning: model.isRecording, isEnabled: !model.isSwitchingRecording, name: model.isRecording ? "Stop the clip in the camera" : "Record a clip in the camera", shortcut: "⌘R") { model.toggleRecording() }
+                caption
+            case .macRecording: record(isRunning: model.isRecordingOnMac, isEnabled: model.isLive, name: model.isRecordingOnMac ? "Stop recording on this Mac" : "Record on this Mac", shortcut: "⌥⌘R") { model.toggleMacRecording() }
+                if model.has(.stillCapture) { testPhoto }
+                caption
+            case .photo, .burst: ReleaseButtons(model: model)
+                caption
+            case .bracket, .stack, .longExposure, .interval:
+                series
+                testPhoto
+                caption
+            case .none: EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder private var caption: some View {
+        if showsCaption, let caption = model.primaryCaption {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(caption.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.text)
+                if !caption.detail.isEmpty { Text(caption.detail).font(.system(size: 10)).foregroundStyle(Theme.dim) }
+            }
+            .lineLimit(1).fixedSize().accessibilityElement(children: .combine)
+        }
+    }
+
+    private var symbol: String {
+        switch model.primary {
+        case .bracket: "plusminus"
+        case .stack: "square.stack.3d.down.right.fill"
+        case .longExposure: "moon.stars.fill"
+        default: "timelapse"
+        }
+    }
+
+    private var series: some View {
+        let isPossible = model.isIdle && model.primaryProblem == nil
+        return Button { model.startPrimary() } label: {
+            ZStack {
+                Circle().strokeBorder(Theme.text, lineWidth: 2)
+                Circle().fill(Theme.accent).padding(5)
+                Image(systemName: symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+            }
+            .frame(width: 42, height: 42).contentShape(.circle).opacity(isPossible ? 1 : 0.35)
+        }
+        .buttonStyle(.plain).disabled(!isPossible)
+        .help(model.primaryProblem ?? "Start: \(model.primaryCaption.map { "\($0.title), \($0.detail)" } ?? "series")")
+        .accessibilityLabel("Start the series")
+    }
+
+    private var testPhoto: some View {
+        Button { model.capture() } label: {
+            ZStack {
+                Circle().fill(Theme.raised)
+                Circle().strokeBorder(Theme.text.opacity(0.85), lineWidth: 1.5).padding(6)
+            }
+            .frame(width: 30, height: 30).contentShape(.circle).opacity(model.isIdle ? 1 : 0.35)
+        }
+        .buttonStyle(.plain).disabled(!model.isIdle).help("Take a single photo (⌘↩), for example as a test").accessibilityLabel("Take a single photo")
+    }
+
+    private func record(isRunning: Bool, isEnabled: Bool, name: String, shortcut: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle().strokeBorder(Theme.text, lineWidth: 2)
+                RoundedRectangle(cornerRadius: isRunning ? 3 : 16).fill(Theme.record).frame(width: isRunning ? 17 : 31, height: isRunning ? 17 : 31)
+            }
+            .frame(width: 42, height: 42).contentShape(.circle).opacity(isEnabled ? 1 : 0.35)
+        }
+        .buttonStyle(.plain).disabled(!isEnabled).help("\(name) (\(shortcut))").accessibilityLabel(name)
+    }
+}
+
 /// The release, and a second button for continuous shooting. Holding the release longer does the same.
 private struct ReleaseButtons: View {
     let model: AppModel
 
+    /// One frame at a time is the point of these two, and a second one by accident would only be in the way.
+    private var canBurst: Bool { model.has(.burst) && model.workflow != .stopMotion && model.workflow != .film }
+
     var body: some View {
         HStack(spacing: 8) {
-            HoldButton(isEnabled: model.isIdle || model.isBursting, delay: model.has(.burst) ? .milliseconds(450) : nil, tap: { model.capture() }, press: { model.beginBurst() }, release: { model.endBurst() }) { isPressed in
+            HoldButton(isEnabled: model.isIdle || model.isBursting, delay: canBurst ? .milliseconds(450) : nil, tap: { model.capture() }, press: { model.beginBurst() }, release: { model.endBurst() }) { isPressed in
                 ZStack {
                     Circle().strokeBorder(Theme.text, lineWidth: 2)
                     Circle().fill(model.isBursting ? Theme.accent : Theme.text).padding(isPressed ? 7 : 5)
                 }
-                .frame(width: 38, height: 38).contentShape(.circle)
+                .frame(width: 42, height: 42).contentShape(.circle)
             }
-            .help(model.has(.burst) ? "Take a photo (⌘↩). Hold for continuous shooting." : "Take a photo (⌘↩)")
+            .help(canBurst ? "Take a photo (⌘↩). Hold for continuous shooting." : "Take a photo (⌘↩)")
             .accessibilityLabel("Take a photo").accessibilityAddTraits(.isButton).accessibilityAction { model.capture() }
-            if model.has(.burst) {
+            if canBurst {
                 HoldButton(isEnabled: model.isIdle || model.isBursting, delay: .zero, tap: {}, press: { model.beginBurst() }, release: { model.endBurst() }) { _ in
                     ZStack {
                         Circle().fill(model.isBursting ? Theme.accent : Theme.raised)
@@ -350,7 +528,7 @@ enum PointerButton {
 }
 
 /// Knows how long it is held. Lets go in any case: gesture states are also reset when the system interrupts the gesture.
-private struct HoldButton<Label: View>: View {
+struct HoldButton<Label: View>: View {
     let isEnabled: Bool
     /// Time until a press counts as held, `nil` for never.
     let delay: Duration?
@@ -384,7 +562,6 @@ private struct HoldButton<Label: View>: View {
     }
 }
 
-/// Replaces the release while a series is running.
 private struct SequenceButton: View {
     let model: AppModel
 
@@ -410,159 +587,56 @@ private struct SequenceButton: View {
     private var share: Double { model.progress.map { Double($0.completed) / Double(max(1, $0.total)) } ?? 0 }
 }
 
-struct ScopesPanel: View {
-    let scopes: ScopeImages?
-    let mode: WaveformMode
-    var curve = SignalCurve.rec709
+/// A cross in the picture with what the spot meter reads there. A click anywhere moves it.
+private struct SpotOverlay: View {
+    let model: AppModel
+    /// The picture in the viewer, in points.
+    let picture: CGRect
+
+    private var isMirrored: Bool { model.isPictureMirrored }
+    /// Where a drag began: on the cross, which then follows, or elsewhere, which moves an enlarged picture.
+    @State private var drag: (movesSpot: Bool, pan: CGSize)?
 
     var body: some View {
-        HStack(spacing: 1) {
-            pane(mode == .parade ? "RGB PARADE" : "WAVEFORM · \(mode.rawValue.uppercased())") { WaveformScope(image: scopes?.waveform, isParade: mode == .parade, curve: curve) }
-            pane("VECTORSCOPE") { Vectorscope(image: scopes?.vectorscope) }.frame(width: 190)
-            pane("HISTOGRAM") { HistogramScope(channels: scopes?.histogram ?? []) }.frame(minWidth: 180, idealWidth: 260, maxWidth: 300)
-        }
-        .background(Theme.line)
-    }
-
-    private func pane(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(Theme.caption).foregroundStyle(Theme.dim)
-            content()
-        }
-        .padding(8)
-        .background(Theme.window)
-    }
-}
-
-/// Peak meters for the sound of the source, with the usual colour limits at -20 and -6 dBFS.
-struct AudioMeter: View {
-    let levels: AudioLevels
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("AUDIO").font(Theme.caption).foregroundStyle(Theme.dim)
-            Canvas { context, size in
-                let floor = Double(AudioLevels.floor), top = 4.0, height = size.height - 8
-                func y(_ level: Double) -> Double { top + height * min(1, max(0, level / floor)) }
-                for level in [0, -6, -12, -20, -40, -60] {
-                    context.draw(Text("\(level)").font(.system(size: 8).monospacedDigit()).foregroundStyle(Theme.dim), at: CGPoint(x: 18, y: y(Double(level))), anchor: .trailing)
-                }
-                for (index, level) in [levels.left, levels.right].enumerated() {
-                    let x = 24 + Double(index) * 12
-                    context.fill(Path(CGRect(x: x, y: top, width: 9, height: height)), with: .color(Theme.panel))
-                    for (low, high, color) in [(-60.0, -20.0, Theme.good), (-20, -6, Theme.accent), (-6, 0, Theme.record)] where Double(level) > low {
-                        let upper = y(min(high, Double(level)))
-                        context.fill(Path(CGRect(x: x, y: upper, width: 9, height: y(low) - upper)), with: .color(color))
+        if let spot = model.spot {
+            let place = CGPoint(x: picture.minX + (isMirrored ? 1 - spot.x : spot.x) * picture.width, y: picture.minY + (model.viewer.upsideDown ? 1 - spot.y : spot.y) * picture.height)
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(.rect).onTapGesture { move(to: $0) }
+                    .gesture(DragGesture(minimumDistance: 3).onChanged { value in
+                        let start = drag ?? (model.viewer.zoom == .fit || hypot(value.startLocation.x - place.x, value.startLocation.y - place.y) < 30, model.pan)
+                        drag = start
+                        if start.movesSpot { move(to: value.location) } else { model.pan = CGSize(width: start.pan.width + value.translation.width, height: start.pan.height + value.translation.height) }
+                    }.onEnded { _ in drag = nil })
+                Canvas { context, _ in
+                    // Dark below light, so that it can be seen on every picture.
+                    for (color, width) in [(Color.black.opacity(0.7), 3.5), (.white, 1.5)] {
+                        var cross = Path(ellipseIn: CGRect(x: place.x - 11, y: place.y - 11, width: 22, height: 22))
+                        for (x, y) in [(1.0, 0.0), (-1, 0), (0, 1), (0, -1)] {
+                            cross.move(to: CGPoint(x: place.x + x * 11, y: place.y + y * 11))
+                            cross.addLine(to: CGPoint(x: place.x + x * 18, y: place.y + y * 18))
+                        }
+                        context.stroke(cross, with: .color(color), lineWidth: width)
                     }
                 }
-            }
-        }
-        .padding(8).frame(width: 66).background(Theme.window)
-        .accessibilityElement().accessibilityLabel("Audio level").accessibilityValue("\(Int(levels.left)) and \(Int(levels.right)) decibels")
-    }
-}
-
-private struct WaveformScope: View {
-    let image: CGImage?
-    let isParade: Bool
-    let curve: SignalCurve
-
-    var body: some View {
-        Canvas { context, size in
-            let area = CGRect(x: 26, y: 4, width: max(1, size.width - 26), height: max(1, size.height - 8))
-            if let image { context.draw(Image(decorative: image, scale: 1), in: area) }
-            for level in [0, 25, 50, 75, 100] {
-                let y = area.maxY - area.height * Double(level) / 100
-                context.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) },
-                               with: .color(.white.opacity(level % 50 == 0 ? 0.22 : 0.1)), lineWidth: 1)
-                context.draw(Text("\(level)").font(.system(size: 8).monospacedDigit()).foregroundStyle(Theme.dim), at: CGPoint(x: 20, y: y), anchor: .trailing)
-            }
-            // Log pushes everything together, so the two levels that matter for exposure get their own lines.
-            if curve == .canonLog3 {
-                for (name, light) in [("18% grey", 0.18), ("90% white", 0.9)] {
-                    let y = area.maxY - area.height * curve.level(ofLight: light)
-                    context.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Theme.accent.opacity(0.75)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    context.draw(Text(name).font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.accent), at: CGPoint(x: area.maxX - 3, y: y - 6), anchor: .trailing)
-                }
-            }
-            if isParade {
-                for part in [1.0 / 3, 2.0 / 3] {
-                    let x = area.minX + area.width * part
-                    context.stroke(Path { $0.move(to: CGPoint(x: x, y: area.minY)); $0.addLine(to: CGPoint(x: x, y: area.maxY)) }, with: .color(Theme.line), lineWidth: 2)
-                }
-            }
-        }
-    }
-}
-
-private struct Vectorscope: View {
-    let image: CGImage?
-
-    private static let targets: [(name: String, r: Double, g: Double, b: Double)] = [
-        ("R", 0.75, 0, 0), ("Mg", 0.75, 0, 0.75), ("B", 0, 0, 0.75), ("Cy", 0, 0.75, 0.75), ("G", 0, 0.75, 0), ("Yl", 0.75, 0.75, 0),
-    ]
-
-    var body: some View {
-        Canvas { context, size in
-            let side = min(size.width, size.height)
-            let area = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
-            let grid = GraphicsContext.Shading.color(.white.opacity(0.2))
-            if let image {
-                context.drawLayer { layer in
-                    layer.clip(to: Path(ellipseIn: area))
-                    layer.draw(Image(decorative: image, scale: 1), in: area)
-                }
-            }
-            context.stroke(Path(ellipseIn: area.insetBy(dx: 0.5, dy: 0.5)), with: grid, lineWidth: 1)
-            context.stroke(Path { path in
-                path.move(to: CGPoint(x: area.minX, y: area.midY)); path.addLine(to: CGPoint(x: area.maxX, y: area.midY))
-                path.move(to: CGPoint(x: area.midX, y: area.minY)); path.addLine(to: CGPoint(x: area.midX, y: area.maxY))
-            }, with: .color(.white.opacity(0.1)), lineWidth: 1)
-            // Skin tones lie along this line, whatever the complexion.
-            let angle = 123.0 * .pi / 180
-            context.stroke(Path { path in
-                path.move(to: CGPoint(x: area.midX, y: area.midY))
-                path.addLine(to: CGPoint(x: area.midX + cos(angle) * side / 2, y: area.midY - sin(angle) * side / 2))
-            }, with: .color(Theme.accent.opacity(0.7)), lineWidth: 1)
-            for target in Self.targets {
-                let vector = ScopeImages.vector(r: target.r, g: target.g, b: target.b)
-                let point = CGPoint(x: area.midX + vector.x * side, y: area.midY - vector.y * side)
-                context.stroke(Path(CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8)), with: grid, lineWidth: 1)
-                context.draw(Text(target.name).font(.system(size: 8)).foregroundStyle(Theme.dim), at: CGPoint(x: point.x, y: point.y - 9))
-            }
-        }
-    }
-}
-
-private struct HistogramScope: View {
-    let channels: [[UInt32]]
-
-    var body: some View {
-        Canvas { context, size in
-            let peak = Double(channels.joined().max() ?? 0)
-            guard peak > 0 else { return }
-            func curve(_ channel: [UInt32]) -> Path {
-                Path { path in
-                    for (level, count) in channel.enumerated() {
-                        let point = CGPoint(x: size.width * Double(level) / 255, y: size.height * (1 - (Double(count) / peak).squareRoot()))
-                        if level == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                .allowsHitTesting(false)
+                if let reading = model.spotReading {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(reading.text).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                        if let skin = reading.skin { Text(skin).font(.system(size: 10)).foregroundStyle(.white.opacity(0.8)) }
                     }
+                    .padding(.horizontal, 8).padding(.vertical, 5).background(.black.opacity(0.68), in: .rect(cornerRadius: 5)).fixedSize()
+                    // Always inside the picture, on the side with more room.
+                    .alignmentGuide(.leading) { size in place.x < picture.midX ? -(place.x + 22) : -(place.x - 22 - size.width) }
+                    .alignmentGuide(.top) { size in -(place.y - size.height / 2) }
+                    .allowsHitTesting(false).accessibilityLabel("Spot meter: \(reading.text)")
                 }
             }
-            for part in [0.25, 0.5, 0.75] {
-                context.stroke(Path { $0.move(to: CGPoint(x: size.width * part, y: 0)); $0.addLine(to: CGPoint(x: size.width * part, y: size.height)) },
-                               with: .color(.white.opacity(0.08)), lineWidth: 1)
-            }
-            context.drawLayer { layer in
-                layer.blendMode = .plusLighter
-                for (channel, color) in zip(channels.dropFirst(), [Color(red: 0.62, green: 0.13, blue: 0.11), Color(red: 0.12, green: 0.5, blue: 0.2), Color(red: 0.14, green: 0.26, blue: 0.7)]) {
-                    var area = curve(channel)
-                    area.addLine(to: CGPoint(x: size.width, y: size.height))
-                    area.addLine(to: CGPoint(x: 0, y: size.height))
-                    layer.fill(area, with: .color(color))
-                }
-            }
-            context.stroke(curve(channels[0]), with: .color(.white.opacity(0.75)), lineWidth: 1)
         }
+    }
+
+    private func move(to place: CGPoint) {
+        guard picture.contains(place), picture.width > 0, picture.height > 0 else { return }
+        let x = (place.x - picture.minX) / picture.width, y = (place.y - picture.minY) / picture.height
+        model.spot = CGPoint(x: isMirrored ? 1 - x : x, y: model.viewer.upsideDown ? 1 - y : y)
     }
 }

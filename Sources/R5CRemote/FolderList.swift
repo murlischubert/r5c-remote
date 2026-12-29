@@ -116,7 +116,7 @@ struct PhotoActions: View {
 
     var body: some View {
         let chosen = model.session.shots(shots), count = chosen.count
-        Menu("Rating") { RatingItems(rating: Set(chosen.map(\.rating)).count == 1 ? chosen[0].rating : nil) { model.session.rate(shots, $0) } }
+        Menu("Rating") { RatingItems(rating: Set(chosen.map(\.rating)).count == 1 ? chosen[0].rating : nil) { model.rate(shots, $0) } }
         Button("Rotate Left") { model.rotate(shots, by: -1) }.keyboardShortcut("[", modifiers: [.command, .shift])
         Button("Rotate Right") { model.rotate(shots, by: 1) }.keyboardShortcut("]", modifiers: [.command, .shift])
         Divider()

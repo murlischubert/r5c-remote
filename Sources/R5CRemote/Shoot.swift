@@ -14,16 +14,56 @@ struct ShootProject: Codable, Equatable {
     /// Main Rec Format, as in the menu of the camera. The first four are RAW.
     static let formats = ["RAW HQ", "RAW ST", "RAW LT", "HDMI RAW", "XF-AVC YCC422 10 bit", "MP4(HEVC) YCC422 10 bit", "MP4(HEVC) YCC420 10 bit", "MP4(H.264) YCC420 8 bit"]
 
+    /// Gamma and color space, as in the menu Custom Picture › Gamma/Color Space of the R5 C.
+    struct Picture: Hashable, Identifiable {
+        let curve: SignalCurve
+        let space: SignalSpace
+        var id: Self { self }
+        var name: String { "\(curve == .rec709 ? "BT.709 Standard" : curve.rawValue) / \(space.rawValue)" }
+        /// For signals that do not have to come from this menu, such as the live view in PHOTO.
+        var signalName: String { curve == .rec709 ? "Rec.709" : name }
+    }
+
+    static let pictures = [Picture(curve: .canonLog3, space: .cinemaGamut), Picture(curve: .canonLog3, space: .bt2020), Picture(curve: .canonLog3, space: .bt709), Picture(curve: .pq, space: .bt2020),
+                           Picture(curve: .hlg, space: .bt2020), Picture(curve: .wideDR, space: .bt709), Picture(curve: .wideDR, space: .bt2020), Picture(curve: .rec709, space: .bt709)]
+
     var production = ""
     var camera = "A"
     var frameRate = "25.00"
+    /// Frames per second in Slow & Fast Motion, `nil` for normal speed.
+    var captureRate: Int?
     var format = "XF-AVC YCC422 10 bit"
+    /// Only needed for Slow & Fast Motion, because it decides about the fastest speed.
+    var frame = SensorFrame.full4K
     var curve = SignalCurve.canonLog3
+    var space = SignalSpace.cinemaGamut
     var light = Light.steady
     var usesHighBase = false
     var kelvin = 5600
     /// Steps done on the camera body.
     var done: Set<BodyStep> = []
+
+    var picture: Picture {
+        get { Picture(curve: curve, space: space) }
+        set { (curve, space) = (newValue.curve, newValue.space) }
+    }
+
+    /// Frames per second that the shutter has to do with. In Slow & Fast Motion the sensor runs at another speed than the movie.
+    var sensorRate: Double { captureRate.map(Double.init) ?? framesPerSecond }
+
+    /// Speeds that the R5 C offers for slow motion with this frame rate, format and picture.
+    var captureRates: [Int] { SlowMotion.rates(for: frameRate, format: format, frame: frame) }
+
+    /// Keeps the choice for slow motion possible after another frame rate, format or picture was chosen.
+    mutating func fitCaptureRate() {
+        let frames = SlowMotion.frames(for: format).map(\.frame)
+        if !frames.isEmpty, !frames.contains(frame) { frame = frames.first { $0 == .full4K || $0 == .super35At6K } ?? frames[0] }
+        guard let current = captureRate, !captureRates.contains(current) else { return }
+        captureRate = captureRates.min { abs($0 - current) < abs($1 - current) }
+    }
+
+    /// How much slower the clip plays, for example 4 for a hundred frames at 25p.
+    var slowdown: Double { sensorRate / framesPerSecond }
 
     var framesPerSecond: Double {
         switch frameRate {
@@ -44,33 +84,56 @@ struct ShootProject: Codable, Equatable {
 
     /// 180° is the standard for natural motion. Under lamps that flicker with the mains, the exposure has to cover
     /// whole flashes, so the nearest angle for that is used, for example 172.8° with 24 frames and 50 Hz.
-    var shutterAngle: Double {
+    var shutterAngle: Double { steadyAngle ?? 180 }
+
+    /// Whether no angle covers whole flashes of the lamps, for example with 120 frames at 50 Hz.
+    var flickersAtAnyAngle: Bool { steadyAngle == nil }
+
+    private var steadyAngle: Double? {
         let flashes: Double
         switch light {
         case .steady: return 180
         case .mains50: flashes = 100
         case .mains60: flashes = 120
         }
-        let perFlash = 360 * framesPerSecond / flashes
+        let perFlash = 360 * sensorRate / flashes
         let candidates = (1...12).map { Double($0) * perFlash }.filter { $0 <= 360 }
         // Of two similar angles the smaller one is sharper.
-        return candidates.min { abs($0 - 180) + ($0 > 180 ? 2 : 0) < abs($1 - 180) + ($1 > 180 ? 2 : 0) } ?? 180
+        return candidates.min { abs($0 - 180) + ($0 > 180 ? 2 : 0) < abs($1 - 180) + ($1 > 180 ? 2 : 0) }
+    }
+}
+
+extension ShootProject {
+    /// Earlier versions saved fewer values. What they did save must not be lost because of that.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func read<Value: Decodable>(_ key: CodingKeys, _ standard: Value) -> Value { (try? values.decodeIfPresent(Value.self, forKey: key)) ?? standard }
+        (production, camera, frameRate, format) = (read(.production, production), read(.camera, camera), read(.frameRate, frameRate), read(.format, format))
+        captureRate = try? values.decodeIfPresent(Int.self, forKey: .captureRate)
+        frame = read(.frame, frame)
+        curve = read(.curve, curve)
+        // Before the color space could be chosen, the only picture for normal screens was BT.709 Wide DR.
+        if curve == .rec709, !values.contains(.space) { curve = .wideDR }
+        space = read(.space, curve == .canonLog3 ? .cinemaGamut : curve.isHDR ? .bt2020 : .bt709)
+        (light, usesHighBase, kelvin, done) = (read(.light, light), read(.usesHighBase, usesHighBase), read(.kelvin, kelvin), read(.done, done))
     }
 }
 
 /// Settings that only exist in the menus of the camera. Names as in Canon's English manual.
 enum BodyStep: String, CaseIterable, Codable, Identifiable {
-    case format, picture, power, timecode, metadata, hdmi, audio
+    case format, speed, picture, power, relay, timecode, metadata, hdmi, audio
     var id: Self { self }
 
     var title: String {
         switch self {
         case .format: "Frame rate and format"
+        case .speed: "Slow & Fast Motion"
+        case .relay: "Two cards"
         case .picture: "Custom picture"
         case .power: "Power"
         case .timecode: "Timecode"
         case .metadata: "Clip names"
-        case .hdmi: "HDMI for measuring"
+        case .hdmi: "Clean HDMI"
         case .audio: "Audio"
         }
     }
@@ -79,10 +142,22 @@ enum BodyStep: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .format:
             let system = project.frameRate == "24.00" ? "24.00 Hz" : ["25.00", "50.00"].contains(project.frameRate) ? "50.00 Hz" : "59.94 Hz"
-            return "Recording/Media Setup: System Frequency \(system) (the camera restarts), Frame Rate \(project.frameRate)P, Main Rec Format \(project.format)."
-        case .picture: return project.curve == .canonLog3 ? "Custom Picture: choose file C2, Canon Log 3 / C.Gamut." : "Custom Picture: choose file C1, BT.709 Wide DR."
-        case .power: return "System Setup: Power Saving Mode Off, otherwise the network is blocked. Use mains power or an LP-E6P for high frame rates in 8K."
-        case .timecode: return "System Setup: Time Code Run, Rec Run for one camera, Free Run with several cameras or external sound."
+            let start = "Recording/Media Setup: System Frequency \(system) (the camera restarts), Frame Rate \(project.frameRate)P, Main Rec Format \(project.format)."
+            return project.captureRate == nil ? start : start + " Sensor Mode and Resolution for \(project.frame.rawValue)."
+        case .picture:
+            // The files that the camera comes with. Others have to be set by hand.
+            let file = ["Canon Log 3 / C.Gamut": "C2", "PQ / BT.2020": "C3", "HLG / BT.2020": "C4", "BT.709 Wide DR / BT.709": "C1", "BT.709 Standard / BT.709": "C5"][project.picture.name]
+            return file.map { "Custom Picture: choose file \($0), \(project.picture.name)." } ?? "Custom Picture: edit a free file and set Gamma/Color Space to \(project.picture.name)."
+        case .speed:
+            guard let rate = project.captureRate else { return "Recording/Media Setup › Recording Mode: Normal Recording." }
+            return "Recording/Media Setup › Recording Mode: Slow & Fast Motion, S&F Frame Rate \(rate). The clip has no sound; the camera can record it as a separate WAV file. Use a CFexpress card, or an SD card with the mark V90."
+        case .relay:
+            guard !project.format.contains("RAW") else {
+                return "Recording/Media Setup › 2nd Card Rec Functions: Double Slot Recording writes the same clip on both cards and ends when the first one is full. Relay Recording does not work with RAW. SD cards above 650 Mbps cannot do either."
+            }
+            return "Recording/Media Setup › 2nd Card Rec Functions. Relay Recording: goes on with a second clip when one card is full. Double Slot Recording: the same clip on both cards, ends when the first one is full. SD cards above 650 Mbps cannot do either."
+        case .power: return "System Setup: Power Saving Mode Off, otherwise the network is blocked. For long recordings, use mains power (PD-E2 or DR-E6C); 8K at high frame rates needs it, or an LP-E6P."
+        case .timecode: return "System Setup: Time Code Mode Preset, then Time Code Run: Rec Run for one camera, Free Run with several cameras or external sound."
         case .metadata: return "Recording/Media Setup › Metadata: Camera Index \(project.camera), Reel Number."
         case .hdmi: return "Monitoring Setup: OSD Output: HDMI Off, View Assist: HDMI Off, Range: HDMI Narrow Range. Otherwise the scopes measure a changed picture."
         case .audio: return "Audio Setup: level set to Manual, peaks only now and then above -18 dB on the meter."
@@ -154,7 +229,7 @@ final class TakeLog {
         // Still the same clip, for example after the network was gone for a moment.
         if let last = takes.first, last.continues(at: date, timecode: timecode) { return }
         takes.insert(Take(scene: scene, number: next, start: date, startTimecode: timecode, exposure: exposure, production: project.production, camera: project.camera,
-                          frameRate: project.frameRate, format: project.format, gamma: project.curve.rawValue), at: 0)
+                          frameRate: project.frameRate, format: project.format, gamma: project.picture.name), at: 0)
         if takes.count > Self.limit { takes.removeLast() }
         next += 1
     }

@@ -99,7 +99,12 @@ struct PhotoFile {
             result = CIImage(contentsOf: url, options: [.applyOrientationProperty: false])?.oriented(orientation)
             if let image = result, let maxPixelSize {
                 let factor = Double(maxPixelSize) / max(image.extent.width, image.extent.height)
-                if factor < 1 { result = image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1]) }
+                if factor < 1 {
+                    // Without the pixels beyond the edge, the filter would mix black into the border.
+                    let size = CGRect(x: 0, y: 0, width: (image.extent.width * factor).rounded(), height: (image.extent.height * factor).rounded())
+                    result = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY)).clampedToExtent()
+                        .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1]).cropped(to: size)
+                }
             }
         }
         guard let result, !result.extent.isEmpty, !result.extent.isInfinite else { throw MergeError.unreadable(url.lastPathComponent) }

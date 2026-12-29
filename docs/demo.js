@@ -111,7 +111,7 @@
   void main() {
     ivec2 p = ivec2(gl_FragCoord.xy); vec3 color = texelFetch(signal, p, 0).rgb; float l = luma(p), s = l / 2.55;
     if (falseColor) color = s < 3. ? vec3(110, 0, 160) / 255. : s < 10. ? vec3(0, 70, 220) / 255. : s >= 38. && s < 43. ? vec3(0, 180, 60) / 255.
-      : s >= 52. && s < 57. ? vec3(255, 140, 170) / 255. : s >= 97. ? vec3(230, 0, 0) / 255. : s >= 90. ? vec3(255, 220, 0) / 255. : vec3(l / 255.);
+      : s >= 55. && s < 64. ? vec3(255, 140, 170) / 255. : s >= 97. ? vec3(230, 0, 0) / 255. : s >= 90. ? vec3(255, 220, 0) / 255. : vec3(l / 255.);
     if (zebra && s >= 70. && (p.x + p.y) % 10 < 5) color = vec3(0);
     if (peaking && abs(luma(p + ivec2(1, 0)) - luma(p - ivec2(1, 0))) + abs(luma(p + ivec2(0, 1)) - luma(p - ivec2(0, 1))) >= 64.) color = vec3(1, 0, 0);
     result = vec4(color, 1);

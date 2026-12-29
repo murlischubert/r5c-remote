@@ -53,11 +53,12 @@ enum VideoChoice: Hashable {
 }
 
 enum Tool: String, CaseIterable, Identifiable {
-    case camera = "Camera", shooting = "Bracketing & Series", film = "Film Scan", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", session = "Session"
+    case guide = "Guide", camera = "Camera", shooting = "Bracketing & Series", film = "Film Scan", cinema = "Cinema Setup", exposure = "Exposure & Focus Aids", look = "Look", framing = "Framing", session = "Session"
     var id: Self { self }
 
     var symbol: String {
         switch self {
+        case .guide: "list.bullet.clipboard"
         case .camera: "camera.aperture"
         case .cinema: "movieclapper"
         case .exposure: "circle.lefthalf.filled"
@@ -66,6 +67,21 @@ enum Tool: String, CaseIterable, Identifiable {
         case .shooting: "square.stack.3d.down.right"
         case .film: "film"
         case .session: "folder"
+        }
+    }
+
+    /// Below the symbol, where there is little room.
+    var short: String {
+        switch self {
+        case .guide: "Guide"
+        case .camera: "Camera"
+        case .shooting: "Series"
+        case .film: "Film"
+        case .cinema: "Cinema"
+        case .exposure: "Expose"
+        case .look: "Look"
+        case .framing: "Frame"
+        case .session: "Session"
         }
     }
 }
@@ -89,15 +105,33 @@ enum Viewing: Equatable {
     case live, frozen, item(SessionItem.ID)
     /// A movie that plays in the viewer.
     case movie(SessionItem.ID)
+    /// The photos of a series, one after another at the speed of the movie that can be made from them.
+    case flipbook(PhotoSeries.ID)
 }
 
 struct LUTFile: Codable, Hashable, Identifiable {
     let path: String
     var id: String { path }
-    var name: String { isBuiltIn ? "Canon Log 3 to Rec.709 (built in)" : URL(filePath: path).deletingPathExtension().lastPathComponent }
-    var isBuiltIn: Bool { self == .canonLog3 }
+    var name: String { builtIn.map { "\($0.curve.rawValue) / \($0.space.rawValue) to Rec.709" } ?? URL(filePath: path).deletingPathExtension().lastPathComponent }
+    var isBuiltIn: Bool { builtIn != nil }
+
+    /// Calculated by the app, for looking at log and HDR signals on a normal display.
+    var builtIn: (curve: SignalCurve, space: SignalSpace)? {
+        switch path {
+        case "built-in:canon-log-3": (.canonLog3, .cinemaGamut)
+        case "built-in:canon-log-3-bt2020": (.canonLog3, .bt2020)
+        case "built-in:canon-log-3-bt709": (.canonLog3, .bt709)
+        case "built-in:pq": (.pq, .bt2020)
+        case "built-in:hlg": (.hlg, .bt2020)
+        default: nil
+        }
+    }
 
     static let canonLog3 = LUTFile(path: "built-in:canon-log-3")
+    static let builtIns = ["canon-log-3", "canon-log-3-bt2020", "canon-log-3-bt709", "pq", "hlg"].map { LUTFile(path: "built-in:" + $0) }
+
+    /// The one that makes this signal look right, `nil` for Rec.709.
+    static func viewing(_ curve: SignalCurve, _ space: SignalSpace) -> LUTFile? { builtIns.first { $0.builtIn! == (curve, space) } ?? (curve.isHDR ? builtIns.first { $0.builtIn!.curve == curve } : nil) }
 }
 
 @MainActor
@@ -110,7 +144,7 @@ final class AppModel {
     private(set) var audioDevices: [CaptureDeviceSource.Device] = []
     /// Sound input that is recorded with a capture device, `nil` for silent.
     private(set) var audio: CaptureDeviceSource.Device?
-    private(set) var info: CameraInfo?
+    private(set) var info: CameraInfo? { didSet { if info != nil { followPlan() } } }
     private var reported: [CameraSetting] = []
     /// Values that have been chosen but not confirmed by the camera yet.
     private var requested: [SettingKey: String] = [:]
@@ -122,7 +156,7 @@ final class AppModel {
     private(set) var isLiveViewUnexposed = false
     /// Shows chosen values right away, so quick steps add up instead of repeating the same one.
     var settings: [CameraSetting] { requested.isEmpty ? reported : reported.map { item in requested[item.key].map { item.with(value: $0) } ?? item } }
-    private(set) var status = "Ready"
+    var status = "Ready"
     var isConfirmingUSB = false
     /// Canon's tools that were running when the user chose USB. They can hold the camera.
     private(set) var usbWarning: String?
@@ -139,9 +173,15 @@ final class AppModel {
     let takes: TakeLog
     var project = ShootProject() {
         didSet {
+            // Choosing another format can end a speed that only the old one had.
+            if project.format != oldValue.format || project.frameRate != oldValue.frameRate || project.frame != oldValue.frame {
+                var fitting = project
+                fitting.fitCaptureRate()
+                if fitting != project { project = fitting }
+            }
             store(project, "project")
             if project != oldValue { configureSimulator() }
-            if project.curve != oldValue.curve { followCurve() }
+            if project.picture != oldValue.picture { followCurve() }
         }
     }
     var errorText: String?
@@ -189,18 +229,18 @@ final class AppModel {
             if plan.focusStep != oldValue.focusStep { focusMarks = FocusMarks() }
         }
     }
-    private(set) var focusMarks = FocusMarks()
+    private(set) var focusMarks = FocusMarks() { didSet { if focusMarks.range != oldValue.range { followPlan() } } }
     /// Focus moves that the camera has not made yet. Until then, nobody knows where a series would start.
     private(set) var pendingMoves = 0
     let merges = MergeQueue()
     /// Merges that wait for the copies of their photos.
     private var preparing: [UUID: (task: Task<Void, Never>, shots: Set<UUID>)] = [:]
     /// Series that is being shot.
-    private var runningSeries: PhotoSeries.ID?
+    var runningSeries: PhotoSeries.ID?
 
     // Film
     let film: FilmDesk
-    @ObservationIgnored private let developer = FilmDeveloper()
+    @ObservationIgnored let developer = FilmDeveloper()
     /// The film photo in the viewer with linear values, so that every change shows at once.
     @ObservationIgnored private var negative: (shot: UUID, item: SessionItem.ID, image: FilmImage, isLarge: Bool)?
     @ObservationIgnored private var isDeveloping = false
@@ -219,7 +259,7 @@ final class AppModel {
     private(set) var isLive = false { didSet { updateActivity() } }
     /// The source is connected, but no new frame has arrived for a while.
     private(set) var isStalled = false
-    private(set) var viewing = Viewing.live {
+    var viewing = Viewing.live {
         // A movie that is no longer shown must not go on playing, with its sound.
         didSet { if case .movie = oldValue, viewing != oldValue { stopPlayback() } }
     }
@@ -233,6 +273,10 @@ final class AppModel {
             if options.lutStrength != oldValue.lutStrength || options.expandsRange != oldValue.expandsRange { updateLiveFilm() }
         }
     }
+    var scopeSettings = ScopeSettings() { didSet { store(scopeSettings, "scopes") } }
+    /// Place in the picture that the spot meter reads, from 0 to 1 from the top left. `nil` while it is off.
+    var spot: CGPoint? { didSet { measureSpot() } }
+    private(set) var spotReading: SpotReading?
     var waveformMode = WaveformMode.parade { didSet { store(waveformMode, "waveform"); configurePump() } }
     var viewer = ViewerSettings() {
         didSet {
@@ -246,12 +290,52 @@ final class AppModel {
     /// Set while the clean output window is open.
     var showsCleanOutput = false { didSet { pump.setWantsClean(showsCleanOutput) } }
 
+    // Workflows
+    /// The job that was chosen last, `nil` until somebody has chosen one.
+    var workflow: Workflow?
+    /// The page with all workflows. The app begins there, because the job decides about everything else.
+    var showsHome = true
+    /// Begins with the workflow of the last time instead.
+    var skipsHome = false { didSet { store(skipsHome, "skipsHome") } }
+    var workflowSettings = WorkflowSettings() { didSet { if workflowSettings != oldValue { store(workflowSettings, "workflowSettings") } } }
+    /// The step that is open in the guide.
+    var openStep: GuideStep?
+    /// Steps that somebody has left behind with Next.
+    var finishedSteps: Set<GuideStep> = []
+    /// Camera settings with a name.
+    var presets: [CameraPreset] = [] { didSet { store(presets, "presets") } }
+    /// The stop-motion movie that new frames belong to.
+    var animation: PhotoSeries.ID? { didSet { session.pinned = animation } }
+    /// The first photo of a job may focus, the others keep that focus.
+    @ObservationIgnored var hasFocused = false
+    /// When the current job was chosen, to see whether anything was taken for it.
+    var jobStart = Date()
+    /// Shows only the overlay while a button is held.
+    var peeksAtOverlay = false
+    /// What was around the picture before it was shown alone.
+    @ObservationIgnored var hiddenLayout: (tools: Bool, filmstrip: Bool, scopes: Bool)?
+    @ObservationIgnored private var runsOnFilm = false
+    @ObservationIgnored var flipbook: Task<Void, Never>?
+    /// A picture laid over the live view: a layout, a still, or the last photo.
+    var showsOverlay = false { didSet { if showsOverlay, !oldValue { refreshOverlay() } } }
+    var overlayStrength = 0.4 { didSet { store(overlayStrength, "overlayStrength") } }
+    var overlaySource = OverlaySource.lastPhoto { didSet { if overlaySource != oldValue { refreshOverlay() } } }
+    var hasOverlay = false
+    @ObservationIgnored var overlayToken = 0
+    /// What is being delivered.
+    var exportRequest: ExportRequest?
+    var exportSettings: ExportSettings { load("export") ?? ExportSettings() }
+    /// Search for every function.
+    var showsPalette = false
+
     // Layout
     var tool = Tool.camera
+    /// The tools at the left. Without them, there is more room for the picture.
+    var showsTools = true
     var workspace = Workspace.viewer {
         didSet {
             store(workspace, "workspace")
-            if workspace != .viewer { player?.pause() }
+            if workspace != .viewer { pausePlayback() }
         }
     }
     /// Opens a file in the app macOS chooses. Replaced in tests.
@@ -275,7 +359,7 @@ final class AppModel {
     @ObservationIgnored private let processor: MonitorProcessor
     @ObservationIgnored private let pump: FramePump
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64?
+    @ObservationIgnored let freeSpace: @Sendable (URL) -> Int64?
     /// Plays a movie in the viewer.
     private(set) var player: AVPlayer?
     /// A series for which a movie is being set up.
@@ -288,7 +372,7 @@ final class AppModel {
     @ObservationIgnored private var connectionToken = 0
     /// A camera that is still being connected.
     @ObservationIgnored private var connecting: (any CameraBackend)?
-    @ObservationIgnored private var camera: (any CameraBackend)?
+    @ObservationIgnored private(set) var camera: (any CameraBackend)?
     @ObservationIgnored private var source: (any VideoSource)?
     @ObservationIgnored private var sequence: Task<Void, Never>?
     @ObservationIgnored private var sequenceControl = SequenceControl()
@@ -332,11 +416,11 @@ final class AppModel {
     private static let watchInterval = Duration.milliseconds(200)
     private static let stallLimit = Duration.seconds(2)
     /// How long a camera may take to confirm a new value before it counts as refused.
-    private static let confirmationTime = Duration.seconds(2)
+    static let confirmationTime = Duration.seconds(2)
     /// No burst is this long on purpose.
     private static let burstLimit = Duration.seconds(30)
     /// Recording on the Mac stops before the disk is completely full.
-    private static let reservedBytes: Int64 = 2_000_000_000
+    static let reservedBytes: Int64 = 2_000_000_000
 
     /// `trash` replaces the Trash of the user in tests.
     /// `freeSpace` tells the free bytes of the disk a file goes to, and replaces the real disks in tests.
@@ -354,6 +438,7 @@ final class AppModel {
         pump = FramePump(processor: processor)
         options = load("analysis") ?? options
         waveformMode = load("waveform") ?? waveformMode
+        scopeSettings = load("scopes") ?? scopeSettings
         viewer = load("viewer") ?? viewer
         plan = load("shooting") ?? plan
         workspace = load("workspace") ?? workspace
@@ -363,6 +448,17 @@ final class AppModel {
         bottomHeight = load("bottomHeight") ?? bottomHeight
         luts = load("luts") ?? luts
         project = load("project") ?? project
+        workflowSettings = load("workflowSettings") ?? workflowSettings
+        workflow = load("workflow")
+        skipsHome = load("skipsHome") ?? false
+        showsHome = !skipsHome || workflow == nil
+        presets = load("presets") ?? presets
+        overlayStrength = load("overlayStrength") ?? overlayStrength
+        if !showsHome, let workflow {
+            (openStep, tool) = (workflow.steps.first, workflow.tools[0])
+            // The simulator or a camera are not there yet, but film and overlay belong to the job from the start.
+            enter(workflow, from: nil)
+        }
         film.onSettings = { [weak self] old in self?.filmChanged(old) }
         film.onView = { [weak self] in self?.filmViewChanged() }
         configurePump()
@@ -380,21 +476,22 @@ final class AppModel {
     }
 
     /// False colour has to know the curve of the incoming picture. The simulator also shows log the way people expect to see it.
-    private func followCurve() {
-        let curve = mode == .photo ? .rec709 : project.curve
-        if options.curve != curve { options.curve = curve }
-        if curve == .rec709, activeLUT == .canonLog3 { apply(lut: nil) }
-        if curve == .canonLog3, connection == .simulatedVideo, activeLUT == nil { apply(lut: .canonLog3) }
+    func followCurve() {
+        let picture = (mode ?? workflow?.mode) == .photo ? ShootProject.Picture(curve: .rec709, space: .bt709) : project.picture
+        take(signal: picture)
+        // A built-in LUT only fits its own signal. One that somebody has imported stays.
+        let fitting = LUTFile.viewing(picture.curve, picture.space)
+        if activeLUT?.isBuiltIn == true { if activeLUT != fitting { apply(lut: fitting) } } else if activeLUT == nil, connection == .simulatedVideo, let fitting { apply(lut: fitting) }
     }
 
     /// The simulator follows the project. On a real camera the same values have to be set in its menus.
     private func configureSimulator() {
         guard let simulator = camera as? SimulatedCamera else { return }
-        let rate = project.framesPerSecond, curve = project.curve
-        Task { await simulator.setOnBody(frameRate: rate, curve: curve) }
+        let rate = project.sensorRate, picture = project.picture
+        Task { await simulator.setOnBody(frameRate: rate, curve: picture.curve, space: picture.space) }
     }
 
-    private func store(_ value: some Encodable, _ key: String) { defaults.set(try? JSONEncoder().encode(value), forKey: key) }
+    func store(_ value: some Encodable, _ key: String) { defaults.set(try? JSONEncoder().encode(value), forKey: key) }
 
     private func load<Value: Decodable>(_ key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
@@ -481,20 +578,23 @@ final class AppModel {
             let current = try await camera.settings()
             if isCurrent(camera), requested.isEmpty { update(current) }
             // Photos taken with the button on the camera, and files that came late.
-            if isCurrent(camera), isIdle { collect(try await camera.newFiles(within: .zero), in: lateSeries) }
+            if isCurrent(camera), isIdle { collect(try await camera.newFiles(within: .zero), in: lateSeries ?? animationForNewPhotos) }
         } catch {
             if case CameraError.connectionLost = error, isCurrent(camera) { report(error) }
         }
     }
 
     /// In PHOTO mode, settings that the camera decides itself in its exposure mode are shown, but locked, with the reason.
-    private func update(_ current: [CameraSetting]) {
+    func update(_ current: [CameraSetting]) {
         let shown = mode == .photo ? SettingRules.apply(current) : current
         // Values the camera refused may work in another mode.
         if ExposureMode(shown.first { $0.key == .exposureMode }?.value) != ExposureMode(reported.first { $0.key == .exposureMode }?.value) { refused = [:] }
         // A camera that was only slow takes the value after all.
         for setting in shown where refused[setting.key]?.contains(setting.value) == true { refused[setting.key]?.remove(setting.value) }
-        if reported != shown { reported = shown }
+        if reported != shown {
+            reported = shown
+            followPlan()
+        }
         lastSettingsRead = .now
     }
 
@@ -535,11 +635,20 @@ final class AppModel {
             guard recordingStart != nil else { break }
             recordingStart = nil
             self.status = "Clip stopped"
+            clearStatus("Clip stopped", after: .seconds(6))
         default: break
         }
     }
 
-    private func isCurrent(_ camera: any CameraBackend) -> Bool { self.camera === camera }
+    func isCurrent(_ camera: any CameraBackend) -> Bool { self.camera === camera }
+
+    /// News that is old after a moment. Anything that came later stays.
+    private func clearStatus(_ text: String, after time: Duration) {
+        Task {
+            try? await Task.sleep(for: time)
+            if status == text { status = "Connected to \(info?.model ?? "the camera")" }
+        }
+    }
 
     /// A USB session that is cut off by sleep can leave the camera blocked.
     private func prepareForSleep() {
@@ -559,7 +668,14 @@ final class AppModel {
     private func refreshDevices() {
         devices = CaptureDeviceSource.availableDevices()
         audioDevices = CaptureDeviceSource.availableAudioDevices()
-        if let active = audio, !audioDevices.contains(active) { select(audio: nil) }
+        if let active = audio, !audioDevices.contains(active) {
+            // The picture of the camera goes on, and so does its recording. Only the sound is missing from here on.
+            if video == .backend {
+                audio = nil
+                audioLevels = nil
+                answer("The sound has stopped", "“\(active.name)” was disconnected. The picture\(isRecordingOnMac ? " and its recording go" : " goes") on without sound.")
+            } else { select(audio: nil) }
+        }
         if case .device(let active) = video, !devices.contains(active) {
             select(video: .none)
             errorText = "“\(active.name)” was disconnected."
@@ -588,7 +704,7 @@ final class AppModel {
     /// The Mac does not go to sleep by itself.
     var keepsAwake: Bool { activity != nil }
 
-    private func updateActivity() {
+    func updateActivity() {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
         // Sleep would end the connection to a real camera, and recordings would no longer be noted.
@@ -599,6 +715,7 @@ final class AppModel {
 
     /// Ends everything in an orderly way before the app quits.
     func shutdown(finishingCopies: Bool = false) async {
+        keepChoices()
         await stopSequence()
         await stopBurst()
         await stopMacRecording()
@@ -665,7 +782,7 @@ final class AppModel {
     func select(audio choice: CaptureDeviceSource.Device?) {
         guard audio != choice else { return }
         audio = choice
-        if case .device = video { select(video: video) }
+        if video != .none { select(video: video) }
     }
 
     /// Connection changes run strictly one after another, even when switching quickly.
@@ -760,7 +877,10 @@ final class AppModel {
         renderer.show(clean: nil)
         let next: (any VideoSource)? = switch choice {
         case .none: nil
-        case .backend: camera.map { [cameraWorking] in BackendLiveViewSource(camera: $0, hasTestTone: connection == .simulatedVideo, isCameraWorking: { cameraWorking.withLock { $0 } }) }
+        case .backend: camera.map { [cameraWorking, audio] in
+                let picture = BackendLiveViewSource(camera: $0, hasTestTone: connection == .simulatedVideo && audio == nil, isCameraWorking: { cameraWorking.withLock { $0 } })
+                return audio.map { SourceWithSound(picture: picture, sound: CaptureDeviceSource(sound: $0), onSilence: { [weak self] error in Task { @MainActor in self?.soundFailed(error, token: token) } }) } ?? picture
+            }
         case .device(let device): CaptureDeviceSource(device: device, audio: audio)
         }
         guard let next else { return }
@@ -779,6 +899,14 @@ final class AppModel {
             await next.stop()
             videoFailed(error, choice: choice, token: token)
         }
+    }
+
+    /// A microphone that does not work is no reason to go without the picture.
+    private func soundFailed(_ error: any Error, token: Int) {
+        guard token == videoToken, audio != nil else { return }
+        audio = nil
+        audioLevels = nil
+        answer("There is no sound", "\(error.localizedDescription) The picture goes on without it.")
     }
 
     private func videoFailed(_ error: any Error, choice: VideoChoice, token: Int) {
@@ -803,7 +931,59 @@ final class AppModel {
         let size = CGSize(width: texture.width, height: texture.height)
         if imageSize != size { imageSize = size }
         renderer.show(monitor: texture)
-        if let images = delivery.scopes { scopes = images }
+        if let images = delivery.scopes {
+            scopes = images
+            measureSpot()
+        }
+    }
+
+    /// Reads the signal, like the scopes: before any LUT, and as often as they do.
+    private func measureSpot() {
+        let level = spot.flatMap { spot in (still ?? pump.newestFrame)?.level(x: spot.x, y: spot.y, expandsRange: shownOptions.expandsRange) }
+        let reading = level.map { SpotReading(level: $0, curve: shownOptions.curve, space: shownOptions.space, lut: usesLUT ? activeCube : nil, strength: options.lutStrength) }
+        if spotReading != reading { spotReading = reading }
+    }
+
+    /// The options as they fit what the viewer shows. Photos and stills are finished pictures, whatever signal the live picture has.
+    var shownOptions: AnalysisOptions {
+        guard isShowingFile else { return options }
+        var fitting = options
+        (fitting.curve, fitting.space, fitting.expandsRange) = (.rec709, .bt709, false)
+        return fitting
+    }
+
+    /// Stills already have the LUT, and one for a log or HDR signal does not fit photos.
+    private var usesLUT: Bool {
+        guard isShowingFile else { return true }
+        let isStill = if case .item(let id) = viewing { session.items.first { $0.id == id }?.kind == .still } else { false }
+        return !options.curve.needsViewingLUT && !isStill
+    }
+
+    private var isShowingFile: Bool {
+        switch viewing {
+        case .item, .flipbook: true
+        default: false
+        }
+    }
+
+    /// The LUT is part of what is on the screen, so the scopes can measure it.
+    var isMeasuringLUTPossible: Bool { activeLUT != nil && usesLUT && !showsPositive }
+    /// What the waveform and the histogram show. A picture with its LUT is in Rec.709.
+    var waveformCurve: SignalCurve { isMeasuringLUTPossible && options.waveformAfterLUT ? .rec709 : shownOptions.curve }
+    var vectorSpace: SignalSpace { isMeasuringLUTPossible && options.vectorAfterLUT ? .bt709 : shownOptions.space }
+
+    /// What the incoming picture is. In VIDEO (Cinema), it is a part of the project.
+    func choose(signal picture: ShootProject.Picture) {
+        if mode == .video || mode == nil && workflow?.mode == .video { project.picture = picture } else { take(signal: picture) }
+    }
+
+    /// The level for skin moves along, unless somebody has chosen another one.
+    private func take(signal picture: ShootProject.Picture) {
+        guard options.curve != picture.curve || options.space != picture.space else { return }
+        var new = options
+        (new.curve, new.space) = (picture.curve, picture.space)
+        if abs(options.zebraBandLevel - workflowSettings.skin.level(in: options.curve)) < 1 { new.zebraBandLevel = workflowSettings.skin.level(in: picture.curve) }
+        options = new
     }
 
     // MARK: - Stills
@@ -819,6 +999,8 @@ final class AppModel {
     func show(_ item: SessionItem, isExplicit: Bool = false) {
         selection = item.shot
         guard item.url != nil else { return }
+        // Its next frame would take the place of the photo again.
+        flipbook?.cancel()
         if item.kind == .movie { play(item, isExplicit: isExplicit) } else { load(item) }
     }
 
@@ -844,6 +1026,12 @@ final class AppModel {
             player = AVPlayer(url: url)
             pump.setPaused(true)
         }
+    }
+
+    /// Nobody sees a movie or a flipbook behind another page.
+    func pausePlayback() {
+        player?.pause()
+        if case .flipbook = viewing { showLive() }
     }
 
     private func stopPlayback() {
@@ -906,7 +1094,15 @@ final class AppModel {
     /// The marked photos that can be seen. Nothing must happen to photos that a filter or another folder hides.
     var chosen: Set<UUID> { marked.isEmpty ? [] : marked.intersection(session.groups.lazy.flatMap(\.shots).map(\.id)) }
 
-    func rate(_ rating: Int) { session.rate(chosen, rating) }
+    func rate(_ rating: Int) { rate(chosen, rating) }
+
+    /// A frame that is left out must not shine through any longer.
+    func rate(_ shots: Set<UUID>, _ rating: Int) {
+        session.rate(shots, rating)
+        followLastPhoto()
+    }
+
+    private func followLastPhoto() { if showsOverlay, overlaySource == .lastPhoto { refreshOverlay() } }
 
     /// By a quarter, clockwise with 1 and back with -1.
     func rotate(_ shots: Set<UUID>, by turns: Int) {
@@ -1087,6 +1283,7 @@ final class AppModel {
     var rejected: Set<UUID> { Set(session.groups.flatMap(\.shots).filter { $0.rating < 0 }.map(\.id)) }
 
     func showLive() {
+        flipbook?.cancel()
         stopPlayback()
         stillToken += 1
         still = nil
@@ -1105,11 +1302,11 @@ final class AppModel {
     /// Saves the current picture with the LUT but without aids, and makes it the reference for comparisons.
     func grabStill() {
         guard let frame = still ?? pump.newestFrame else { return }
-        let processor = processor, look = AnalysisOptions(lutStrength: options.lutStrength, expandsRange: options.expandsRange), usesFilm = still == nil || viewing == .frozen
+        let processor = processor, look = AnalysisOptions(lutStrength: options.lutStrength, expandsRange: shownOptions.expandsRange), usesFilm = still == nil || viewing == .frozen, usesLUT = usesLUT
         Task {
             do {
                 let picture = try await Task.detached(priority: .userInitiated) {
-                    PixelFrame(try processor.process(frame, options: look, isStill: true, usesFilm: usesFilm).texture)
+                    PixelFrame(try processor.process(frame, options: look, isStill: true, usesFilm: usesFilm, usesLUT: usesLUT).texture)
                 }.value
                 let url = try session.destination(for: "Still_\(Self.timestamp).png")
                 defer { session.release(url) }
@@ -1167,7 +1364,7 @@ final class AppModel {
         await Task.detached(priority: .userInitiated) { PixelFrame.load(url, maxPixelSize: maxPixelSize, turns: turns).flatMap { try? VideoFrame($0) } }.value
     }
 
-    private func present(still frame: VideoFrame, as kind: Viewing) {
+    func present(still frame: VideoFrame, as kind: Viewing) {
         stillToken += 1
         still = frame
         viewing = kind
@@ -1185,9 +1382,9 @@ final class AppModel {
         isRenderingStill = true
         stillIsOutdated = false
         // A frozen live view is still a negative. Photos have been developed already.
-        let token = stillToken, pump = pump, usesFilm = viewing == .frozen
+        let token = stillToken, pump = pump, usesFilm = viewing == .frozen, options = shownOptions, usesLUT = usesLUT
         Task {
-            let result = await Task.detached(priority: .userInitiated) { Result { try pump.render(still: frame, usesFilm: usesFilm) } }.value
+            let result = await Task.detached(priority: .userInitiated) { Result { try pump.render(still: frame, options: options, usesFilm: usesFilm, usesLUT: usesLUT) } }.value
             isRenderingStill = false
             if token == stillToken {
                 switch result {
@@ -1563,7 +1760,7 @@ final class AppModel {
         if let reason { report(reason) }
     }
 
-    private static var timestamp: String {
+    static var timestamp: String {
         Date().formatted(Date.VerbatimFormatStyle(format: "\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)_\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
                                                   timeZone: .current, calendar: .current))
     }
@@ -1691,24 +1888,28 @@ final class AppModel {
     func capture() {
         guard isIdle, camera != nil else { return }
         isCapturing = true
-        showNewPhotos()
+        if case .flipbook = viewing { showLive() }
+        let exposure = photoExposure
+        // A movie of an earlier day goes on in its own folder.
+        if animation.map({ session.shots(of: $0).isEmpty }) ?? true { showNewPhotos() }
         perform { camera in
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
             await self.restoreDriveMode(camera)
-            await self.collectEarlierFiles(camera)
-            let result = try await camera.capture()
+            await self.collectEarlierFiles(camera, in: self.lateSeries ?? self.animationForNewPhotos)
+            let result = try await camera.capture(exposure)
             guard self.isCurrent(camera) else { return }
             // The dials may have been turned since the last update, and the list should show the real exposure.
             if let current = try? await camera.settings(), self.isCurrent(camera) { self.update(current) }
+            self.hasFocused = true
             self.status = "Captured \(result.fileName)"
             // While the camera is still writing a burst, nobody can tell which of the files is the new one.
-            self.record(result.files, date: result.date, series: self.lateSeries)
+            self.record(result.files, date: result.date, series: self.animationForNewPhotos ?? self.lateSeries)
         }
     }
 
     /// Files that are already waiting belong to photos from before.
-    private func collectEarlierFiles(_ camera: any CameraBackend) async {
-        if let files = try? await camera.newFiles(within: .zero), isCurrent(camera) { collect(files, in: lateSeries) }
+    private func collectEarlierFiles(_ camera: any CameraBackend, in series: PhotoSeries.ID?) async {
+        if let files = try? await camera.newFiles(within: .zero), isCurrent(camera) { collect(files, in: series) }
     }
 
     // MARK: - Continuous shooting
@@ -1725,7 +1926,7 @@ final class AppModel {
         burst = Task {
             let series = session.begin(.burst)
             do {
-                await collectEarlierFiles(camera)
+                await collectEarlierFiles(camera, in: lateSeries)
                 lateSeries = series
                 try await prepareDriveMode(camera)
                 try await camera.startBurst()
@@ -1812,7 +2013,7 @@ final class AppModel {
         }
     }
 
-    // MARK: - Studio standards
+    // MARK: - Suggested settings
 
     /// Compares the camera with the project, for example the shutter angle that belongs to the frame rate.
     var studioChecks: [StudioCheck] { StudioCheck.all(for: project, settings: settings) }
@@ -1821,30 +2022,50 @@ final class AppModel {
         for change in check.changes { if let setting = setting(change.key) { set(setting, to: change.value) } }
     }
 
-    /// One after another, because a new mode brings a new list of values.
-    func applyStudioStandards() {
+    /// Sets everything a list suggests, one after another, because a new mode brings a new list of values. A value that the camera refuses does not hold up the others.
+    /// A camera that confirms late gets time after a new mode, because the mode decides which values follow.
+    func settle(_ key: SettingKey, at value: String, on camera: any CameraBackend) async throws {
+        guard [.exposureMode, .shutterMode, .isoMode, .whiteBalance].contains(key) else { return }
+        let end = ContinuousClock.now + Self.confirmationTime
+        while ContinuousClock.now < end, isCurrent(camera) {
+            if try await camera.settings().first(where: { $0.key == key })?.value == value { return }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    func applyAll(done: String, _ checks: @escaping @MainActor (AppModel) -> [StudioCheck]) {
         perform { camera in
-            var tried: Set<StudioCheck.Kind> = []
+            var tried: Set<StudioCheck.Kind> = [], failure: (any Error)?
             while true {
                 let current = try await camera.settings()
                 guard self.isCurrent(camera) else { return }
                 self.update(current)
-                guard let check = self.studioChecks.first(where: { !$0.changes.isEmpty && !tried.contains($0.kind) }) else { break }
+                guard let check = checks(self).first(where: { !$0.changes.isEmpty && !tried.contains($0.kind) }) else { break }
                 tried.insert(check.kind)
-                for change in check.changes { _ = try await camera.set(change.key, to: change.value) }
+                do {
+                    for change in check.changes {
+                        if try await camera.set(change.key, to: change.value).value != change.value { try await self.settle(change.key, at: change.value, on: camera) }
+                    }
+                } catch let error as CameraError where !error.isConnectionLost && error != .notConnected { failure = error }
             }
-            let current = try await camera.settings()
-            if self.isCurrent(camera) {
+            guard self.isCurrent(camera) else { return }
+            // Some cameras confirm a change only after a while, so they get a second chance.
+            if self.connection == .usbPhoto, checks(self).contains(where: { $0.state == .differs }) {
+                try await Task.sleep(for: Self.confirmationTime)
+                let current = try await camera.settings()
+                guard self.isCurrent(camera) else { return }
                 self.update(current)
-                self.status = self.studioChecks.allSatisfy { $0.state != .differs } ? "Studio standards set" : "Some values could not be set"
             }
+            let left = checks(self).filter { $0.state == .differs }
+            self.status = left.isEmpty ? done : "Could not be set: " + left.map(\.title).joined(separator: ", ")
+            if let failure, left.count == tried.count { throw failure }
         }
     }
 
     func askForTakes() { save("Camera Report \(Self.timestamp).csv") { self.exportTakes(to: $0) } }
     func askForReport() { save("R5C Connection Report \(Self.timestamp).txt") { self.exportConnectionReport(to: $0) } }
 
-    private func save(_ name: String, _ write: (URL) -> Void) {
+    func save(_ name: String, _ write: (URL) -> Void) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         if panel.runModal() == .OK, let url = panel.url { write(url) }
@@ -1894,7 +2115,7 @@ final class AppModel {
     func markFocus(_ end: FocusDirection) { if end == .near { focusMarks.near = focusMarks.position } else { focusMarks.far = focusMarks.position } }
     func clearFocusMarks() { focusMarks = FocusMarks() }
 
-    private func perform(_ action: @escaping @MainActor (any CameraBackend) async throws -> Void) {
+    func perform(_ action: @escaping @MainActor (any CameraBackend) async throws -> Void) {
         guard let camera else { return }
         Task {
             do { try await action(camera) } catch { if isCurrent(camera) { report(error) } }
@@ -1912,7 +2133,8 @@ final class AppModel {
             let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < nameLifetime ? $0 : nil }
             let id = session.add(.photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
                                  state: copies ? .copying : .onCard)
-            if known == nil, film.settings.isOn, mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
+            // A series that has begun as film or as ordinary photos stays that way.
+            if known == nil, series != nil && series == runningSeries ? runsOnFilm : film.settings.isOn, mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
             if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }
             if copies { copy(file, id: id) }
         }
@@ -1961,9 +2183,11 @@ final class AppModel {
                     return (facts, FilePrint(url, facts))
                 }.value
                 session.update(id, .onMac(url), facts: facts, print: print)
+                followLastPhoto()
                 // The first photo after turning the camera is corrected when the second one arrives.
                 updateShownPhoto()
-                if session.showsNewPhotos, let item = session.items.first(where: { $0.id == id }) { show(item) }
+                // While somebody animates, the live view with its overlay has to stay.
+                if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
                 if case CameraError.connectionLost = error, isCurrent(camera) { report(error) }
@@ -2009,21 +2233,21 @@ final class AppModel {
 
     /// How a long exposure is made. The camera's own speeds are the better way as long as they reach.
     var longExposure: (exposure: Exposure, speed: String?)? {
-        if settings.isBulb { return has(.bulb) ? (.bulb(.seconds(plan.exposureSeconds)), nil) : nil }
+        if settings.isBulb { return has(.bulb) ? (.bulb(Self.span(plan.exposureSeconds)), nil) : nil }
         guard let shutter = setting(.shutterSpeed), !shutter.isReadOnly else { return nil }
         return ShutterSpeed.closest(to: plan.exposureSeconds, in: shutter.choices).map { (.standard, $0) }
     }
 
     func startLongExposure() {
         guard let long = longExposure else { return }
-        startSeries("Long exposure", IntervalPlan(frameCount: 1, interval: .zero, isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: .seconds(plan.delaySeconds)), kind: nil)
+        startSeries("Long exposure", IntervalPlan(frameCount: 1, interval: .zero, isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: Self.span(plan.delaySeconds), focus: seriesFocus), kind: nil)
     }
 
     func startInterval() {
-        var interval = IntervalPlan(frameCount: plan.seriesFrames, interval: .seconds(plan.intervalSeconds), exposure: .standard, delay: .seconds(plan.delaySeconds))
+        var interval = IntervalPlan(frameCount: plan.seriesFrames, interval: Self.span(plan.intervalSeconds), exposure: .standard, delay: Self.span(plan.delaySeconds), focus: seriesFocus)
         if plan.usesLongExposure {
             guard let long = longExposure else { return }
-            interval = IntervalPlan(frameCount: plan.seriesFrames, interval: .seconds(plan.pauseSeconds), isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: .seconds(plan.delaySeconds))
+            interval = IntervalPlan(frameCount: plan.seriesFrames, interval: Self.span(plan.pauseSeconds), isPause: true, exposure: long.exposure, shutterSpeed: long.speed, delay: Self.span(plan.delaySeconds), focus: seriesFocus)
         }
         startSeries("Interval", interval, kind: .interval)
     }
@@ -2031,10 +2255,18 @@ final class AppModel {
     private func startSeries(_ name: String, _ interval: IntervalPlan, kind: PhotoSeries.Kind?) {
         let recipes: [MergeRecipe] = kind == nil ? [] : (plan.intervalMovie ? [.movie(plan.movie, .interval)] : []) + (plan.drawsTrails ? [.trails] : [])
         let shutter: String? = if case .bulb(let time) = interval.exposure { Self.seconds(time / .seconds(1)) } else { interval.shutterSpeed }
+        let ramp = kind == .interval && followsLight ? RampControl(ExposureRamp(longest: workflowSettings.timeLapse.longestExposure)) : nil
+        let follow: @Sendable (any CameraBackend) async -> ExposureRamp.Change? = { camera in
+            guard let ramp else { return nil }
+            return await self.nextExposure(ramp, on: camera)
+        }
         startSequence(named: name, kind: kind, recipes: recipes, shutter: shutter) { camera, progress, phase in
-            try await SequenceRunner.run(interval, on: camera, progress: progress, phase: phase)
+            try await SequenceRunner.run(interval, on: camera, progress: progress, phase: phase, adjust: ramp == nil ? nil : follow)
         }
     }
+
+    /// A typing error with many zeros must not end the app.
+    private static func span(_ seconds: Double) -> Duration { .seconds(min(1e8, max(-1, seconds.isFinite ? seconds : 0))) }
 
     private static func seconds(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))) + " s" }
 
@@ -2069,6 +2301,7 @@ final class AppModel {
         guard let camera, isIdle else { return }
         isSequenceRunning = true
         isCancelling = false
+        runsOnFilm = film.settings.isOn
         updateActivity()
         progress = nil
         phase = nil
@@ -2084,7 +2317,7 @@ final class AppModel {
                 while lateSeries != nil, isCurrent(camera) { try await Task.sleep(for: .milliseconds(50)) }
                 await restoreDriveMode(camera)
                 await prepareSingleShots(camera)
-                await collectEarlierFiles(camera)
+                await collectEarlierFiles(camera, in: lateSeries)
                 let shots: [CaptureResult]
                 var unfinished: UnfinishedCleanUp?
                 do {
@@ -2166,6 +2399,7 @@ final class AppModel {
             case .interval: "Timelapse"
             case .focus: "FocusPull"
             case .burst: "StopMotion"
+            case .animation: "Animation"
             case .bracket: "ExposureRamp"
             }
         }
@@ -2176,6 +2410,7 @@ final class AppModel {
             case .interval: "time-lapse"
             case .focus: "focus pull"
             case .burst: "stop-motion"
+            case .animation: "stop-motion"
             case .bracket: "exposure ramp"
             }
         }
@@ -2202,7 +2437,7 @@ final class AppModel {
     /// Opens the choices for a movie from the photos of a series.
     func askForMovie(_ series: PhotoSeries.ID) {
         guard let kind = session.series[series]?.kind else { return }
-        movieRequest = MovieRequest(series: series, kind: kind, photos: session.shots(of: series).count, settings: plan.movie)
+        movieRequest = MovieRequest(series: series, kind: kind, photos: session.shots(of: series).count { $0.rating >= 0 }, settings: plan.movie)
     }
 
     /// The choices are kept for the next movie and for the movies made after series.
@@ -2219,13 +2454,15 @@ final class AppModel {
         case .bracket: [("Merge to HDR", .exposure(savesLight: plan.savesLight)), movie]
         case .focus: [("Merge Focus", .focus), movie]
         case .interval: plan.drawsTrails && !plan.intervalMovie ? [trails, movie] : [movie, trails]
-        case .burst: [movie]
+        case .burst, .animation: [movie]
         }
     }
 
     /// Waits for the copies, then merges in the background.
     func merge(_ series: PhotoSeries.ID, _ recipe: MergeRecipe, isAutomatic: Bool = false) {
-        let shots = session.shots(of: series), items = shots.map { shot in shot.items.first(where: \.isRAW) ?? shot.lead }
+        // A bracket needs all its photos, but a movie is better without the ones that were rejected.
+        let isMovie = if case .movie = recipe { true } else { false }
+        let shots = session.shots(of: series).filter { !isMovie || $0.rating >= 0 }, items = shots.map { shot in shot.items.first(where: \.isRAW) ?? shot.lead }
         guard items.count >= 2 else { return report(MergeError.tooFew) }
         for item in items { copyToMac(item) }
         let job = UUID(), kind = session.series[series]?.kind
@@ -2243,7 +2480,7 @@ final class AppModel {
             }
             let photos = states.compactMap { state in if case .onMac(let url) = state { url } else { nil } }
             // A gap in a movie is harmless, but a bracket needs all its frames.
-            guard photos.count == items.count || (photos.count >= 2 && (kind == .interval || kind == .burst)) else {
+            guard photos.count == items.count || (photos.count >= 2 && (kind == .interval || kind == .burst || kind == .animation)) else {
                 return report(CameraError.deviceFailure("Not all photos of the series could be copied to this Mac, so they were not merged. The originals are on the card."))
             }
             let known = Dictionary(session.items.compactMap { item in item.url.map { ($0, item.turns) } }, uniquingKeysWith: { first, _ in first })
@@ -2360,7 +2597,12 @@ final class AppModel {
     }
 
     private func cube(for file: LUTFile) async throws -> CubeLUT {
-        if file.isBuiltIn { return await Task.detached(priority: .userInitiated) { .canonLog3ToRec709 }.value }
+        if let signal = file.builtIn {
+            if let entry = lutCache[file] { return entry.lut }
+            let lut = await Task.detached(priority: .userInitiated) { CubeLUT.viewing(signal.curve, signal.space) }.value
+            lutCache[file] = (nil, lut)
+            return lut
+        }
         let url = URL(filePath: file.path), modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if let entry = lutCache[file], entry.modified == modified { return entry.lut }
         let lut = try await Task.detached(priority: .userInitiated) { try CubeLUT(parsing: Data(contentsOf: url)) }.value
@@ -2370,7 +2612,10 @@ final class AppModel {
     }
 
     func toggleLUT() {
-        if activeLUT != nil { apply(lut: nil) } else if let file = lastLUT ?? luts.first { apply(lut: file) } else if project.curve == .canonLog3 { apply(lut: .canonLog3) } else { isImportingLUT = true }
+        if activeLUT != nil { apply(lut: nil) } else {
+            let fitting = LUTFile.viewing(options.curve, options.space), last = lastLUT.flatMap { $0.isBuiltIn && $0 != fitting ? nil : $0 }
+            if let file = last ?? fitting ?? luts.first { apply(lut: file) } else { isImportingLUT = true }
+        }
     }
 
     func remove(lut file: LUTFile) {
@@ -2487,7 +2732,7 @@ extension AppModel {
 
     /// Another question or window of the app is open.
     private var isAsking: Bool {
-        errorText != nil || notice != nil || updateNotice != nil || isConfirmingUSB || isConnectingNetwork || deletion != nil || movieRequest != nil || modeGuide != nil || isImportingLUT
+        errorText != nil || notice != nil || updateNotice != nil || isConfirmingUSB || isConnectingNetwork || deletion != nil || movieRequest != nil || modeGuide != nil || exportRequest != nil || isImportingLUT
     }
 
     func download(_ update: AvailableUpdate) { openExternally(update.page) }

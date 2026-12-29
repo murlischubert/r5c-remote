@@ -47,6 +47,22 @@ private struct HelpPage: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var topic: HelpTopic?
 
+        /// A page that was loaded before its window had a size has jumped to the wrong place. So it jumps again,
+        /// also when the window gets its size a moment later, but not after somebody has begun to read.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let topic else { return }
+            webView.evaluateJavaScript("""
+                (() => {
+                  const end = Date.now() + 3000;
+                  let reads = false;
+                  for (const event of ['wheel', 'keydown', 'mousedown']) addEventListener(event, () => { reads = true }, { once: true });
+                  const jump = () => { if (!reads && Date.now() < end) document.getElementById('\(topic.rawValue)')?.scrollIntoView() };
+                  addEventListener('resize', jump);
+                  jump();
+                })()
+                """, completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url, !url.isFileURL else { return .allow }
             NSWorkspace.shared.open(url)

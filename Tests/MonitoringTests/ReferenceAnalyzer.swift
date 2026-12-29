@@ -4,7 +4,7 @@ import CameraCore
 /// Plain CPU version of the monitor shader. Slow and simple on purpose: the tests compare the GPU against it.
 enum ReferenceAnalyzer {
     static func analyze(_ input: PixelFrame, options: AnalysisOptions) -> (scopes: ScopeData, image: [UInt8]) {
-        let frame = options.expandsRange ? expand(input) : input
+        let frame = options.expandsRange ? expand(input) : input, matrix = ColorMatrix(options.space)
         let w = frame.width, h = frame.height, rows = ScopeData.waveformRows, size = ScopeData.vectorscopeSize
         var histogram = [UInt32](repeating: 0, count: 4 * ScopeData.levels)
         var waveform = [UInt32](repeating: 0, count: 4 * w * rows)
@@ -12,13 +12,14 @@ enum ReferenceAnalyzer {
         var lumas = [Int](repeating: 0, count: w * h)
         for i in 0..<(w * h) {
             let b = Int(frame.bgra[i * 4]), g = Int(frame.bgra[i * 4 + 1]), r = Int(frame.bgra[i * 4 + 2])
-            lumas[i] = (54 * r + 183 * g + 19 * b) >> 8
+            func part(_ v: SIMD3<Int32>) -> Int { Int(v.x) * r + Int(v.y) * g + Int(v.z) * b }
+            lumas[i] = part(matrix.luma) >> 8
             for (channel, level) in [lumas[i], r, g, b].enumerated() {
                 histogram[channel * ScopeData.levels + level] += 1
                 waveform[(channel * rows + rows - 1 - level * rows / 256) * w + i % w] += 1
             }
-            let cb = (128 * b - 29 * r - 99 * g + 32768) >> 8, cr = (128 * r - 116 * g - 12 * b + 32768) >> 8
-            vectorscope[(size - 1 - cr * size / 256) * size + cb * size / 256] += 1
+            let cb = (part(matrix.cb) * options.vectorZoom + 32768) >> 8, cr = (part(matrix.cr) * options.vectorZoom + 32768) >> 8
+            if options.vectorRange.levels.contains(lumas[i]), (0..<256).contains(cb), (0..<256).contains(cr) { vectorscope[(size - 1 - cr * size / 256) * size + cb * size / 256] += 1 }
         }
         var image = frame.bgra
         func put(_ i: Int, _ c: (r: UInt8, g: UInt8, b: UInt8)) {
@@ -29,7 +30,8 @@ enum ReferenceAnalyzer {
         for y in 0..<h {
             for x in 0..<w {
                 let i = y * w + x, l = lumas[i]
-                if options.falseColor { put(i, falseColor(l, options.curve)) }
+                if options.falseColor { put(i, falseColor(l, options.bands)) }
+                if options.zebraBand && abs(Float(l) - Float(options.zebraBandLevel / 100 * 255)) <= 12.75 && (x - y + h * 8) % 8 < 3 { put(i, (255, 255, 255)) }
                 if options.zebra && Double(l) >= options.zebraThreshold / 100 * 255 && (x + y) % 8 < 4 { put(i, (0, 0, 0)) }
                 if options.peaking && x > 0 && y > 0 && x < w - 1 && y < h - 1 {
                     let gradient = abs(lumas[i + 1] - lumas[i - 1]) + abs(lumas[i + w] - lumas[i - w])
@@ -46,8 +48,8 @@ enum ReferenceAnalyzer {
         })
     }
 
-    static func falseColor(_ luma: Int, _ curve: SignalCurve = .rec709) -> (r: UInt8, g: UInt8, b: UInt8) {
+    static func falseColor(_ luma: Int, _ bands: [FalseColorBand] = FalseColorBand.bands(for: .rec709)) -> (r: UInt8, g: UInt8, b: UInt8) {
         let percent = Double(luma) / 255 * 100
-        return FalseColorBand.bands(for: curve).first { $0.range.contains(percent) }?.rgb ?? (UInt8(luma), UInt8(luma), UInt8(luma))
+        return bands.first { $0.range.contains(percent) }?.rgb ?? (UInt8(luma), UInt8(luma), UInt8(luma))
     }
 }

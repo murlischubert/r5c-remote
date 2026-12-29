@@ -1,7 +1,7 @@
 import CameraCore
 import SwiftUI
 
-/// Project, studio standards, steps on the camera body, and the slate.
+/// Project, suggested settings, steps on the camera body, and the slate.
 struct CinemaPanel: View {
     @Bindable var model: AppModel
 
@@ -13,32 +13,103 @@ struct CinemaPanel: View {
             }
         }
         ToolSection(title: "Project") {
+            ProjectControls(model: model)
+            SpeedChoice(model: model, title: "Speed")
+        }
+        ToolSection(title: "Suggested Settings") { CheckList(model: model, checks: model.info?.mode == .video ? model.checks : []) { model.applyChecks() } }
+        ToolSection(title: "On the Camera Body") { BodyChecklist(steps: BodyStep.allCases.filter { $0 != .speed || model.project.captureRate != nil }, project: $model.project) }
+        ToolSection(title: "Slate") {
+            SlateView(model: model, takes: model.takes)
+            TakeReport(model: model, takes: model.takes)
+        }
+    }
+}
+
+/// Gamma and color space, as in the menu of the camera.
+struct PictureChoice: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Row(label: "Gamma", info: "Gamma and color space of the custom picture in the camera. Canon Log 3 keeps the most for grading. PQ and HLG are finished HDR pictures, BT.709 is for normal screens.") {
+            Picker("Gamma", selection: $model.project.picture) { ForEach(ShootProject.pictures) { Text($0.name).tag($0) } }.labelsHidden().controlSize(.small).frame(maxWidth: 190, alignment: .trailing)
+        }
+    }
+}
+
+/// Speed of Slow & Fast Motion, as far as format and picture allow it.
+struct SpeedChoice: View {
+    @Bindable var model: AppModel
+    let title: String
+
+    var body: some View {
+        let frames = SlowMotion.frames(for: model.project.format).map(\.frame)
+        Row(label: title, info: "Frames per second that the camera records in Slow & Fast Motion. Suggested shutter angle and light follow it. Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120.") {
+            Picker(title, selection: $model.project.captureRate) {
+                Text("Normal").tag(Int?.none)
+                ForEach(model.project.captureRates, id: \.self) { rate in Text("\(rate) fps" + (SlowMotion.ratesWithAutofocus.contains(rate) ? "" : ", manual focus")).tag(Int?.some(rate)) }
+            }
+            .labelsHidden().controlSize(.small).fixedSize()
+        }
+        if model.project.captureRate != nil || model.workflow == .slowMotion {
+            if frames.isEmpty { WarningNote("The manual lists no Slow & Fast Motion for \(model.project.format). Choose another format.") } else {
+                Row(label: "Sensor and size", info: "Sensor Mode and Resolution in the menu Recording/Media Setup. They decide about the fastest speed: 8K ends at 60 frames per second, and 4K in Super 35 as well.") {
+                    Picker("Sensor and size", selection: $model.project.frame) { ForEach(frames) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
+                }
+                if model.project.captureRates.isEmpty { WarningNote("There is no slow motion with \(model.project.frame.rawValue) at \(model.project.frameRate)P. Choose a smaller picture.") }
+            }
+        }
+        if let rate = model.project.captureRate, !SlowMotion.ratesWithAutofocus.contains(rate) { WarningNote("No autofocus at \(rate) frames per second. Focus by hand, or choose 60, 100 or 120.") }
+    }
+}
+
+struct BaseISOChoice: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Row(label: "Base ISO", info: "The two values at which the sensor has its full range. The higher one is for dark places.") {
+            let base = CinemaValues.baseISO(model.project.sensorCurve)
+            Picker("Base ISO", selection: $model.project.usesHighBase) {
+                Text(String(base.low)).tag(false)
+                Text(String(base.high)).tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        }
+    }
+}
+
+/// Color temperature of the light, from a list or typed in.
+struct KelvinChoice: View {
+    @Bindable var model: AppModel
+    private static let common = [(5600, "Daylight, flash"), (4300, "Mixed light"), (4000, "Neutral LED"), (3200, "Tungsten lamps"), (2800, "Warm LED")]
+
+    var body: some View {
+        Row(label: "White balance", info: "Color temperature of the light in kelvin (K), from 2000 to 15000: 5600 K for daylight, 3200 K for tungsten lamps. LED lamps have it printed on them.") {
+            HStack(spacing: 4) {
+                TextField("Kelvin", value: Binding(get: { model.project.kelvin }, set: { model.project.kelvin = min(15000, max(2000, $0)) }), format: .number.grouping(.never)).labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing)
+                    .font(Theme.value).padding(.horizontal, 6).frame(width: 52, height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
+                Text("K").font(Theme.label).foregroundStyle(Theme.dim)
+                Menu { ForEach(Self.common, id: \.0) { value, name in Button("\(String(value)) K · \(name)") { model.project.kelvin = value } } } label: { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)) }
+                    .menuStyle(.button).controlSize(.small).menuIndicator(.hidden).fixedSize().accessibilityLabel("Common color temperatures")
+            }
+        }
+    }
+}
+
+/// What is set in the menus of the camera, because the camera does not tell the app.
+struct ProjectControls: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Group {
             picker("Frame rate", $model.project.frameRate, ShootProject.frameRates) { "\($0)P" }
-            picker("Gamma", $model.project.curve, SignalCurve.allCases) { $0 == .rec709 ? "BT.709 Wide DR" : $0.rawValue }
+            PictureChoice(model: model)
             picker("Format", $model.project.format, ShootProject.formats) { $0 }
             picker("Light", $model.project.light, ShootProject.Light.allCases) { $0.rawValue }
-            Row(label: "Base ISO") {
-                let base = CinemaValues.baseISO(model.project.sensorCurve)
-                Picker("Base ISO", selection: $model.project.usesHighBase) {
-                    Text(String(base.low)).tag(false)
-                    Text(String(base.high)).tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            }
-            Row(label: "WB") {
-                Picker("White balance", selection: $model.project.kelvin) {
-                    Text("5600 K").tag(5600)
-                    Text("4300 K").tag(4300)
-                    Text("3200 K").tag(3200)
-                }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            }
+            BaseISOChoice(model: model)
+            KelvinChoice(model: model)
             Note(model.connection == .simulatedVideo ? "The simulator follows these values. On a real camera, set frame rate, gamma and format in its menus."
                 : "Frame rate, gamma and format can only be set in the menus of the camera. Enter here what you have set there.")
         }
-        ToolSection(title: "Studio Standards") { StandardsList(model: model) }
-        ToolSection(title: "On the Camera Body") { BodyChecklist(project: $model.project) }
-        ToolSection(title: "Slate") { SlateView(model: model, takes: model.takes) }
     }
 
     private func picker<Value: Hashable>(_ title: String, _ value: Binding<Value>, _ choices: [Value], _ name: @escaping (Value) -> String) -> some View {
@@ -48,20 +119,22 @@ struct CinemaPanel: View {
     }
 }
 
-private struct StandardsList: View {
+/// Suggestions, compared with the camera, each with its reason.
+struct CheckList: View {
     let model: AppModel
+    let checks: [StudioCheck]
+    let applyAll: () -> Void
 
     var body: some View {
-        let checks = model.info?.mode == .video ? model.studioChecks : []
         if checks.isEmpty {
-            Note("Connect a camera in VIDEO (Cinema) or start its simulator to compare the settings with common studio practice.")
+            Note("Connect the camera or start its simulator to compare the settings with common practice.")
         } else {
             ForEach(checks) { check in
                 HStack(spacing: 8) {
-                    Image(systemName: check.state == .fits ? "checkmark.circle.fill" : "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(check.state == .fits ? Theme.good : Theme.accent)
+                    Image(systemName: check.state == .fits ? "checkmark.circle.fill" : check.state == .kept ? "minus.circle" : "arrow.turn.right.down").font(.system(size: 11)).foregroundStyle(check.state == .fits ? Theme.good : check.state == .kept ? Theme.dim : Theme.accent)
                     Text(check.title).font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
                     Spacer(minLength: 4)
-                    if check.state == .fits {
+                    if check.state != .differs {
                         Text(check.current).font(Theme.value).foregroundStyle(Theme.text)
                     } else {
                         Text("\(check.current) → \(check.target)").font(Theme.value).foregroundStyle(Theme.accent).lineLimit(1).minimumScaleFactor(0.75)
@@ -69,21 +142,22 @@ private struct StandardsList: View {
                             .help(check.changes.isEmpty ? "The camera does not offer this value over the network with its current settings" : "Set \(check.title) to \(check.target)")
                     }
                 }
-                .frame(minHeight: 20).help(check.reason)
+                .frame(minHeight: 20).contentShape(.rect).help(check.reason)
                 .accessibilityElement(children: .contain).accessibilityLabel("\(check.title): \(check.current), standard \(check.target)")
             }
             let open = checks.filter { !$0.changes.isEmpty }.count
-            if open > 0 { Button(open == 1 ? "Set 1 Value" : "Set All \(open) Values") { model.applyStudioStandards() }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.isRecording) }
-            Note(model.isRecording ? "Change settings between takes. The camera's manual advises against new ISO values during a clip." : "A starting point that most productions agree on. Point at a line to see the reason.")
+            if open > 0 { Button(open == 1 ? "Set 1 Value" : "Set All \(open) Values", action: applyAll).buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.isRecording) }
+            Note(model.isRecording ? "Change settings between takes. The camera's manual advises against new ISO values during a clip." : "Point at a line to see the reason. All of this is a starting point, not a rule.")
         }
     }
 }
 
-private struct BodyChecklist: View {
+struct BodyChecklist: View {
+    let steps: [BodyStep]
     @Binding var project: ShootProject
 
     var body: some View {
-        ForEach(BodyStep.allCases) { step in
+        ForEach(steps) { step in
             let isDone = project.done.contains(step)
             Button { if isDone { project.done.remove(step) } else { project.done.insert(step) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -102,10 +176,9 @@ private struct BodyChecklist: View {
     }
 }
 
-private struct SlateView: View {
+struct SlateView: View {
     let model: AppModel
     @Bindable var takes: TakeLog
-    @State private var isClearing = false
 
     var body: some View {
         @Bindable var model = model
@@ -134,15 +207,7 @@ private struct SlateView: View {
             }
             .help(take.exposure)
         }
-        HStack {
-            Button("Export Camera Report…") { model.askForTakes() }.buttonStyle(FlatButtonStyle()).disabled(takes.takes.isEmpty)
-            Spacer()
-            Button("Clear…") { isClearing = true }.buttonStyle(FlatButtonStyle()).disabled(takes.takes.isEmpty || model.isRecording)
-        }
-        .confirmationDialog("Remove all \(takes.takes.count) takes from the list?", isPresented: $isClearing) {
-            Button("Remove All", role: .destructive) { takes.removeAll() }
-        } message: { Text("Export the camera report first if you still need it. The clips in the camera stay untouched.") }
-        Note("Every clip is added by itself, also if it was started on the camera.")
+        if takes.takes.isEmpty { Note("No takes yet.") }
     }
 
     private func field(_ title: String, _ text: Binding<String>, width: CGFloat) -> some View {
@@ -158,5 +223,25 @@ private struct SlateView: View {
 
     private func input(_ title: String, _ text: Binding<String>) -> some View {
         TextField(title, text: text, prompt: Text("")).labelsHidden().textFieldStyle(.plain).font(Theme.value).padding(.horizontal, 6).frame(height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
+    }
+}
+
+/// The list of takes as a file, at the end of the day.
+struct TakeReport: View {
+    let model: AppModel
+    let takes: TakeLog
+    @State private var isClearing = false
+
+    var body: some View {
+        let good = takes.takes.count(where: \.isGood)
+        Text("\(takes.takes.count) take\(takes.takes.count == 1 ? "" : "s")" + (good > 0 ? ", \(good) good" : "")).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+        HStack {
+            Button("Export Camera Report…") { model.askForTakes() }.buttonStyle(FlatButtonStyle(prominent: model.workflow != .everything && !takes.takes.isEmpty)).disabled(takes.takes.isEmpty)
+            Spacer()
+            Button("Clear…") { isClearing = true }.buttonStyle(FlatButtonStyle()).disabled(takes.takes.isEmpty || model.isRecording)
+        }
+        .confirmationDialog("Remove all \(takes.takes.count) takes from the list?", isPresented: $isClearing) {
+            Button("Remove All", role: .destructive) { takes.removeAll() }
+        } message: { Text("Export the camera report first if you still need it. The clips in the camera stay untouched.") }
     }
 }

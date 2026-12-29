@@ -54,6 +54,28 @@ extension VideoFrame {
     }
 }
 
+extension VideoFrame {
+    /// Average red, green and blue level from 0 to 1 around a place, given from 0 to 1 from the top left. The square measures an eightieth of the picture's width.
+    public func level(x: Double, y: Double, expandsRange: Bool = false) -> SIMD3<Double>? {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA, (0...1).contains(x), (0...1).contains(y), CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let reach = max(1, width / 160), rowBytes = CVPixelBufferGetBytesPerRow(pixelBuffer), centerX = min(width - 1, Int(x * Double(width))), centerY = min(height - 1, Int(y * Double(height)))
+        // A photo of 45 megapixels does not need every pixel of the square.
+        let step = max(1, reach / 8)
+        var sum = SIMD3<Double>.zero, count = 0.0
+        for row in stride(from: max(0, centerY - reach), through: min(height - 1, centerY + reach), by: step) {
+            for column in stride(from: max(0, centerX - reach), through: min(width - 1, centerX + reach), by: step) {
+                let pixel = base + row * rowBytes + column * 4
+                sum += SIMD3(Double(pixel[2]), Double(pixel[1]), Double(pixel[0]))
+                count += 1
+            }
+        }
+        let level = sum / count / 255
+        return expandsRange ? ((level * 255 - 16) / 219).clamped(lowerBound: .zero, upperBound: .one) : level
+    }
+}
+
 public enum MonitorError: Error, LocalizedError {
     case metalUnavailable
     case gpu(String)

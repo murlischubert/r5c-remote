@@ -56,15 +56,24 @@ public struct IntervalPlan: Equatable, Sendable {
     public var shutterSpeed: String?
     /// Time until the first photo, so that the tripod can settle.
     public var delay: Duration
+    public var focus: FocusRule
+
+    /// When the camera may focus by itself.
+    public enum FocusRule: Equatable, Sendable {
+        case each, first
+        /// In the dark, autofocus finds nothing, and some cameras then take no photo at all.
+        case never
+    }
 
     public init(frameCount: Int = 100, interval: Duration = .seconds(5), isPause: Bool = false, exposure: Exposure = .standard, shutterSpeed: String? = nil,
-                delay: Duration = .zero) {
+                delay: Duration = .zero, focus: FocusRule = .each) {
         self.frameCount = frameCount
         self.interval = interval
         self.isPause = isPause
         self.exposure = exposure
         self.shutterSpeed = shutterSpeed
         self.delay = delay
+        self.focus = focus
     }
 
     public func validate() throws {
@@ -239,8 +248,10 @@ public enum SequenceRunner {
 
     /// Start times follow a fixed grid, so shutter delays do not add up. Times that have passed are skipped
     /// instead of being made up for in a burst, and a single failed photo does not end the sequence.
+    /// `adjust` is asked after each photo whether the exposure should change for the next one, for example at sunset.
     public static func run(_ plan: IntervalPlan, on camera: any CameraBackend,
-                           progress: ProgressHandler = { _ in }, phase: PhaseHandler = { _ in }) async throws -> [CaptureResult] {
+                           progress: ProgressHandler = { _ in }, phase: PhaseHandler = { _ in },
+                           adjust: (@Sendable (any CameraBackend) async -> ExposureRamp.Change?)? = nil) async throws -> [CaptureResult] {
         try plan.validate()
         var original: CameraSetting?
         if let speed = plan.shutterSpeed {
@@ -264,10 +275,13 @@ public enum SequenceRunner {
                 try await wait(until: next)
                 if case .bulb(let duration) = plan.exposure { await phase(.exposing(from: .now, until: Date(timeIntervalSinceNow: duration / .seconds(1)))) } else { await phase(.working) }
                 do {
-                    let result = try await camera.capture(plan.exposure)
+                    let keepsFocus = plan.exposure == .standard && (plan.focus == .never || plan.focus == .first && !results.isEmpty)
+                    let result = try await camera.capture(keepsFocus ? .keepingFocus : plan.exposure)
                     failures = 0
                     results.append(result)
                     await progress(SequenceProgress(completed: index + 1, total: plan.frameCount, last: result))
+                    // A value that the camera does not take only means that the light is followed a little later.
+                    if let adjust, index < plan.frameCount - 1, let change = await adjust(camera) { _ = try? await camera.set(change.key, to: change.value) }
                 } catch let error as CameraError where error == .busy || error.isDeviceFailure {
                     // One missed photo does not end a time-lapse.
                     try Task.checkCancellation()

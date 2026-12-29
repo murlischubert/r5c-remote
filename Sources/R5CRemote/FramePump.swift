@@ -89,7 +89,7 @@ final class FramePump: @unchecked Sendable {
         guard !paused || clean else { return }
         let result = try processor.process(frame, options: options, wantsClean: clean)
         var delivery = FrameDelivery(texture: paused ? nil : result.texture, clean: result.clean, framesPerSecond: rate)
-        if scopesDue { delivery.scopes = ScopeImages(result.scopes, mode: mode) }
+        if scopesDue { delivery.scopes = ScopeImages(result.scopes, mode: mode, options: options, vectorSpace: result.vectorSpace) }
         let mustSchedule = lock.withLock {
             let isFirst = pending == nil
             // A skipped frame must not swallow its scope update.
@@ -129,11 +129,11 @@ final class FramePump: @unchecked Sendable {
         }
     }
 
-    /// Processes a frozen frame or a photo with the current settings.
-    func render(still frame: VideoFrame, usesFilm: Bool = false) throws -> FrameDelivery {
-        let (options, mode) = lock.withLock { (self.options, waveformMode) }
-        let result = try processor.process(frame, options: options, isStill: true, usesFilm: usesFilm)
-        return FrameDelivery(texture: result.texture, scopes: ScopeImages(result.scopes, mode: mode))
+    /// Processes a frozen frame or a photo. `options` are the current ones, as far as they fit the picture.
+    func render(still frame: VideoFrame, options: AnalysisOptions, usesFilm: Bool = false, usesLUT: Bool = true) throws -> FrameDelivery {
+        let mode = lock.withLock { waveformMode }
+        let result = try processor.process(frame, options: options, isStill: true, usesFilm: usesFilm, usesLUT: usesLUT)
+        return FrameDelivery(texture: result.texture, scopes: ScopeImages(result.scopes, mode: mode, options: options, vectorSpace: result.vectorSpace))
     }
 
     func releaseStill() { processor.releaseStill() }

@@ -125,8 +125,8 @@ struct NetworkTests {
         model.set(try #require(model.setting(.iso)), to: "1600")
         try await eventually("ISO confirmed") { model.status == "ISO / Gain: 1600" }
         #expect(model.studioChecks.first { $0.kind == .iso }?.state == .differs)
-        model.applyStudioStandards()
-        try await eventually("standards") { model.status == "Studio standards set" && model.setting(.iso)?.value == "800" }
+        model.applyChecks()
+        try await eventually("standards") { model.status == "All suggestions set" && model.setting(.iso)?.value == "800" }
         model.toggleRecording()
         try await eventually("recording") { model.isRecording }
         model.select(video: .backend)
@@ -207,8 +207,8 @@ struct StudioTests {
         model.project.usesHighBase = true
         model.project.kelvin = 3200
         try await eventually("project applied") { check(.baseISO)?.state == .differs && check(.iso)?.target == "3200" }
-        model.applyStudioStandards()
-        try await eventually("all set") { model.status == "Studio standards set" }
+        model.applyChecks()
+        try await eventually("all set") { model.status == "All suggestions set" }
         #expect(model.setting(.shutterSpeed)?.value == "172.80" && model.setting(.iso)?.value == "3200" && model.setting(.baseISO)?.value == "3200" && model.setting(.colorTemperature)?.value == "3200")
     }
 
@@ -239,8 +239,8 @@ struct StudioTests {
     }
 
     @Test func rawUsesTheBaseValuesOfLog() {
-        var project = ShootProject(curve: .rec709)
-        #expect(project.baseISO == 400)
+        var project = ShootProject(curve: .wideDR)
+        #expect(project.baseISO == 400 && ShootProject(curve: .rec709, space: .bt709).baseISO == 160)
         project.format = "RAW LT"
         #expect(project.baseISO == 800)
         project.usesHighBase = true

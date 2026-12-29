@@ -9,6 +9,8 @@ public struct MonitorResult: @unchecked Sendable {
     /// The picture with LUT but without aids, if it was asked for.
     public let clean: (any MTLTexture)?
     public let scopes: ScopeData
+    /// The primaries of what the vectorscope has measured.
+    public let vectorSpace: SignalSpace
 }
 
 /// Computes overlays, LUT and scopes in one GPU pass. Calls are serialized with a lock.
@@ -29,6 +31,18 @@ public final class MonitorProcessor: @unchecked Sendable {
         var scale: UInt32
         var lutStrength: Float
         var bandCount: UInt32
+        var bandZebraLow: Float
+        var bandZebraHigh: Float
+        var vectorZoom: Int32
+        var vectorLow: UInt32
+        var vectorHigh: UInt32
+        // Metal and Swift both start vectors of three at multiples of 16 bytes.
+        var luma: SIMD3<Int32>
+        var cb: SIMD3<Int32>
+        var cr: SIMD3<Int32>
+        var resultLuma: SIMD3<Int32>
+        var resultCb: SIMD3<Int32>
+        var resultCr: SIMD3<Int32>
     }
 
     private let lock = NSLock()
@@ -86,12 +100,13 @@ public final class MonitorProcessor: @unchecked Sendable {
         lock.withLock { film = texture.map { ($0, measuresResult) } }
     }
 
-    /// Blocks until the GPU has finished. Do not call on the main thread. `usesFilm` is for pictures from the source, also frozen ones.
-    public func process(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool = false, isStill: Bool = false, usesFilm: Bool? = nil) throws -> MonitorResult {
-        try lock.withLock { try processLocked(frame, options: options, wantsClean: wantsClean, isStill: isStill, film: usesFilm ?? !isStill ? film : nil) }
+    /// Blocks until the GPU has finished. Do not call on the main thread. `usesFilm` is for pictures from the source, also frozen ones,
+    /// and `usesLUT` for all that are not finished yet.
+    public func process(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool = false, isStill: Bool = false, usesFilm: Bool? = nil, usesLUT: Bool = true) throws -> MonitorResult {
+        try lock.withLock { try processLocked(frame, options: options, wantsClean: wantsClean, isStill: isStill, film: usesFilm ?? !isStill ? film : nil, usesLUT: usesLUT) }
     }
 
-    private func processLocked(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool, isStill: Bool, film: (lut: any MTLTexture, measuresResult: Bool)?) throws -> MonitorResult {
+    private func processLocked(_ frame: VideoFrame, options: AnalysisOptions, wantsClean: Bool, isStill: Bool, film: (lut: any MTLTexture, measuresResult: Bool)?, usesLUT: Bool) throws -> MonitorResult {
         let lut = film?.lut ?? lut
         let width = CVPixelBufferGetWidth(frame.pixelBuffer), height = CVPixelBufferGetHeight(frame.pixelBuffer)
         var wrapped: CVMetalTexture?
@@ -111,16 +126,26 @@ public final class MonitorProcessor: @unchecked Sendable {
         if options.zebra { flags |= 1 }
         if options.peaking { flags |= 2 }
         if options.falseColor { flags |= 4 }
-        if lutIsActive || film != nil { flags |= 8 }
+        let hasLUT = lutIsActive && usesLUT || film != nil
+        if hasLUT { flags |= 8 }
+        // A negative is measured as its own setting says, for everything at once.
+        if hasLUT, film == nil {
+            if options.vectorAfterLUT { flags |= 256 }
+            if options.waveformAfterLUT { flags |= 512 }
+        }
         if film?.measuresResult == true { flags |= 64 }
         if wantsClean { flags |= 16 }
         if options.expandsRange { flags |= 32 }
+        if options.zebraBand { flags |= 128 }
+        let matrix = ColorMatrix(options.space), result = ColorMatrix(.bt709), vector = options.vectorRange.levels
         var params = Params(flags: flags, zebraLevel: Float(options.zebraThreshold / 100 * 255),
                             peakingThreshold: UInt32(max(0, options.peakingThreshold)), lutSize: UInt32(lut.width),
                             waveColumns: UInt32(columns), waveBin: UInt32(scale * samplesPerColumn), waveRows: UInt32(ScopeData.waveformRows),
                             vectorSize: UInt32(ScopeData.vectorscopeSize), scale: UInt32(scale),
-                            lutStrength: film != nil ? 1 : Float(min(1, max(0, options.lutStrength))), bandCount: 0)
-        let bands = FalseColorBand.bands(for: options.curve).flatMap {
+                            lutStrength: film != nil ? 1 : Float(min(1, max(0, options.lutStrength))), bandCount: 0,
+                            bandZebraLow: Float((options.zebraBandLevel - 5) / 100 * 255), bandZebraHigh: Float((options.zebraBandLevel + 5) / 100 * 255),
+                            vectorZoom: Int32(options.vectorZoom), vectorLow: UInt32(vector.lowerBound), vectorHigh: UInt32(vector.upperBound), luma: matrix.luma, cb: matrix.cb, cr: matrix.cr, resultLuma: result.luma, resultCb: result.cb, resultCr: result.cr)
+        let bands = options.bands.flatMap {
             [Float($0.range.lowerBound), Float($0.range.upperBound), Float($0.rgb.r) / 255, Float($0.rgb.g) / 255, Float($0.rgb.b) / 255]
         }
         params.bandCount = UInt32(bands.count / 5)
@@ -151,7 +176,7 @@ public final class MonitorProcessor: @unchecked Sendable {
         let scopes = ScopeData(histogram: Self.copy(histogram, count: 4 * ScopeData.levels),
                                waveform: Self.copy(waveform, count: 4 * columns * ScopeData.waveformRows), waveformColumns: columns,
                                vectorscope: Self.copy(vectorscope, count: ScopeData.vectorscopeSize * ScopeData.vectorscopeSize))
-        return MonitorResult(texture: target, clean: clean, scopes: scopes)
+        return MonitorResult(texture: target, clean: clean, scopes: scopes, vectorSpace: flags & 256 != 0 || film != nil ? .bt709 : options.space)
     }
 
     /// Gives back the memory of the last source. A closed 4K source would otherwise keep several hundred megabytes.

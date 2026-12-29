@@ -26,17 +26,41 @@ private func solid(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> PixelFrame {
         let index = ReferenceAnalyzer.analyze(frame, options: AnalysisOptions()).scopes.vectorscope.firstIndex { $0 > 0 }!
         return (index % ScopeData.vectorscopeSize, index / ScopeData.vectorscopeSize)
     }
-    #expect(cell(solid(120, 120, 120)) == (64, 63))
-    #expect(cell(solid(200, 0, 0)).y < 30)
-    #expect(cell(solid(0, 0, 200)).x > 98)
+    #expect(cell(solid(120, 120, 120)) == (128, 127))
+    #expect(cell(solid(200, 0, 0)).y < 60)
+    #expect(cell(solid(0, 0, 200)).x > 196)
 }
 
 @Test func falseColorBandsDoNotOverlap() {
     #expect(ReferenceAnalyzer.falseColor(102) == (0, 180, 60))
     #expect(ReferenceAnalyzer.falseColor(255) == (230, 0, 0))
     for curve in SignalCurve.allCases {
-        let bands = FalseColorBand.bands(for: curve)
-        for (a, b) in zip(bands, bands.dropFirst()) { #expect(a.range.upperBound <= b.range.lowerBound) }
+        for bands in [FalseColorBand.bands(for: curve), FalseColorBand.stops(for: curve)] {
+            for (a, b) in zip(bands, bands.dropFirst()) { #expect(a.range.upperBound <= b.range.lowerBound + 1e-9, "\(curve) \(a.label)") }
+        }
+        // Middle grey is where the curve puts 18% of the light, in both scales.
+        let grey = curve.level(ofLight: 0.18) * 100
+        #expect(FalseColorBand.stops(for: curve).first { $0.range.contains(grey) }?.label == "Middle grey" && FalseColorBand.bands(for: curve)[2].range.contains(grey))
+    }
+}
+
+@Test func hdrCurvesMatchThePublishedValues() {
+    // ITU-R BT.2100: 100 cd/m² are 50.8% in PQ, 1000 are 75.2%, 10,000 are 100%.
+    for (nits, level) in [(0.0, 0.0), (100, 0.5081), (1000, 0.7518), (4000, 0.9026), (10000, 1)] {
+        #expect(abs(PQ.encode(nits) - level) < 0.0002, "\(nits)")
+        #expect(abs(PQ.decode(PQ.encode(nits)) - nits) < 0.001 * max(1, nits))
+    }
+    #expect(abs(HLG.encode(1.0 / 12) - 0.5) < 1e-9 && abs(HLG.encode(1) - 1) < 1e-6)
+    // ITU-R BT.2408, table 1: middle grey at 38% and 26 cd/m², white paper at 58% (PQ) and 75% (HLG) and 203 cd/m², the 90% patch at 57%, 73% and 179 cd/m².
+    for (curve, light, percent, nits) in [(SignalCurve.pq, 0.18, 38.0, 26.0), (.pq, 1, 58, 203), (.pq, 0.9, 57, 179), (.hlg, 0.18, 38, 26), (.hlg, 1, 75, 203), (.hlg, 0.9, 73, 179)] {
+        let level = curve.level(ofLight: light)
+        #expect(abs(level * 100 - percent) < 0.6, "\(curve) \(light): \(level)")
+        #expect(abs(curve.nits(ofLevel: level)! - nits) < 1.5, "\(curve) \(light)")
+    }
+    for curve in SignalCurve.allCases {
+        for light in [0.002, 0.018, 0.18, 0.36, 0.9] { #expect(abs(curve.light(ofLevel: curve.level(ofLight: light)) - light) < 0.002 * light + 1e-6, "\(curve) \(light)") }
+        // Only where Canon has published the curve.
+        #expect(curve.stops(ofLevel: curve.level(ofLight: 0.72)).map { abs($0 - 2) < 0.02 } == (curve.isKnown ? true : nil))
     }
 }
 

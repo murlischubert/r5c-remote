@@ -39,6 +39,7 @@ struct StudioScene: Sendable {
         var iso: Float = 400
         var seed = 0
         var curve = SignalCurve.rec709
+        var space = SignalSpace.bt709
         /// The set is not in front of the camera, but on film.
         var film: SimulatedFilm?
     }
@@ -149,8 +150,8 @@ struct StudioScene: Sendable {
         if let film = look.film { return filmed(look, film) }
         // A wider aperture means less depth of field.
         // Log compresses noise together with everything else.
-        let spread = 0.42 * 4 / look.aperture, grain = (look.curve == .rec709 ? 0.55 : 0.2) * (look.iso / 100).squareRoot()
-        let curve = Self.curves[look.curve]!, isLog = look.curve == .canonLog3
+        let spread = 0.42 * 4 / look.aperture, grain = (look.curve.needsViewingLUT ? 0.2 : 0.55) * (look.iso / 100).squareRoot()
+        let curve = Self.curves[look.curve]!, space = look.space
         let width = width, height = height
         let bytes = [UInt8](unsafeUninitializedCapacity: width * height * 4) { out, count in
             let target = Output(bytes: out.baseAddress!)
@@ -165,7 +166,7 @@ struct StudioScene: Sendable {
                                 ? Self.mix(input.sharp[i], input.soft[i], blur / Self.softRadius)
                                 : Self.mix(input.soft[i], input.softer[i], min(1, (blur - Self.softRadius) / (Self.softerRadius - Self.softRadius)))
                             let exposed = light * look.gain
-                            let value = ((isLog ? Self.cinemaGamut(exposed) : exposed) * Self.stepsPerUnit).clamped(lowerBound: .zero, upperBound: SIMD3(repeating: Float(Self.curveSize - 1)))
+                            let value = (Self.colors(exposed, in: space) * Self.stepsPerUnit).clamped(lowerBound: .zero, upperBound: SIMD3(repeating: Float(Self.curveSize - 1)))
                             let grainIndex = i &* 7 &+ look.seed
                             for c in 0..<3 {
                                 let level = input.curve[Int(value[c])] + input.noise[(grainIndex &+ c &* 21001) & 65535] * grain
@@ -181,10 +182,14 @@ struct StudioScene: Sendable {
         return PixelFrame(width: width, height: height, bgra: bytes)
     }
 
-    /// The camera records log in its own wide gamut, which looks pale on a normal display. Channels are blue, green, red.
+    /// Wide color spaces look pale on a normal display. Channels are blue, green, red.
     @inline(__always)
-    private static func cinemaGamut(_ light: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3(light.x * 0.7411 + light.y * 0.2258 + light.z * 0.0331, light.x * 0.1601 + light.y * 0.7575 + light.z * 0.0824, light.x * 0.1147 + light.y * 0.3292 + light.z * 0.5561)
+    private static func colors(_ light: SIMD3<Float>, in space: SignalSpace) -> SIMD3<Float> {
+        switch space {
+        case .bt709: light
+        case .bt2020: SIMD3(light.x * 0.8956 + light.y * 0.0880 + light.z * 0.0164, light.x * 0.0114 + light.y * 0.9195 + light.z * 0.0691, light.x * 0.0433 + light.y * 0.3293 + light.z * 0.6274)
+        case .cinemaGamut: SIMD3(light.x * 0.7411 + light.y * 0.2258 + light.z * 0.0331, light.x * 0.1601 + light.y * 0.7575 + light.z * 0.0824, light.x * 0.1147 + light.y * 0.3292 + light.z * 0.5561)
+        }
     }
 
     private struct Output: @unchecked Sendable { let bytes: UnsafeMutablePointer<UInt8> }

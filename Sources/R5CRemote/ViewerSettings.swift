@@ -1,8 +1,19 @@
+import CameraCore
 import Foundation
 
 enum FrameGuide: String, CaseIterable, Codable, Identifiable {
     case off = "Off", scope = "2.39:1", flat = "1.85:1", hd = "16:9", classic = "4:3", square = "1:1", vertical = "9:16"
+    case photo = "3:2", portrait = "4:5", tall = "3:4", page = "A4"
     var id: Self { self }
+
+    /// Photographers and filmers think in other formats. Both sides together where the side is open.
+    static func choices(for mode: CameraMode?) -> [FrameGuide] {
+        switch mode {
+        case .photo: [.off, .portrait, .tall, .page, .square, .photo, .hd, .vertical]
+        case .video: [.off, .scope, .flat, .hd, .classic, .square, .portrait, .vertical]
+        case nil: allCases
+        }
+    }
 
     var ratio: Double? {
         switch self {
@@ -13,6 +24,10 @@ enum FrameGuide: String, CaseIterable, Codable, Identifiable {
         case .classic: 4 / 3
         case .square: 1
         case .vertical: 9 / 16
+        case .photo: 3 / 2
+        case .portrait: 4 / 5
+        case .tall: 3 / 4
+        case .page: 210 / 297
         }
     }
 }

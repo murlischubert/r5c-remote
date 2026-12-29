@@ -38,6 +38,11 @@ private func cube(size: Int, _ map: (Float, Float, Float) -> (Float, Float, Floa
     AnalysisOptions(peaking: true),
     AnalysisOptions(falseColor: true),
     AnalysisOptions(falseColor: true, curve: .canonLog3),
+    AnalysisOptions(falseColor: true, curve: .pq, space: .bt2020),
+    AnalysisOptions(falseColor: true, falseColorInStops: true, curve: .canonLog3, space: .cinemaGamut),
+    AnalysisOptions(falseColor: true, falseColorInStops: true, curve: .hlg, space: .bt2020, vectorZoom: 2, vectorRange: .middle),
+    AnalysisOptions(zebraBand: true, zebraBandLevel: 40, vectorZoom: 4, vectorRange: .highlights),
+    AnalysisOptions(zebra: true, zebraThreshold: 60, peaking: true, space: .bt2020, zebraBand: true, zebraBandLevel: 55, vectorRange: .shadows),
     AnalysisOptions(expandsRange: true),
     AnalysisOptions(zebra: true, zebraThreshold: 90, peaking: true, expandsRange: true),
     AnalysisOptions(zebra: true, zebraThreshold: 80, peaking: true, peakingThreshold: 200, falseColor: true),
@@ -68,6 +73,21 @@ func gpuMatchesReference(options: AnalysisOptions) throws {
     #expect(worst <= 2)
     try processor.setLUT(nil)
     #expect(pixels(try processor.process(VideoFrame(frame), options: AnalysisOptions()).texture) == frame.bgra)
+}
+
+/// The vectorscope looks at colors with the LUT, the waveform at the signal, unless somebody wants it the other way.
+@Test func scopesMeasureBeforeOrAfterTheLUT() throws {
+    let frame = noise(64, 64), processor = try MonitorProcessor()
+    let plain = ReferenceAnalyzer.analyze(frame, options: AnalysisOptions(space: .bt2020)).scopes
+    // A LUT that only swaps red and blue, so that the result is exact.
+    try processor.setLUT(cube(size: 2) { r, g, b in (b, g, r) })
+    let texture = try processor.process(VideoFrame(frame), options: AnalysisOptions()).texture, swapped = ReferenceAnalyzer.analyze(PixelFrame(texture), options: AnalysisOptions()).scopes
+    let usual = try processor.process(VideoFrame(frame), options: AnalysisOptions(space: .bt2020)).scopes
+    #expect(usual.waveform == plain.waveform && usual.histogram == plain.histogram && usual.vectorscope == swapped.vectorscope)
+    let other = try processor.process(VideoFrame(frame), options: AnalysisOptions(space: .bt2020, vectorAfterLUT: false, waveformAfterLUT: true)).scopes
+    #expect(other.waveform == swapped.waveform && other.histogram == swapped.histogram && other.vectorscope == plain.vectorscope)
+    // Without its LUT, for example for a finished still, everything measures the picture itself.
+    #expect(try processor.process(VideoFrame(frame), options: AnalysisOptions(waveformAfterLUT: true), isStill: true, usesLUT: false).scopes == ReferenceAnalyzer.analyze(frame, options: AnalysisOptions()).scopes)
 }
 
 @Test func cleanOutputHasLUTButNoAids() throws {

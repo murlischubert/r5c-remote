@@ -4,7 +4,7 @@
 
 # R5C Remote
 
-A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>For Apple silicon, macOS 26 or later.
+What are you shooting? A free Mac app for the Canon EOS R5 C that knows the way to 15 kinds of pictures.<br>For Apple silicon, macOS 26 or later.
 
 [![Download for Mac](https://img.shields.io/badge/Download-for_Mac-f5a02e?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg)
 [![Project page with live demo](https://img.shields.io/badge/Try_it-in_your_browser-2a2a2d?style=for-the-badge)](https://murlischubert.github.io/r5c-remote/#try)
@@ -17,9 +17,15 @@ A free Mac app to monitor, record and remotely control the Canon EOS R5 C.<br>Fo
 
 </div>
 
-![The app with the simulator's studio set](docs/img/photo.webp)
+![The first page with the workflows for PHOTO and VIDEO (Cinema)](docs/img/home.webp)
 
-> **Early version.** Scanning film is new and has not been tried with real film yet. The other functions in PHOTO over USB-C work with a real R5 C: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
+Tell the app the job, and it shows the steps in order, the camera settings that work, each with its reason, and one button for the picture. Everything else stays out of the way, and one search (⌘K) away.
+
+| PHOTO, over USB-C | VIDEO (Cinema), over the WFT-R10 | Both, or without a camera |
+|---|---|---|
+| Studio & Portrait · Action · Macro & Product · Rooms & Landscapes · Night & Long Exposure · Time-Lapse · Stop Motion · Scan Film · Record the Live View | Scenes & Takes · Interview · Slow Motion · Events & Streams | Monitor · Review & Deliver · All Tools |
+
+> **Early version.** The workflows with their guides, stop motion, following the light at sunset, presets, delivering photos and the scales for HDR are new and have been tested with the built-in simulator. Scanning film is new and has not been tried with real film yet. The other functions in PHOTO over USB-C work with a real R5 C: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
 
 **No Canon software needed.** The camera driver is inside the app. Better quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
@@ -39,18 +45,23 @@ xattr -dr com.apple.quarantine "/Applications/R5C Remote.app"
 
 This removes the mark that macOS puts on every download, so macOS no longer checks R5C Remote when it opens. Only do this with the app from the release page, best after comparing the checksum below. The quotes are needed because of the space in the name.
 
-No camera at hand? Choose the simulator on the start screen. To hear about new versions, choose R5C Remote › Check for Updates Automatically. To check the download, compare `shasum -a 256 R5C-Remote.dmg` with `SHA256SUMS.txt` from the [release](https://github.com/murlischubert/r5c-remote/releases/latest).
+No camera at hand? Choose any workflow and then **Simulator**. To hear about new versions, choose R5C Remote › Check for Updates Automatically. To check the download, compare `shasum -a 256 R5C-Remote.dmg` with `SHA256SUMS.txt` from the [release](https://github.com/murlischubert/r5c-remote/releases/latest).
 
 ## Features
 
-| Series view | Focus bracket, merged |
+| Time-Lapse: from the event to the plan | Interview: skin on its line |
 |---|---|
-| ![Seven exposures and the merged HDR picture](docs/img/series.webp) | ![A focus bracket merged to one sharp picture](docs/img/focus.webp) |
-| **Grid with days, stars and series** | **Cinema Setup in VIDEO (Cinema)** |
-| ![Contact sheet with the list of days](docs/img/grid.webp) | ![Studio standards, slate and timecode](docs/img/studio.webp) |
+| ![The guide with a plan for a time-lapse](docs/img/wf-timelapse.webp) | ![Spot meter, skin zebra and vectorscope](docs/img/wf-interview.webp) |
+| **Stop Motion: the last frame shines through** | **Monitor: PQ in nits** |
+| ![The last frame as an overlay over the live view](docs/img/wf-stopmotion.webp) | ![Waveform of an HDR signal in nits](docs/img/wf-monitor.webp) |
 
 | | Status |
 |---|---|
+| **Workflows** | |
+| 15 jobs with a guide, tools and main button of their own | New, tested in the simulator |
+| Suggestions for program, ISO, aperture, shutter, white balance and format, compared with the camera, each with its reason, to set or to keep | New, tested in the simulator |
+| Planners for time-lapse, stars (NPF rule), dark filters, focus stacks and slow motion | New, tested in the simulator |
+| Camera presets, search for every function | New, tested in the simulator |
 | **Shoot** (switch on PHOTO) | |
 | Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
 | Locked settings in Av, Tv, P, BULB and A+ with the reason, refused values reported | Tested with an R5 C |
@@ -70,6 +81,8 @@ No camera at hand? Choose the simulator on the start screen. To hear about new v
 | Live view of a negative as a positive, developing with the curves of 22 films, crop, tone, color, rolls and recipes | New, works in the simulator and with calculated RAW files, not tried with real film |
 | Positives as JPEG or 16-bit TIFF, recipes as .cube LUT | New, checked against the viewer |
 | Recipes as settings for Lightroom and Camera Raw (.xmp) | New, an approximation, not tried in Lightroom |
+| Stop motion with overlay, preview and frames left out, also over several days | New, tested in the simulator |
+| Exposure that follows a sunset, and movies without jumps of brightness | New, tested in the simulator |
 | **Browse** | |
 | Filmstrip, grid and series view | Tested with an R5 C |
 | Days and any other folder, with series and stars from earlier sessions | Tested with an R5 C |
@@ -92,7 +105,7 @@ No camera at hand? Choose the simulator on the start screen. To hear about new v
 | Picture from a webcam | Works |
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
 | Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
-| Studio standards, checklist, slate and camera report | Works in the simulator |
+| Suggested settings, checklist, slate and camera report | Works in the simulator |
 | **Around it** | |
 | No Canon software needed | Tested with an R5 C |
 | EOS Utility and EOS Webcam Utility named before connecting, because they can block the camera | New, not yet tried with Canon's programs |
@@ -158,7 +171,7 @@ open "dist/R5C Remote.app"
 3. In the app, choose “Network: VIDEO (Cinema)” and connect.
 4. Compare ISO, shutter, iris, white balance, timecode and cards with the camera's screen.
 5. Change each setting once, in the app and on the camera. Both should follow.
-6. Start and stop a clip in the app, then with the button on the camera. Both should appear under Slate.
+6. Start and stop a clip in the app, then with the button on the camera. Both should appear in the list of takes.
 7. Choose Camera › Save Connection Report, whether it worked or not.
 8. If it did not work: Camera › Canon's Browser Remote Page. Use every control once, then save the report from that window.
 
@@ -185,10 +198,13 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
 15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
-16. Choose R5C Remote › Check for Updates…. It should say that 0.7.0 is the latest version, or name a newer one.
+16. Choose R5C Remote › Check for Updates…. It should say that 0.8.0 is the latest version, or name a newer one.
 17. Take a photo, and format the card in the camera while the app stays connected. More than ten minutes after the first photo, take another one. It should arrive on the Mac, also if the camera starts its numbers again.
-18. Put a negative on a light table, open Film Scan and switch on Scan film. The live view should turn into a positive. Take a RAW photo, click Pick Film Base on a clear place, and compare the colors with a print or your memory of the scene. Save a positive, and note the film, the light and what looks wrong.
-19. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+18. Put a negative on a light table and choose the workflow Scan Film. The live view should turn into a positive. Take a RAW photo, click Pick Film Base on a clear place, and compare the colors with a print or your memory of the scene. Save a positive, and note the film, the light and what looks wrong.
+19. Choose the workflow Studio & Portrait. Do the suggestions fit your camera? Click Apply All, and check on the camera that every value has arrived. Save a preset, change something, and bring it back.
+20. Choose Time-Lapse with Light on Changing, and take 60 photos while you slowly dim a lamp. The shutter speed should follow in small steps, and the movie should not flicker.
+21. With the lens on AF, take three frames in Stop Motion. Only the first one should focus.
+22. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

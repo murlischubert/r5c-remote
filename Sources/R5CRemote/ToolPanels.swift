@@ -2,38 +2,45 @@ import CameraCore
 import Monitoring
 import SwiftUI
 
-/// Icon strip on the left edge plus the panel of the selected tool.
+/// Tools of the workflow on the left edge, plus the panel of the selected one. The others are under More.
 struct ToolSidebar: View {
     @Bindable var model: AppModel
 
+    private var tools: [Tool] {
+        let tools = model.workflow?.tools ?? Tool.allCases.filter { $0 != .guide }
+        // One that was fetched from the others stays as long as it is open.
+        return tools.contains(model.tool) ? tools : tools + [model.tool]
+    }
+
+    private var others: [Tool] { Tool.allCases.filter { !tools.contains($0) && $0 != .guide } }
+
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 4) {
-                ForEach(Tool.allCases) { tool in
-                    Button { model.tool = tool } label: {
-                        Image(systemName: tool.symbol).font(.system(size: 15))
-                            .frame(width: 36, height: 34)
-                            .foregroundStyle(model.tool == tool ? Theme.accent : Theme.dim)
-                            .background(model.tool == tool ? Theme.raised : .clear, in: .rect(cornerRadius: 5))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .help(tool.rawValue)
-                    .accessibilityLabel(tool.rawValue)
-                    .accessibilityAddTraits(model.tool == tool ? .isSelected : [])
+            VStack(spacing: 3) {
+                ForEach(tools) { tool in
+                    Button { model.tool = tool } label: { face(tool.symbol, tool.short, isSelected: model.tool == tool) }
+                        .buttonStyle(.plain).help(tool.rawValue).accessibilityLabel(tool.rawValue).accessibilityAddTraits(model.tool == tool ? .isSelected : [])
+                }
+                if !others.isEmpty {
+                    Menu { ForEach(others) { tool in Button { model.tool = tool } label: { Label(tool.rawValue, systemImage: tool.symbol) } } } label: { face("ellipsis", "More", isSelected: false) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Tools that this workflow does not need").accessibilityLabel("More tools")
                 }
                 Spacer()
+                Button { model.showsPalette = true } label: { face("magnifyingglass", "Find", isSelected: false) }.buttonStyle(.plain).help("Find any function (⌘K)").accessibilityLabel("Find a function")
             }
             .padding(.vertical, 8)
-            .frame(width: 46)
+            .frame(width: 58)
             .background(Theme.window)
             VStack(spacing: 0) {
-                Text(model.tool.rawValue).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 32)
-                Hairline()
+                if model.tool != .guide {
+                    Text(model.tool.rawValue).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 32)
+                    Hairline()
+                }
                 ScrollView {
-                    VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
                         switch model.tool {
+                        case .guide: GuidePanel(model: model)
                         case .camera: CameraPanel(model: model)
                         case .cinema: CinemaPanel(model: model)
                         case .exposure: ExposurePanel(model: model)
@@ -46,9 +53,18 @@ struct ToolSidebar: View {
                     }
                 }
             }
-            .frame(width: 272)
+            .frame(width: 288)
             .background(Theme.panel)
         }
+    }
+
+    private func face(_ symbol: String, _ name: String, isSelected: Bool) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
+            Text(name).font(.system(size: 9.5, weight: .medium)).lineLimit(1)
+        }
+        .foregroundStyle(isSelected ? Theme.accent : Theme.text.opacity(0.68))
+        .frame(width: 50, height: 42).background(isSelected ? Theme.raised : .clear, in: .rect(cornerRadius: 6)).contentShape(.rect)
     }
 }
 
@@ -56,7 +72,7 @@ struct Note: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Theme.note).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -83,7 +99,7 @@ struct CameraPanel: View {
 }
 
 /// Value menu with step buttons on both sides, like a dial on the camera. Values the camera refused are greyed out.
-private struct SettingRow: View {
+struct SettingRow: View {
     let setting: CameraSetting
     var refused: Set<String> = []
     let step: (CameraSetting, Bool) -> Void
@@ -179,45 +195,96 @@ private struct ExposurePanel: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        ToolSection(title: "Input Signal") {
-            Row(label: "Levels", info: "Video signals often use 16 for black and 235 for white. If black looks grey and the waveform never gets below about 6%, choose 16–235, and the app stretches the levels before it measures.") {
-                Picker("Levels", selection: $model.options.expandsRange) {
-                    Text("0–255").tag(false)
-                    Text("16–235").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            }
-            Row(label: "Gamma", info: "The curve of the incoming picture. With Canon Log 3, false color and the marks in the waveform use the levels of log, where middle grey sits at 33%.") {
-                Picker("Gamma", selection: $model.options.curve) { ForEach(SignalCurve.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-            }
-            Note("Choose 16–235 if black looks grey and the waveform never gets below about 6%. Choose Canon Log 3 if the camera sends log, so false color marks middle grey at 33% instead of 41%.")
-        }
+        ToolSection(title: "Input Signal") { SignalControls(model: model) }
+        ToolSection(title: "Spot Meter") { SpotControls(model: model) }
         ToolSection(title: "Zebra") {
             SwitchRow("Show zebra", info: "Stripes over everything brighter than the threshold, measured on the signal before any LUT.", isOn: $model.options.zebra)
             SliderRow(label: "Threshold", value: $model.options.zebraThreshold, range: 50...100, standard: 95, info: "Signal level from which the zebra shows, in percent of the signal from black (0%) to white (100%). 95% warns just before white clips; around 70% marks bright skin.") { "\(Int($0))%" }
+            SwitchRow("Second zebra for skin", info: "Light stripes over everything within 5% of a level, leaning to the other side. The R5 C has the same second zebra.", isOn: $model.options.zebraBand)
+            SliderRow(label: "Level", value: $model.options.zebraBandLevel, range: 20...95, standard: model.skinLevel, info: "In percent of the signal. Bright skin is about one stop above middle grey: near 70% in Rec.709 and 43% in Canon Log 3. Double-click the label for the level that fits your gamma.") { "\(Int($0))%" }
+                .disabled(!model.options.zebraBand)
         }
         ToolSection(title: "Focus Peaking") {
-            SwitchRow("Show peaking", info: "Colours the edges that are in focus. Works on the live picture and on photos.", isOn: $model.options.peaking)
+            SwitchRow("Show peaking", info: "Colors the edges that are in focus. Works on the live picture and on photos.", isOn: $model.options.peaking)
             SliderRow(label: "Sensitivity", value: Binding(get: { Double(300 - model.options.peakingThreshold) },
                                                            set: { model.options.peakingThreshold = 300 - Int($0) }),
                       range: 50...280, standard: 180, info: "A value from 0 to 100 without a unit. Higher values also mark weaker edges. Lower it if too much of the picture lights up.") { "\(Int(($0 - 50) / 2.3))" }
         }
         ToolSection(title: "False Color") {
-            SwitchRow("Show false color", info: "Replaces the picture with colours for brightness levels, so exposure can be judged by numbers. The scale below shows which colour means what.", isOn: $model.options.falseColor)
-            ForEach(FalseColorBand.bands(for: model.options.curve)) { band in
-                HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 2).fill(Color(band)).frame(width: 22, height: 11)
-                    Text(band.label).font(Theme.label).foregroundStyle(Theme.dim)
-                    Spacer()
-                    Text("\(Int(band.range.lowerBound.rounded()))–\(Int(min(100, band.range.upperBound.rounded())))%").font(Theme.value).foregroundStyle(Theme.dim)
-                }
+            SwitchRow("Show false color", info: "Replaces the picture with colors for brightness levels, so exposure can be judged by numbers. The scale below shows which color means what.", isOn: $model.options.falseColor)
+            Picker("Scale", selection: $model.options.falseColorInStops) {
+                Text("Levels").tag(false)
+                Text("Stops").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).help("Levels: a few important ones. Stops: one color for each stop from middle grey.")
+            FalseColorLegend(options: model.shownOptions)
+        }
+    }
+}
+
+struct FalseColorLegend: View {
+    let options: AnalysisOptions
+
+    var body: some View {
+        ForEach(options.falseColorInStops ? options.bands.reversed() : options.bands) { band in
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 2).fill(Color(band)).frame(width: 22, height: 11).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.dim.opacity(0.35), lineWidth: 0.5) }
+                Text(options.falseColorInStops && Int(band.label.dropFirst()) != nil ? "\(band.label) stop\(abs(Int(band.label.dropFirst()) ?? 2) == 1 ? "" : "s")" : band.label).font(Theme.label).foregroundStyle(Theme.dim)
+                Spacer()
+                Text("\(Int(max(0, band.range.lowerBound).rounded()))–\(Int(min(100, band.range.upperBound.rounded())))%").font(Theme.value).foregroundStyle(Theme.dim)
             }
         }
     }
 }
 
+/// What the source sends. Everything that measures relies on it.
+struct SignalControls: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Row(label: "Signal", info: "Gamma and color space of the incoming picture. Log and HDR put middle grey at other levels: 33% in Canon Log 3, 38% in PQ and HLG, 41% in Rec.709. False color, zebra, spot meter and scopes follow this.") {
+            Picker("Signal", selection: Binding(get: { ShootProject.Picture(curve: model.options.curve, space: model.options.space) }, set: { model.choose(signal: $0) })) { ForEach(ShootProject.pictures) { Text($0.signalName).tag($0) } }
+                .labelsHidden().controlSize(.small).frame(maxWidth: 190, alignment: .trailing)
+        }
+        Row(label: "Levels", info: "Video signals often use 16 for black and 235 for white. If black looks grey and the waveform never gets below about 6%, choose 16–235, and the app stretches the levels before it measures.") {
+            Picker("Levels", selection: $model.options.expandsRange) {
+                Text("0–255").tag(false)
+                Text("16–235").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        }
+        if model.options.curve.needsViewingLUT, model.activeLUT == nil {
+            Button("Show It with a Viewing LUT") { model.toggleLUT() }.buttonStyle(FlatButtonStyle()).help("Without one, log looks pale and HDR looks dark on this screen")
+        }
+    }
+}
+
 private struct LookPanel: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        ToolSection(title: "Monitor LUT") {
+            LUTList(model: model)
+            SliderRow(label: "Strength", value: $model.options.lutStrength, range: 0...1, standard: 1, info: "Mixes the picture with and without the LUT, in percent: 100% is the full LUT.") { "\(Int(($0 * 100).rounded()))%" }
+                .disabled(model.activeLUT == nil)
+            Note("The LUT only changes the picture on this screen, never a recording. Zebra, false color and waveform measure the signal without it. The vectorscope shows the colors with it; its menu can change that.")
+        }
+        ToolSection(title: "Reference Still") { ReferenceControls(model: model) }
+        ToolSection(title: "Overlay") { OverlayControls(model: model) }
+    }
+}
+
+struct ReferenceControls: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Row(label: model.referenceName ?? "No reference", info: "A still of this scene, to match light and framing later. It is saved with the LUT but without aids.") { Button("Grab Still") { model.grabStill() }.buttonStyle(FlatButtonStyle()).disabled(!model.hasPicture) }
+        SwitchRow("Compare", info: "Shows the reference on the left and the live picture on the right. Drag the edge in the viewer.", isOn: $model.isComparing).disabled(model.referenceName == nil)
+    }
+}
+
+/// The built-in LUT that fits the signal, and the imported ones.
+struct LUTList: View {
     @Bindable var model: AppModel
 
     private func row(_ title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -229,28 +296,47 @@ private struct LookPanel: View {
             }
             .frame(height: 20).contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     var body: some View {
-        ToolSection(title: "Monitor LUT") {
+        VStack(alignment: .leading, spacing: 4) {
             row("None", isActive: model.activeLUT == nil) { model.apply(lut: nil) }
-            row(LUTFile.canonLog3.name, isActive: model.activeLUT == .canonLog3) { model.apply(lut: .canonLog3) }
-                .help("A neutral view of Canon Log 3 with Cinema Gamut. Similar to Canon's LUTs, but not the same.")
+            // Only the one that fits. Any other would show wrong colors.
+            if let fitting = LUTFile.viewing(model.options.curve, model.options.space) {
+                row(fitting.name, isActive: model.activeLUT == fitting) { model.apply(lut: fitting) }.help("A neutral view of this signal, calculated by the app. Similar to Canon's LUTs, but not the same.")
+            }
             ForEach(model.luts) { file in
                 row(file.name, isActive: model.activeLUT == file) { model.apply(lut: file) }
                     .contextMenu { Button("Remove from List") { model.remove(lut: file) } }
                     .help(file.path)
             }
-            Button("Import LUTs…") { model.isImportingLUT = true }.buttonStyle(FlatButtonStyle())
-            SliderRow(label: "Strength", value: $model.options.lutStrength, range: 0...1, standard: 1, info: "Mixes the picture with and without the LUT, in percent: 100% is the full LUT. Scopes and aids always measure the picture without it.") { "\(Int(($0 * 100).rounded()))%" }
-                .disabled(model.activeLUT == nil)
-            Note("The LUT only changes the picture on this screen. Zebra, false color and scopes always measure the original signal. It is never written to a recording.")
         }
-        ToolSection(title: "Reference Still") {
-            Row(label: model.referenceName ?? "None") { Button("Grab Still") { model.grabStill() }.buttonStyle(FlatButtonStyle()).disabled(!model.hasPicture) }
-            SwitchRow("Compare", info: "Shows the reference on the left and the live picture on the right. Drag the edge in the viewer.", isOn: $model.isComparing).disabled(model.referenceName == nil)
-            Note("A still is saved with the LUT but without aids. Drag the line in the picture to wipe between still and live picture.")
+        Button("Import LUTs…") { model.isImportingLUT = true }.buttonStyle(FlatButtonStyle())
+    }
+}
+
+/// Shapes of the finished picture.
+struct FrameGuideGrid: View {
+    @Binding var viewer: ViewerSettings
+    var mode: CameraMode?
+
+    /// The one in use is always there, also if it was chosen on the other side of the camera.
+    private var choices: [FrameGuide] {
+        let fitting = FrameGuide.choices(for: mode)
+        return fitting.contains(viewer.guide) ? fitting : fitting + [viewer.guide]
+    }
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
+            ForEach(choices) { guide in
+                Button { viewer.guide = guide } label: {
+                    Text(guide.rawValue).font(Theme.value).frame(maxWidth: .infinity, minHeight: 24)
+                        .foregroundStyle(viewer.guide == guide ? Color.black : Theme.text)
+                        .background(viewer.guide == guide ? Theme.accent : Theme.raised, in: .rect(cornerRadius: 3)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(viewer.guide == guide ? .isSelected : [])
+            }
         }
     }
 }
@@ -259,21 +345,11 @@ private struct FramingPanel: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        ToolSection(title: "Frame Guide") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
-                ForEach(FrameGuide.allCases) { guide in
-                    Button(guide.rawValue) { model.viewer.guide = guide }
-                        .buttonStyle(.plain).font(Theme.value)
-                        .frame(maxWidth: .infinity, minHeight: 24)
-                        .foregroundStyle(model.viewer.guide == guide ? Color.black : Theme.text)
-                        .background(model.viewer.guide == guide ? Theme.accent : Theme.raised, in: .rect(cornerRadius: 3))
-                }
-            }
-        }
+        ToolSection(title: "Frame Guide") { FrameGuideGrid(viewer: $model.viewer, mode: model.mode ?? model.workflow?.mode) }
         ToolSection(title: "Markers") {
             SwitchRow("Safe areas (93% / 90%)", info: "Lines at 93% and 90% of the frame. Keep titles and important action inside them.", isOn: $model.viewer.safeAreas)
             SwitchRow("Rule of thirds", info: "Divides the frame into thirds as a help for composition.", isOn: $model.viewer.thirds)
-            SwitchRow("Center cross", info: "Marks the centre of the frame.", isOn: $model.viewer.crosshair)
+            SwitchRow("Center cross", info: "Marks the center of the frame.", isOn: $model.viewer.crosshair)
         }
         ToolSection(title: "Orientation") {
             SwitchRow("Mirror left and right", info: "For teleprompters and self-portraits. Photos and recordings are not mirrored.", isOn: $model.viewer.mirrored)

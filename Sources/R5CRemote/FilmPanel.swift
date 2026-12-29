@@ -42,16 +42,7 @@ struct FilmPanel: View {
         @Bindable var film = model.film
         ToolSection(title: "Film on the Light Table", info: "Photograph negatives and slides on a light table. The live view shows a negative as a positive, and every new photo is developed with the recipe below. The RAW file is never changed.") {
             SwitchRow("Scan film", info: "Shows the live view as a finished picture and gives every new photo the recipe. The photo itself, on the card and on this Mac, stays the original.", isOn: $film.settings.isOn)
-            Picker("Film type", selection: choice(\.kind)) { ForEach(FilmKind.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small)
-            Row(label: "Film", info: "The film sets how each color layer answers to light. The numbers are read from the makers' data sheets. If your film is not in the list, choose the general profile or a film of the same maker.") {
-                Picker("Film", selection: choice(\.stock)) {
-                    ForEach(Self.groups(recipe.kind), id: \.maker) { group in
-                        if group.maker.isEmpty { ForEach(group.films) { Text($0.name).tag($0.id) } } else { Section(group.maker) { ForEach(group.films) { Text($0.title).tag($0.id) } } }
-                    }
-                }
-                .labelsHidden().controlSize(.small).fixedSize()
-            }
+            FilmChoice(model: model)
             SwitchRow("Show the original", info: "Shows the photo or the live view as the camera sees it, for example to check the focus on the grain.", isOn: $film.showsOriginal)
             if film.settings.isOn, !isPhoto {
                 SwitchRow("Hold brightness and color", info: "The live view is measured about once per second. Hold keeps the last values while you move the film or turn the lights on.", isOn: $film.holdsLive)
@@ -63,17 +54,12 @@ struct FilmPanel: View {
                 Button(shots.count > 1 ? "Develop \(shots.count) Photos as Film" : "Develop This Photo as Film") { model.setFilm(shots, isFilm: true) }.buttonStyle(FlatButtonStyle(prominent: true))
             }
         }
-        ToolSection(title: "Film Base and Frame", info: recipe.kind.isNegative ? "The film base is the clear film between or beside the frames. It holds the orange mask and the color of your light, and both are removed with it. Measure it once per roll." : "On slides, the clearest place becomes white: the edge of the film, or the bare light table.") {
+        ToolSection(title: "Film Base and Frame", info: recipe.kind.isNegative ? "The film base is the clear film between or beside the frames. It holds the orange mask and the color of your light, and both are removed with it. Measure it once per roll." : "On slides, the bare light table becomes white. The edge of the film is no use here, because unexposed slide film is black.") {
             HStack(spacing: 6) {
                 Button(film.pick == .base ? "Click Clear Film…" : "Pick Film Base") { film.pick = film.pick == .base ? nil : .base }.buttonStyle(FlatButtonStyle(prominent: film.pick == .base)).disabled(!canPick)
                 Button("Automatic") { automaticBase() }.buttonStyle(FlatButtonStyle())
             }
-            if let base = isPhoto ? recipe.base : film.liveBase {
-                Row(label: "Measured", info: "Light through the clear film in percent of full brightness: red, green and blue. Expose so that the brightest one stays below 90%.") {
-                    HStack(spacing: 6) { ForEach(0..<3, id: \.self) { c in Text("\(Int((base[c] * 100).rounded()))%").foregroundStyle([Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.45, green: 0.85, blue: 0.5), Color(red: 0.5, green: 0.65, blue: 1)][c]) } }.font(Theme.value)
-                }
-                if let warning = Self.exposureWarning(base) { Note(warning) }
-            }
+            FilmBaseReading(model: model)
             SwitchRow("Crop to the frame", info: "Finds the picture between the clear edges and the holder when a photo is opened for the first time. You can change the crop at any time.", isOn: $film.settings.cropsNewPhotos)
             HStack(spacing: 6) {
                 Button(film.isFraming ? "Done" : "Adjust Crop") { endOrBeginFraming() }.buttonStyle(FlatButtonStyle(prominent: film.isFraming)).disabled(!isPhoto)
@@ -158,7 +144,7 @@ struct FilmPanel: View {
 
     static func exposureWarning(_ base: [Double]) -> String? {
         let most = base.max() ?? 0
-        return most > 0.95 ? "The clear film is almost white. Expose shorter, or its color gets lost." : most < 0.12 ? "The clear film is dark. Expose longer: the brightest color should reach 50 to 90%." : nil
+        return most > 0.95 ? "The clearest place is almost white. Expose shorter, or its color gets lost." : most < 0.12 ? "The clearest place is dark. Expose longer: the brightest color should reach 50 to 90%." : nil
     }
 
     private func automaticBase() {
@@ -176,6 +162,46 @@ struct FilmPanel: View {
     private func saveRecipe() {
         model.saveFilmRecipe(named: recipeName)
         recipeName = ""
+    }
+}
+
+/// Kind and name of the film.
+struct FilmChoice: View {
+    let model: AppModel
+
+    private func choice<Value: Equatable>(_ path: WritableKeyPath<FilmRecipe, Value>) -> Binding<Value> {
+        Binding(get: { model.filmRecipe[keyPath: path] }, set: { new in model.changeFilm { $0[keyPath: path] = new } })
+    }
+
+    var body: some View {
+        Picker("Film type", selection: choice(\.kind)) { ForEach(FilmKind.allCases) { Text($0.rawValue).tag($0) } }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+        Row(label: "Film", info: "The film sets how each color layer answers to light. The numbers are read from the makers' data sheets. If your film is not in the list, choose the general profile or a film of the same maker.") {
+            Picker("Film", selection: choice(\.stock)) {
+                ForEach(FilmPanel.groups(model.filmRecipe.kind), id: \.maker) { group in
+                    if group.maker.isEmpty { ForEach(group.films) { Text($0.name).tag($0.id) } } else { Section(group.maker) { ForEach(group.films) { Text($0.title).tag($0.id) } } }
+                }
+            }
+            .labelsHidden().controlSize(.small).fixedSize()
+        }
+    }
+}
+
+/// The light through the clear film, which decides about the exposure.
+struct FilmBaseReading: View {
+    let model: AppModel
+
+    var body: some View {
+        if let base = model.filmShot != nil ? model.filmRecipe.base : model.film.liveBase {
+            Row(label: "Measured", info: "Light through the clear film in percent of full brightness: red, green and blue. Expose so that the brightest one stays below 90%.") {
+                HStack(spacing: 6) { ForEach(0..<3, id: \.self) { c in Text("\(Int((base[c] * 100).rounded()))%").foregroundStyle([Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.45, green: 0.85, blue: 0.5), Color(red: 0.5, green: 0.65, blue: 1)][c]) } }.font(Theme.value)
+            }
+            if let warning = FilmPanel.exposureWarning(base) { WarningNote(warning) }
+        } else { Note("Measured as soon as film is in the live view.") }
+        if model.filmShot == nil {
+            Note(model.film.settings.roll.kind.isNegative ? "Point the camera at the clear film between or beside the pictures. The brightest color should reach 50 to 90%."
+                : "Point the camera at the bare light table, because unexposed slide film is black. The brightest color should reach 80 to 90%, without clipping.")
+        }
     }
 }
 

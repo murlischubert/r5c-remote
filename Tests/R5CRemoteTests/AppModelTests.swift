@@ -8,7 +8,7 @@ import Testing
 
 /// Waits for a condition instead of a fixed time. Merging gets a longer `limit`, because it is many times slower with the thread sanitizer.
 @MainActor
-func eventually(_ what: Comment, within limit: Duration = .seconds(10), _ condition: () -> Bool) async throws {
+func eventually(_ what: Comment, within limit: Duration = .seconds(30), _ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + limit
     while !condition() {
         try #require(ContinuousClock.now < deadline, what)

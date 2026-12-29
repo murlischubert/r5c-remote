@@ -8,7 +8,8 @@ public final class CaptureDeviceSource: NSObject, VideoSource, AVCaptureVideoDat
     }
 
     public let name: String
-    private let deviceID: String
+    /// `nil` for sound only.
+    private let deviceID: String?
     private let audioID: String?
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "r5c.capture.session")
@@ -27,6 +28,13 @@ public final class CaptureDeviceSource: NSObject, VideoSource, AVCaptureVideoDat
         name = device.name
     }
 
+    /// Only a microphone, for a picture that comes from somewhere else.
+    public init(sound: Device) {
+        deviceID = nil
+        audioID = sound.id
+        name = sound.name
+    }
+
     /// External devices only, so the built-in camera never starts by accident.
     public static func availableDevices() -> [Device] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
@@ -42,7 +50,7 @@ public final class CaptureDeviceSource: NSObject, VideoSource, AVCaptureVideoDat
     public func start(onFrame: @escaping @Sendable (VideoFrame) -> Void,
                       onAudio: @escaping @Sendable (AudioChunk) -> Void,
                       onFailure: @escaping @Sendable (any Error) -> Void) async throws {
-        guard await AVCaptureDevice.requestAccess(for: .video) else { throw MonitorError.accessDenied }
+        if deviceID != nil, await !AVCaptureDevice.requestAccess(for: .video) { throw MonitorError.accessDenied }
         if audioID != nil, await !AVCaptureDevice.requestAccess(for: .audio) { throw MonitorError.audioAccessDenied }
         frameQueue.sync { self.onFrame = onFrame }
         audioQueue.sync { self.onAudio = onAudio }
@@ -79,6 +87,12 @@ public final class CaptureDeviceSource: NSObject, VideoSource, AVCaptureVideoDat
 
     private func configure() throws {
         guard session.inputs.isEmpty else { return }
+        guard let deviceID else {
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
+            if let audioID { try addAudio(audioID) }
+            return
+        }
         guard let device = AVCaptureDevice(uniqueID: deviceID) else { throw MonitorError.deviceUnavailable }
         let input = try AVCaptureDeviceInput(device: device)
         let output = AVCaptureVideoDataOutput()
@@ -110,12 +124,54 @@ public final class CaptureDeviceSource: NSObject, VideoSource, AVCaptureVideoDat
         session.addOutput(output)
     }
 
+    /// Without a picture, the clock of the microphone sets the pace. The live view of the camera runs on the clock of the Mac, so the sound has to follow it.
+    private func onHostClock(_ buffer: CMSampleBuffer) -> CMSampleBuffer {
+        guard deviceID == nil, let clock = session.synchronizationClock, clock !== CMClockGetHostTimeClock() else { return buffer }
+        var timing = CMSampleTimingInfo(), copy: CMSampleBuffer?
+        guard CMSampleBufferGetSampleTimingInfo(buffer, at: 0, timingInfoOut: &timing) == noErr else { return buffer }
+        timing.presentationTimeStamp = CMSyncConvertTime(timing.presentationTimeStamp, from: clock, to: CMClockGetHostTimeClock())
+        guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: buffer, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleBufferOut: &copy) == noErr else { return buffer }
+        return copy ?? buffer
+    }
+
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         if output is AVCaptureAudioDataOutput {
-            if let chunk = AudioChunk(sampleBuffer) { onAudio?(chunk) }
+            if let chunk = AudioChunk(onHostClock(sampleBuffer)) { onAudio?(chunk) }
             return
         }
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         onFrame?(VideoFrame(pixelBuffer: buffer, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer)))
+    }
+}
+
+/// The live view of a camera has no sound, so a microphone on this Mac adds it.
+public final class SourceWithSound: VideoSource, Sendable {
+    public let name: String
+    private let picture: any VideoSource
+    private let sound: any VideoSource
+    private let onSilence: @Sendable (any Error) -> Void
+
+    /// `onSilence` is called if the sound does not start or ends. The picture goes on without it.
+    public init(picture: any VideoSource, sound: any VideoSource, onSilence: @escaping @Sendable (any Error) -> Void = { _ in }) {
+        self.picture = picture
+        self.sound = sound
+        self.onSilence = onSilence
+        name = picture.name
+    }
+
+    public func start(onFrame: @escaping @Sendable (VideoFrame) -> Void, onAudio: @escaping @Sendable (AudioChunk) -> Void, onFailure: @escaping @Sendable (any Error) -> Void) async throws {
+        do { try await sound.start(onFrame: { _ in }, onAudio: onAudio, onFailure: onSilence) } catch {
+            await sound.stop()
+            onSilence(error)
+        }
+        do { try await picture.start(onFrame: onFrame, onAudio: { _ in }, onFailure: onFailure) } catch {
+            await sound.stop()
+            throw error
+        }
+    }
+
+    public func stop() async {
+        await picture.stop()
+        await sound.stop()
     }
 }

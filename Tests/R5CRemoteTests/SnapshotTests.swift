@@ -17,6 +17,7 @@ func snapshots() async throws {
     let defaults = try temporaryDefaults(), root = URL(filePath: try #require(defaults.string(forKey: "folder"))).deletingLastPathComponent().appending(path: "R5C Remote", directoryHint: .isDirectory)
     defaults.set(root.path(percentEncoded: false), forKey: "folder")
     let model = try AppModel(defaults: defaults)
+    model.begin(.everything)
     let host = NSHostingView(rootView: ContentView(model: model))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -52,13 +53,16 @@ func snapshots() async throws {
     try await save("update")
     model.skip(try #require(model.availableUpdate))
     // Filming in PHOTO: the live view recorded on the Mac.
-    model.options.peaking = false
+    model.begin(.liveMovie)
+    model.openStep = .shoot
     model.toggleMacRecording()
     try await eventually("recording on the Mac") { model.isRecordingOnMac }
     try await Task.sleep(for: .seconds(1))
     try await save("maclive")
     model.toggleMacRecording()
     try await eventually("saved") { !model.isRecordingOnMac && model.session.items.first?.kind == .movie }
+    model.begin(.everything)
+    model.options.peaking = false
     model.showsScopes = false
     // Switches are drawn with the state they had when they appeared.
     (model.plan.mergesExposures, model.plan.mergesFocus) = (true, true)
@@ -193,6 +197,7 @@ func filmPictures() async throws {
     let defaults = try temporaryDefaults(), root = URL(filePath: try #require(defaults.string(forKey: "folder"))).deletingLastPathComponent().appending(path: "R5C Remote", directoryHint: .isDirectory)
     defaults.set(root.path(percentEncoded: false), forKey: "folder")
     let model = try AppModel(defaults: defaults)
+    model.showsHome = false
     let host = NSHostingView(rootView: ContentView(model: model))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -246,7 +251,7 @@ func filmPictures() async throws {
 
 /// A view on its own, in its natural size.
 @MainActor
-private func panel(_ view: AnyView) async throws -> Data {
+func panel(_ view: AnyView) async throws -> Data {
     let host = NSHostingView(rootView: view)
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: .darkAqua)
@@ -262,7 +267,7 @@ private func panel(_ view: AnyView) async throws -> Data {
 
 /// `cacheDisplay` leaves Metal content out, so the monitor picture is drawn underneath at its exact position.
 @MainActor
-private func picture(of host: NSView, renderer: MonitorRenderer) throws -> Data {
+func picture(of host: NSView, renderer: MonitorRenderer) throws -> Data {
     func find(_ view: NSView) -> MonitorMTKView? { view as? MonitorMTKView ?? view.subviews.lazy.compactMap(find).first }
     let root = try #require(host.superview)
     root.layoutSubtreeIfNeeded()

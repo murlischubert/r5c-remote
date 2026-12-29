@@ -32,6 +32,19 @@ extension PixelFrame {
         thumbnail(url, maxPixelSize: maxPixelSize, allowsEmbedded: false).flatMap { PixelFrame($0, space: CGColorSpace(name: CGColorSpace.sRGB), turns: turns) }
     }
 
+    /// The same for a picture that is laid over another one: transparent places stay transparent. Colors are multiplied with their opacity.
+    public static func loadOverlay(_ url: URL, maxPixelSize: Int, turns: Int = 0) -> PixelFrame? {
+        guard let image = thumbnail(url, maxPixelSize: maxPixelSize, allowsEmbedded: false)?.turned(turns, keepsAlpha: true), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let isDrawn = bytes.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        return isDrawn ? PixelFrame(width: image.width, height: image.height, bgra: bytes) : nil
+    }
+
     /// With `allowsEmbedded`, a preview stored in the file is used if there is one. That is much faster for RAW.
     public static func thumbnail(_ url: URL, maxPixelSize: Int, allowsEmbedded: Bool = true) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
@@ -74,11 +87,11 @@ extension CGContext {
 
 extension CGImage {
     /// The picture after some quarter turns clockwise, 0 to 3.
-    public func turned(_ turns: Int) -> CGImage? {
+    public func turned(_ turns: Int, keepsAlpha: Bool = false) -> CGImage? {
         guard turns != 0 else { return self }
         let size = turns % 2 == 0 ? (width, height) : (height, width)
         guard let context = CGContext(data: nil, width: size.0, height: size.1, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                                      bitmapInfo: (keepsAlpha ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue) else { return nil }
         context.draw(self, turns: turns)
         return context.makeImage()
     }
@@ -161,5 +174,47 @@ public struct PhotoFacts: Equatable, Sendable {
         }
         let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4], second: parts[5]))
         return date?.addingTimeInterval(fraction.flatMap { Double("0." + $0.trimmingCharacters(in: .whitespaces)) } ?? 0)
+    }
+}
+
+/// Brightness of a photo, for following the light of a series and for evening it out.
+public enum PhotoBrightness {
+    /// The average over a small version, in stops of light. Each part of the picture counts the same, so the sun does not decide everything. `nil` if the file cannot be read.
+    public static func measure(_ url: URL) -> Double? {
+        let width = 96, height = 64
+        guard let image = PixelFrame.thumbnail(url, maxPixelSize: 192), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let isDrawn = pixels.withUnsafeMutableBytes { memory in
+            guard let context = CGContext(data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard isDrawn else { return nil }
+        let sum = stride(from: 0, to: pixels.count, by: 4).reduce(0.0) { sum, i in
+            sum + log2(0.2126 * light[Int(pixels[i])] + 0.7152 * light[Int(pixels[i + 1])] + 0.0722 * light[Int(pixels[i + 2])] + 0.001)
+        }
+        return sum / Double(width * height)
+    }
+
+    private static let light: [Double] = (0...255).map { code in
+        let level = Double(code) / 255
+        return level <= 0.04045 ? level / 12.92 : pow((level + 0.055) / 1.055, 2.4)
+    }
+
+    /// By how many stops each photo has to become brighter or darker, so that the light changes smoothly. A slow change such as a sunset stays.
+    public static func evening(_ brightness: [Double?], reach: Int = 10) -> [Double] {
+        brightness.indices.map { index in
+            guard let own = brightness[index] else { return 0 }
+            // The same number on both sides, or else the ends of a sunset would be pulled towards the middle.
+            let reach = min(reach, index, brightness.count - 1 - index)
+            var sum = 0.0, weights = 0.0
+            for offset in -reach...reach {
+                guard let value = brightness[index + offset] else { continue }
+                let weight = Double(reach + 1 - abs(offset))
+                (sum, weights) = (sum + value * weight, weights + weight)
+            }
+            return min(1, max(-1, sum / weights - own))
+        }
     }
 }

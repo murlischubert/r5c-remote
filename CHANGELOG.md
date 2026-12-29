@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.0 – 2026-12-29
+
+The app begins with the job.
+
+- **What are you shooting?** The first page has 15 workflows, sorted by the switch of the camera: nine for PHOTO, four for VIDEO (Cinema), and two for both. All Tools is the app without a guide
+- **Guide:** each workflow shows its steps in the order of the work, every step with the controls it needs. The window only has the tools, aids and the main button that the job uses. Everything else is under More, in the menus and in the search
+- **Suggestions:** the settings of the camera are compared with what suits the job. Each suggestion says why, and can be set with one click or refused with Keep
+- **Exposure in M:** the app reads the live view and names the shutter speed that uses the sensor better
+- **Planners:** time-lapse from the length of the event and the movie, the longest exposure for stars with the NPF rule and the pixels of the R5 C, star trails by their length, exposures with dark filters, and the number of photos for a focus stack, as far as the marked range allows it
+- **Following the light:** at sunset, a time-lapse in M moves its exposure along, a third of a stop at a time
+- **Even light:** movies can lose the jumps of brightness from photo to photo, while slow changes stay
+- **Stop motion:** the last frame shines through the live view, or can be seen while a button is held. Play shows the scene at the speed of the movie, rejected frames are left out, and an animation can go on the next day. Movies from other series leave rejected photos out too
+- **Keep the focus:** photos that belong together are taken without focusing again, and stars never with autofocus
+- **Overlay:** a layout, a logo or an older photo over the live view, with transparency
+- **Log and HDR:** Canon Log 3, PQ and HLG with C.Gamut, BT.2020 and BT.709, BT.709 Wide DR and BT.709 Standard, as in the menus of the R5 C, with a viewing LUT for log and HDR
+- **Scopes:** waveform in percent, 10-bit codes, nits or stops, the brightest part of the picture as a number, histogram in stops. The vectorscope has a colored trace, 2 and 4 times zoom, shadows, middle or highlights only, an outline and marks for 100%, and measures the picture with its LUT
+- **Spot meter:** any place in percent, stops and nits, and how far skin is from its line
+- **False color in stops, and a second zebra** for light, medium or dark skin
+- **Slow & Fast Motion** in the project: only the speeds that format and sensor mode have, with a note where autofocus does not work, the right shutter angle and the menus of the camera
+- **Camera presets:** all settings under a name
+- **Delivering photos:** originals or JPEG for a client, without overwriting anything, and without place and serial numbers if you like
+- **Finding functions:** ⌘K searches everything, also in your own words. ⌘T leaves only the picture
+- **Frame guides** for photographers: 4:5, 3:4, 3:2 and A4
+- **Sound for recordings of the live view:** from a microphone of the Mac. Not tried yet
+- **Fixed:** a grabbed still was shown with the LUT applied twice, and photos were shown through a LUT for log while the switch was on VIDEO (Cinema)
+- **Fixed:** for slides, the app asked for the clear edge of the film. Unexposed slide film is black, so it now asks for the bare light table
+- **Fixed:** the base ISO of BT.709 Standard is 160 and 640, and Relay Recording does not work with RAW. Both follow the manual of the camera now
+- **Fixed:** in false color, “Skin” for Rec.709 was too low. The band is one stop above middle grey now, as in the other signals
+- **Fixed:** the help could open at the wrong place when the Mac was busy
+- **Fixed:** names on the start screen were cut off, and comparing with a photo of another shape shows both at the same size
+
 ## 0.7.0 – 2026-12-25
 
 Negatives and slides on a light table.

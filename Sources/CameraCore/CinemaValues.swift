@@ -3,7 +3,13 @@ import Foundation
 /// Values of the R5 C in VIDEO mode, as far as Canon's manual lists them. A real camera reports its own lists.
 public enum CinemaValues {
     /// Base ISO depends on the curve. At these two values the sensor has its full dynamic range.
-    public static func baseISO(_ curve: SignalCurve) -> (low: Int, high: Int) { curve == .canonLog3 ? (800, 3200) : (400, 1600) }
+    public static func baseISO(_ curve: SignalCurve) -> (low: Int, high: Int) {
+        switch curve {
+        case .canonLog3: (800, 3200)
+        case .wideDR, .pq, .hlg: (400, 1600)
+        case .rec709: (160, 640)
+        }
+    }
 
     /// Fixed angles, plus those that equal 1/120 to 1/25 s at this frame rate and therefore do not flicker.
     public static func angles(frameRate: Double) -> [String] {

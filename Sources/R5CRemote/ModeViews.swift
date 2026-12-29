@@ -10,7 +10,7 @@ extension CameraMode {
     var other: CameraMode { self == .photo ? .video : .photo }
 }
 
-/// Always visible below the top bar: which side of the camera the app is working with, and in VIDEO what the camera reports.
+/// Always visible below the top bar, read from left to right: which side of the camera, which job, and what to do now. In VIDEO, the camera reports on the right.
 struct ModeBar: View {
     @Bindable var model: AppModel
 
@@ -19,18 +19,38 @@ struct ModeBar: View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
                 segment(.photo)
-                Text("OFF").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.dim.opacity(0.7)).frame(width: 34)
+                Text("OFF").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.dim.opacity(0.8)).frame(width: 34)
                 segment(.video)
             }
             .frame(height: 20).background(Theme.window, in: .capsule)
             .accessibilityElement(children: .contain).accessibilityLabel("Power switch of the camera")
-            Text(model.mode?.summary ?? "Click PHOTO or VIDEO (Cinema) to see how to turn the switch on the camera").font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
+            WorkflowMenu(model: model)
+            if !model.showsHome { hint.layoutPriority(-1) }
             Spacer(minLength: 8)
             if let status = model.cameraStatus { CameraReadout(status: status, project: model.project) }
         }
-        .padding(.leading, 10).padding(.trailing, 16).frame(height: 32)
+        .padding(.leading, 10).padding(.trailing, 16).frame(height: 34)
         .background { color.opacity(model.mode == nil ? 0.04 : 0.13).background(Theme.panel) }
         .overlay(alignment: .top) { Rectangle().fill(color.opacity(model.mode == nil ? 0.2 : 1)).frame(height: 2) }
+    }
+
+    /// The open step in a few words. A click brings the guide back, if another tool covers it.
+    @ViewBuilder private var hint: some View {
+        if let workflow = model.workflow, let step = model.openStep, let index = workflow.steps.firstIndex(of: step) {
+            Button {
+                model.showsTools = true
+                model.tool = .guide
+            } label: {
+                HStack(spacing: 7) {
+                    HStack(spacing: 3) {
+                        ForEach(workflow.steps) { item in Capsule().fill(item == step ? workflow.color : model.state(of: item) == .done ? Theme.good.opacity(0.8) : Theme.dim.opacity(0.35)).frame(width: item == step ? 14 : 6, height: 5) }
+                    }
+                    Text("\(index + 1) of \(workflow.steps.count) · \(workflow.title(of: step))").font(Theme.label).foregroundStyle(Theme.dim).lineLimit(1)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain).help(workflow.text(of: step)).accessibilityLabel("Step \(index + 1) of \(workflow.steps.count): \(workflow.title(of: step))")
+        }
     }
 
     private func segment(_ mode: CameraMode) -> some View {
@@ -42,6 +62,45 @@ struct ModeBar: View {
         .buttonStyle(.plain)
         .help(isActive ? "This connection works with the switch on \(mode.title)" : "How to turn the camera to \(mode.title)")
         .accessibilityLabel(isActive ? "\(mode.title), in use" : "How to switch to \(mode.title)")
+    }
+}
+
+/// The job, and all the others. The page with the cards is one click away.
+private struct WorkflowMenu: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 1) {
+            Button { model.goHome() } label: { Image(systemName: "house.fill").font(.system(size: 10.5)).foregroundStyle(model.showsHome ? Color.black : Theme.text).frame(width: 28, height: 22).background(model.showsHome ? Theme.text : Theme.raised).contentShape(.rect) }
+                .buttonStyle(.plain).help("All workflows (⇧⌘H)").accessibilityLabel("All workflows")
+            Menu {
+                WorkflowItems(model: model)
+            } label: {
+                HStack(spacing: 6) {
+                    if let workflow = model.workflow { Image(systemName: workflow.symbol).font(.system(size: 11)).foregroundStyle(workflow.color) }
+                    Text(model.workflow?.title ?? "Choose a workflow").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.dim)
+                }
+                .padding(.horizontal, 9).frame(height: 22).background(Theme.raised).contentShape(.rect)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Workflow: \(model.workflow?.title ?? "none")")
+        }
+        .clipShape(.rect(cornerRadius: 5))
+    }
+}
+
+/// All workflows, sorted by the side of the camera. For the menu bar and the bar below the top.
+struct WorkflowItems: View {
+    let model: AppModel
+
+    var body: some View {
+        Section("PHOTO") { items(Workflow.photo) }
+        Section("VIDEO (Cinema)") { items(Workflow.video) }
+        Section("Both") { items(Workflow.both) }
+    }
+
+    private func items(_ workflows: [Workflow]) -> some View {
+        ForEach(workflows) { workflow in Toggle(isOn: Binding(get: { model.workflow == workflow && !model.showsHome }, set: { _ in model.begin(workflow) })) { Label(workflow.title, systemImage: workflow.symbol) } }
     }
 }
 
@@ -61,7 +120,7 @@ private struct CameraReadout: View {
             .foregroundStyle(isRecording ? .white : Theme.text)
             .padding(.horizontal, 8).frame(height: 18).background(isRecording ? Theme.record : Theme.raised, in: .rect(cornerRadius: 3))
             if let timecode = status.timecode { Text(timecode).font(.system(size: 14, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text).accessibilityLabel("Timecode \(timecode)") }
-            Text("\(project.frameRate)P · \(project.curve.rawValue)").font(Theme.value).foregroundStyle(Theme.dim).help("From the project in Cinema Setup. The camera does not report these values.")
+            Text("\(project.frameRate)P\(project.captureRate.map { " · \($0) fps" } ?? "") · \(project.curve.rawValue)").font(Theme.value).foregroundStyle(Theme.dim).help("From the project: \(project.picture.name). The camera does not report these values.")
             if let format = status.format { Text(format).font(Theme.value).foregroundStyle(Theme.dim) }
             ForEach(status.slots) { slot in
                 HStack(spacing: 4) {
@@ -88,20 +147,23 @@ private struct CameraReadout: View {
 /// The power switch as seen from behind and above: PHOTO on the left, OFF in the middle, VIDEO on the right.
 struct PowerSwitch: View {
     let target: CameraMode
+    /// Without the names around it, for small sizes next to a heading.
+    var showsNames = true
 
     var body: some View {
         Canvas { context, size in
             // Small versions shrink as a whole, so the names always fit.
-            let scale = min(size.width / 190, size.height / 130), center = CGPoint(x: size.width / 2, y: size.height * 0.64), radius = 46 * scale
+            let scale = showsNames ? min(size.width / 214, size.height / 130) : min(size.width, size.height) / 118, center = CGPoint(x: size.width / 2, y: size.height * (showsNames ? 0.64 : 0.55)), radius = (showsNames ? 44 : 46) * scale
             func point(_ degrees: Double, _ distance: Double) -> CGPoint {
                 CGPoint(x: center.x + sin(degrees * .pi / 180) * distance, y: center.y - cos(degrees * .pi / 180) * distance)
             }
             let angle = target == .photo ? -42.0 : 42.0
-            for (name, degrees, mode) in [("PHOTO", -42.0, CameraMode?.some(.photo)), ("OFF", 0, nil), ("VIDEO (Cinema)", 42, .video)] {
+            for (name, degrees, mode) in [("PHOTO", -42.0, CameraMode?.some(.photo)), ("OFF", 0, nil), ("VIDEO\n(Cinema)", 42, .video)] {
                 let isTarget = mode == target
                 context.stroke(Path { $0.move(to: point(degrees, radius * 1.1)); $0.addLine(to: point(degrees, radius * 1.22)) }, with: .color(isTarget ? target.color : Theme.dim), lineWidth: 2)
+                guard showsNames else { continue }
                 context.draw(Text(name).font(.system(size: (isTarget ? 15 : 12) * scale, weight: .bold)).foregroundStyle(isTarget ? target.color : Theme.dim),
-                             at: CGPoint(x: point(degrees, radius * 1.55).x + (degrees == 0 ? 0 : degrees > 0 ? 14 : -14) * scale, y: point(degrees, radius * 1.5).y))
+                             at: CGPoint(x: point(degrees, radius * 1.55).x + (degrees == 0 ? 0 : degrees > 0 ? 20 : -14) * scale, y: point(degrees, radius * 1.5).y - (degrees > 0 ? 5 : 0) * scale))
             }
             context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)), with: .color(Theme.raised))
             context.stroke(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)), with: .color(Theme.dim.opacity(0.6)), lineWidth: 1.5)

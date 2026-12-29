@@ -23,8 +23,12 @@ struct ReleaseButtonTests {
         PointerButton.isDown = { [pointer] in pointer.isDown }
         model.select(connection: .simulatedPhoto)
         try await eventually("connected") { [model] in model.info != nil && model.isLive }
-        // Let the bar show the buttons of the camera.
-        try await Task.sleep(for: .milliseconds(200))
+        // Let the bar show the buttons of the camera. In a busy test run, that takes longer than any fixed time.
+        for _ in 0..<4 {
+            try await Task.sleep(for: .milliseconds(50))
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
     }
 
     private func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double = 26) throws {
@@ -53,6 +57,16 @@ struct ReleaseButtonTests {
         // Never a second photo, however long the press was.
         #expect(model.session.items.count == 1)
         if isClick { #expect(model.session.series.isEmpty) }
+    }
+
+    /// Down and up can reach a busy app at the same time. That is a click all the same.
+    @Test func aVeryShortClickIsNotLost() async throws {
+        defer { window.close() }
+        try mouse(.leftMouseDown, position(burst: false))
+        try mouse(.leftMouseUp, position(burst: false))
+        try await eventually("photo") { model.session.items.count == 1 && model.isIdle }
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(model.session.items.count == 1 && model.session.series.isEmpty)
     }
 
     /// A busy app may see the end of a click only after the 450 ms that make a press a hold.

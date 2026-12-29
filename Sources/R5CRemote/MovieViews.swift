@@ -20,6 +20,7 @@ struct MovieChoices: View {
         Row(label: "Order", info: "As taken plays the photos in the order of the series. There and back plays them forward and backward again, for example a focus pull from front to back and back to the front, and can loop without a jump.") {
             Picker("Order", selection: $settings.order) { ForEach(MovieSettings.Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
         }
+        SwitchRow("Even out the light", info: "Takes out small jumps of the brightness from photo to photo, by at most one stop (EV). Slow changes such as a sunset stay. Not for exposure brackets, because their photos are meant to differ.", isOn: $settings.evensLight)
     }
 }
 
@@ -67,11 +68,11 @@ struct MoviePlayerView: NSViewRepresentable {
 /// What a series needs in each mode of the camera, and what works best. Behind the (i) of each section.
 enum SeriesTips {
     static let burst = """
-        Shoots while the burst button or the release is held: up to 12 photos per second in High speed +, about 8 in High speed and 3 in Low speed.
+        Shoots while the burst button or the release is held: up to 12 photos per second in High speed +, about 6 to 8 in High speed and 3 in Low speed, and up to 20 with the electronic shutter. With the WFT-R10 on the camera, 12 are not possible.
 
         Modes: every mode works. In BULB, holding the release makes one long exposure instead of a burst.
 
-        Tips: a short shutter speed keeps motion sharp. RAW fills the buffer of the camera sooner than JPEG, and the camera then gets slower. A burst also makes a stop-motion movie: 12 photos per second at 12 fps look like animation.
+        Tips: a short shutter speed keeps motion sharp. RAW fills the buffer of the camera sooner than JPEG, and the camera then gets slower. cRAW is smaller. A burst also makes a stop-motion movie: 12 photos per second at 12 fps look like animation.
         """
     static let exposureBracket = """
         Photos from dark to bright, merged on this Mac to one HDR picture.
@@ -95,7 +96,7 @@ enum SeriesTips {
 
         Modes: up to 30 seconds in M, Tv and Fv, with the speeds of the camera. Longer in BULB, where the app opens and closes the shutter. Not in Av, P and A+, where the camera chooses the speed.
 
-        Tips: a tripod and a start delay of 2 s or more. With long exposure noise reduction, the camera needs the same time again before the photo appears. For stars as points, keep the exposure at about 10 s or less.
+        Tips: a tripod and a start delay of 2 s or more. With long exposure noise reduction, the camera needs the same time again before the photo appears. For stars as points, the workflow Night & Long Exposure works out the longest time for your lens.
         """
     static let interval = """
         Photos at regular times, for time-lapse, astro and star trails.

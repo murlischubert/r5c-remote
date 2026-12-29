@@ -3,50 +3,6 @@ import FilmScan
 import Monitoring
 import SwiftUI
 
-/// Scopes below the picture. Drag the upper edge to resize.
-struct ScopesArea: View {
-    @Bindable var model: AppModel
-    @State private var startHeight: Double?
-
-    private static let heights = 150.0...420.0
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Theme.line).frame(height: 1)
-                .overlay {
-                    Color.clear.frame(height: 9).contentShape(.rect).pointerStyle(.rowResize)
-                        .gesture(DragGesture(coordinateSpace: .global).onChanged { drag in
-                            let start = startHeight ?? model.bottomHeight
-                            startHeight = start
-                            model.bottomHeight = min(Self.heights.upperBound, max(Self.heights.lowerBound, start - drag.translation.height))
-                        }.onEnded { _ in startHeight = nil })
-                }
-                .zIndex(1)
-            HStack(spacing: 14) {
-                Text("Scopes").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
-                Spacer()
-                Picker("Waveform", selection: $model.waveformMode) { ForEach(WaveformMode.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-            }
-            .padding(.horizontal, 12).frame(height: 28).background(Theme.panel)
-            LiveScopes(model: model)
-        }
-        .frame(height: model.bottomHeight)
-    }
-}
-
-/// Reads the scopes in its own body, so twelve updates per second do not redraw the whole window.
-private struct LiveScopes: View {
-    let model: AppModel
-    var body: some View {
-        HStack(spacing: 1) {
-            ScopesPanel(scopes: model.scopes, mode: model.waveformMode, curve: model.options.curve)
-            if let levels = model.audioLevels { AudioMeter(levels: levels) }
-        }
-        .background(Theme.line)
-    }
-}
-
 // MARK: - Filmstrip
 
 /// All photos of the open folder in one row, with series kept together, and the switch between the views.
@@ -83,7 +39,8 @@ struct Filmstrip: View {
                 Button("Show in Finder") { session.openFolder() }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.dim)
             }
             .padding(.horizontal, 12).frame(height: 28).background(Theme.panel)
-            if session.groups.isEmpty {
+            // The grid shows the same photos already, only larger.
+            if model.workspace == .grid { EmptyView() } else if session.groups.isEmpty {
                 Text(model.emptyText).font(Theme.label).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.window)
             } else {
                 ScrollViewReader { reader in
@@ -102,7 +59,7 @@ struct Filmstrip: View {
                 .background(Theme.window)
             }
         }
-        .frame(height: 164)
+        .frame(height: model.workspace == .grid ? 29 : 164)
         .modifier(PhotoKeys(model: model))
     }
 
@@ -197,7 +154,7 @@ struct ShotCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             picture
-            StarLine(rating: shot.rating, size: showsDetail ? 9.5 : 8) { model.session.rate(model.targets(of: shot), $0) }
+            StarLine(rating: shot.rating, size: showsDetail ? 9.5 : 8) { model.rate(model.targets(of: shot), $0) }
         }
         .frame(width: width)
         .id(shot.id)

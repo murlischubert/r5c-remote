@@ -14,20 +14,70 @@
 <header class="top"><div class="wrap"><a class="name" href="../index.html"><img src="../img/icon.png" alt="">R5C Remote</a><a href="index.html" aria-current="page">Help</a><a href="r5c.html">R5 C issues</a><a class="wide" href="../movies.html">Movies</a><a class="wide" href="../film.html">Scan film</a><a class="button main small" href="../index.html#download">Download</a></div></header>
 <div class="wrap help">
 <nav aria-label="Contents">
-  <strong>Start</strong><a href="#start">First steps</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
-  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
-  <strong>Monitor</strong><a href="#aids">Exposure and focus aids</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#output">Clean output</a>
-  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#recording">Recording on this Mac</a>
-  <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#modes-series">Series and camera modes</a><a href="#interval">Interval, astro, time-lapse</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
+  <strong>Start</strong><a href="#start">First steps</a><a href="#workflows">Workflows</a><a href="#guide">The guide</a><a href="#jobs">Which job does what</a><a href="#find">Finding a function</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
+  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#presets">Camera presets</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
+  <strong>Monitor</strong><a href="#signal">Rec.709, log and HDR</a><a href="#aids">Exposure and focus aids</a><a href="#spot">Spot meter</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#overlay">Overlay</a><a href="#output">Clean output</a>
+  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#deliver">Delivering photos</a><a href="#recording">Recording on this Mac</a>
+  <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#modes-series">Series and camera modes</a><a href="#interval">Interval, astro, time-lapse</a><a href="#light">Following the light</a><a href="#stopmotion">Stop motion</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
   <strong>Film on a light table</strong><a href="#film">Scanning film</a><a href="#film-setup">Table and camera</a><a href="#film-develop">Developing</a><a href="#film-roll">Rolls and recipes</a><a href="#film-save">Saving positives</a>
   <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
 <main>
 <section id="start">
   <h1>First steps</h1>
-  <p>Try the app without a camera first. Choose <strong>Start</strong> under Simulator on the start screen. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
+  <p>The app begins with a question: <strong>What are you shooting?</strong> Choose a job, and the window shows the steps for it, the settings that matter and one button for the picture.</p>
+  <p>Try it without a camera first: choose any job and click <strong>Simulator</strong> in the step Connect. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. Scanning film has been tested with the simulator and calculated RAW files, but not with real film. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. The guides of the workflows, stop motion, following the light, presets, delivering photos and the scales for HDR are new and have been tested with the simulator. Scanning film has been tested with the simulator and calculated RAW files, but not with real film. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+</section>
+<section id="workflows">
+  <h2>Workflows</h2>
+  <p>The switch on the R5 C makes two cameras of it, and so the first page has two sides: nine jobs for PHOTO over USB-C, four for VIDEO (Cinema) over the WFT-R10. Monitor, Review &amp; Deliver and All Tools work with both, or without a camera. The letter on a card is the program that suits the job, such as M or Tv.</p>
+  <p>A workflow decides what is on the screen: the tools at the left, the aids below the picture, scopes or filmstrip, and what the round button does. It never connects a real camera by itself, and it changes nothing on the camera until you click.</p>
+  <ul>
+    <li>The house in the bar below the top (⇧⌘H) brings the first page back. The menu next to it changes the job directly.</li>
+    <li>Each workflow remembers how you left the window.</li>
+    <li>Tools that a job does not need are under <strong>More</strong> at the left. Aids that it does not need are behind the three dots below the picture.</li>
+    <li>For the last job right away, switch on <strong>Open with the last workflow next time</strong> on the first page.</li>
+    <li><strong>All Tools</strong> is the app without a guide, with everything in one bar.</li>
+  </ul>
+</section>
+<section id="guide">
+  <h2>The guide</h2>
+  <p>The guide lists the steps in the order of the work. The open step has a short instruction and the controls it needs. <strong>Next</strong> closes it and opens the one after it; you can also open any step at any time. Steps get a green tick when they are done. The app ticks off what it can see by itself, such as the connection, settings that all fit, or the first photo.</p>
+  <h3>Suggestions for the camera</h3>
+  <p>In the step for the camera settings, a green tick means that a value suits the job. An orange arrow means that another one would be better, and the lines below name it and say why. Click <strong>Set</strong> to use it, <strong>Keep</strong> to stay with yours, or <strong>Apply All</strong>. A value that you keep is left alone until it changes; the small circle in front of it brings the suggestion back. Suggestions are common practice, not rules, and nothing is blocked.</p>
+  <h3>Exposure in M</h3>
+  <p>In M, the app also reads the histogram of the live view. If something is clipped, or if the brightest part is far below the upper end, it names a shutter speed that uses the sensor better. It only appears where the light decides and not the mood: not with flash, and not at night. The live view has to show the exposure, see <a href="#live-view">Live view and exposure</a>.</p>
+  <h3>The main button</h3>
+  <p>The round button below the picture does what the job is about: a photo, a burst, a bracket, a stack, a series, or a clip in the camera. The text next to it says what is about to happen, and for recordings whether it is a clip in the camera or a recording on this Mac. The small ring next to it takes a single photo as a test (⌘↩).</p>
+</section>
+<section id="jobs">
+  <h2>Which job does what</h2>
+  <div class="scroll"><table><thead><tr><th>PHOTO</th><th>What it helps with</th></tr></thead><tbody>
+    <tr><th>Studio &amp; Portrait</th><td>Suggestions for flash, lamps or window light. Layout over the live view. Every photo on the Mac, stars, delivering. With the electronic shutter, flash does not fire.</td></tr>
+    <tr><th>Action</th><td>Hold the button for a burst. High speed + needs 1/1000 s or shorter, an open aperture, a battery above 60% and no Wi-Fi, and is not possible with the WFT-R10 on the camera.</td></tr>
+    <tr><th>Macro &amp; Product</th><td>Marks for the near and far end. From scale, depth and aperture the app works out how many photos the stack needs, and how many the marked range allows. The best aperture follows the scale: at 1:1, f/5.6 blurs like f/11. Lenses with inner focusing differ a little, so take rather more.</td></tr>
+    <tr><th>Rooms &amp; Landscapes</th><td>Exposure bracket and HDR. Zebra shows what the darkest photo still has to cover. In M, the bracket can use every shutter speed; in Av it ends at ±3 EV.</td></tr>
+    <tr><th>Night &amp; Long Exposure</th><td>Stars: enter the focal length, and the app finds the longest exposure with the NPF rule, (35 × aperture + 30 × 4.39 µm) ÷ focal length. It counts with the widest opening of your lens, unless you keep another aperture. Star trails: enter how long, the sky turns by 15 degrees per hour. Water and light: choose the exposure without a filter and the dark filter (ND), and the app works out the rest.</td></tr>
+    <tr><th>Time-Lapse</th><td>From the length of the event and the movie to photos and interval. The camera needs about a second to save each photo, so the exposure has to stay below the interval. <strong>Smooth</strong> suggests exposures of half the interval, <strong>Crisp</strong> short ones. For sunsets see <a href="#light">Following the light</a>.</td></tr>
+    <tr><th>Stop Motion</th><td>Frame by frame with an overlay. See <a href="#stopmotion">Stop motion</a>.</td></tr>
+    <tr><th>Scan Film</th><td>Negatives and slides on a light table. See <a href="#film">Scanning film</a>.</td></tr>
+    <tr><th>Record the Live View</th><td>Records the live view on this Mac. For sound, choose a microphone in the step Sound.</td></tr>
+  </tbody><thead><tr><th>VIDEO (Cinema)</th><th></th></tr></thead><tbody>
+    <tr><th>Scenes &amp; Takes</th><td>Project, checklist for the menus of the camera, suggested settings, LUT, slate and camera report.</td></tr>
+    <tr><th>Interview</th><td>Spot meter, second zebra and vectorscope for light, medium or dark skin. Sound meters with a capture card, card time, two cards.</td></tr>
+    <tr><th>Slow Motion</th><td>The speeds that your format and sensor mode have, how much slower the clip plays, how much more light it needs, and the shutter angle. Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120 frames per second. At 120, no angle hides lamps on 50 Hz mains.</td></tr>
+    <tr><th>Events &amp; Streams</th><td>Clean output for the audience, two cards, mains power, timecode.</td></tr>
+  </tbody><thead><tr><th>Both</th><th></th></tr></thead><tbody>
+    <tr><th>Monitor</th><td>Scopes, false color, LUT and framing for a capture card or a webcam.</td></tr>
+    <tr><th>Review &amp; Deliver</th><td>Open a folder, choose, merge, deliver.</td></tr>
+  </tbody></table></div>
+</section>
+<section id="find">
+  <h2>Finding a function</h2>
+  <p>Press <strong>⌘K</strong> and type what you are looking for: a function, a setting of the camera, a preset or a workflow. Your own words work too, for example “onion skin”, “export” or “nits”. Return runs the marked entry. Grey entries are not possible at the moment.</p>
+  <p><strong>⌘T</strong> hides everything around the picture and brings it back.</p>
 </section>
 <section id="install">
   <h2>Install and update</h2>
@@ -110,10 +160,11 @@
   <h2>The window</h2>
   <div class="scroll"><table><tbody>
     <tr><th>Top bar</th><td>Camera, picture and sound source on the left. ISO, shutter, iris and white balance in the middle: click a value to change it. Recording time and battery on the right.</td></tr>
-    <tr><th>Tools</th><td>The icons on the left edge: Camera, Bracketing &amp; Series, Cinema Setup, Exposure &amp; Focus Aids, Look, Framing and Session.</td></tr>
-    <tr><th>Transport bar</th><td>Below the picture: aids, freeze, still and comparison on the left. In the middle the release with the burst button next to it, or the record button, and recording on the Mac. Focus moves and zoom on the right.</td></tr>
+    <tr><th>Switch, job, step</th><td>The bar below the top, from left to right: which side of the camera, which workflow, and which step is open. In VIDEO (Cinema), the camera reports recording state, timecode and cards on the right.</td></tr>
+    <tr><th>Tools</th><td>At the left edge, first the guide, then the tools of the job. More has the others, and Find searches everything.</td></tr>
+    <tr><th>Below the picture</th><td>Aids of the job on the left, with the others behind the three dots. The main button in the middle. Focus moves and zoom on the right.</td></tr>
     <tr><th>Filmstrip</th><td>The photos of one day or folder, with series kept together. The switch on its left changes between viewer, grid and series, and the menu next to it opens another day. See <a href="#filmstrip">Filmstrip and views</a>.</td></tr>
-    <tr><th>Scopes</th><td>Below the filmstrip. Drag the upper edge to change the height. The icons in the transport bar hide scopes and filmstrip.</td></tr>
+    <tr><th>Scopes</th><td>Below the filmstrip. Drag the upper edge to change the height. The icons below the picture hide scopes and filmstrip.</td></tr>
     <tr><th>Status bar</th><td>Last action on the left. Clipped share, picture size and frame rate on the right.</td></tr>
   </tbody></table></div>
 </section>
@@ -184,6 +235,11 @@
   <p>The camera driver lists some entries that are internal switches or raw numbers, such as custom function codes, focus area numbers or the state of the remote mode. They do nothing a photographer could use, so the app does not show them. The connection report still contains everything.</p>
   <p>For the exposure mode, the driver offers all 35 modes it knows of EOS cameras, including scene modes the R5 C does not have. With the R5 C, the app only offers the modes of its manual: A+, Fv, P, Tv, Av, M, BULB and the custom modes.</p>
 </section>
+<section id="presets">
+  <h2>Camera presets</h2>
+  <p>Presets keep the settings of the camera under a name: program, ISO, shutter, aperture, white balance, format and more. Choose <strong>Presets › Save Current Settings…</strong> in the step for the camera settings, and click the name to bring them back. PHOTO and VIDEO (Cinema) have their own presets.</p>
+  <p>The app sets one value after the other, because a new program changes what else is possible. If the camera does not take a value, the status bar names it.</p>
+</section>
 <section id="live-view">
   <h2>Live view and exposure</h2>
   <p>The live view over USB is made by the camera. Whether it gets darker or brighter with the exposure is a setting of the camera, not of the app: <strong>Exposure simulation</strong> in the shooting menu.</p>
@@ -229,14 +285,14 @@
 </section>
 <section id="cinema">
   <h2>Cinema Setup</h2>
-  <p>This tool brings the camera to common studio practice and keeps the notes that a camera assistant would write.</p>
+  <p>This tool brings the camera to common practice for your project and keeps the notes that a camera assistant would write.</p>
   <h3>Project</h3>
   <p>Enter what is set in the menus of the camera: frame rate, gamma, format. The app uses these values for its checks, for false color and in the camera report. Choose the light you work with, so the shutter does not flicker.</p>
-  <h3>Studio Standards</h3>
+  <h3>Suggested Settings</h3>
   <p>The app compares the camera with the project and sets the values that differ, one by one or all at once.</p>
   <div class="scroll"><table><tbody>
     <tr><th>Shutter</th><td>As an angle, 180°. Under 50 Hz lamps and 24 frames, 172.8° avoids flicker; under 60 Hz lamps about 144°.</td></tr>
-    <tr><th>Base ISO</th><td>800 or 3200 with Canon Log 3 and for all RAW recording, 400 or 1600 with BT.709 Wide DR. At these values the sensor has its full dynamic range. Control the light with lamps, iris and ND filters instead of ISO.</td></tr>
+    <tr><th>Base ISO</th><td>800 or 3200 with Canon Log 3 and for all RAW recording, 400 or 1600 with BT.709 Wide DR, PQ and HLG, 160 or 640 with BT.709 Standard. At these values the sensor has its full dynamic range. Control the light with lamps, iris and ND filters instead of ISO.</td></tr>
     <tr><th>Iris, ISO, white balance</th><td>All manual, so nothing changes within a take.</td></tr>
     <tr><th>Color temperature</th><td>5600 K for daylight, 3200 K for tungsten, CC at 0.</td></tr>
   </tbody></table></div>
@@ -246,37 +302,66 @@
   <h3>Slate and camera report</h3>
   <p>Every clip in the camera becomes a take with scene, number, timecode and exposure, also if somebody presses the button on the camera. Mark good takes with a star, add a note, and export the list as a CSV file for the edit. The app does not see the names of the clips, so match them by timecode. If the connection is gone when a clip ends, the take stays without an end.</p>
 </section>
+<section id="signal">
+  <h2>Rec.709, log and HDR</h2>
+  <p>The same scene has other levels in every signal, so the app has to know what the camera sends. Choose <strong>Signal</strong> above the scopes or in the tool Expose. In VIDEO (Cinema) it belongs to the project, with the names of the menu Gamma/Color Space.</p>
+  <div class="scroll"><table><thead><tr><th>Signal</th><th>Middle grey (18%)</th><th>White</th><th>Skin: light, medium, dark</th></tr></thead><tbody>
+    <tr><th>Rec.709</th><td>41%</td><td>100%</td><td>65, 52, 34%</td></tr>
+    <tr><th>Canon Log 3</th><td>33%</td><td>59% for 90% white</td><td>46, 39, 28%</td></tr>
+    <tr><th>PQ</th><td>38%, 26 nits</td><td>58%, 203 nits</td><td>48, 43, 34%</td></tr>
+    <tr><th>HLG</th><td>38%</td><td>75%</td><td>57, 47, 32%</td></tr>
+  </tbody></table></div>
+  <p>The values for PQ and HLG are the reference levels of ITU-R BT.2408, for a display with 1000 nits. The levels for skin are in the middle of what is usual: light skin 1 to 1½ stops above middle grey, medium skin ⅓ to 1 stop above it, dark skin at middle grey or up to a stop below.</p>
+  <p>Rec.709 is the picture <strong>BT.709 Standard</strong> of the camera (file C5). <strong>BT.709 Wide DR</strong> (C1) holds more in the highlights, but Canon has not published its curve. So the app shows percent for it, and no stops.</p>
+  <h3>Levels</h3><p>Some capture cards deliver black at level 16 and white at 235. Black then looks grey and the waveform never gets below about 6%. Choose 16–235 to correct it before anything is measured.</p>
+  <h3>Looking at log and HDR</h3><p>Log looks pale and HDR dark on a normal screen. For Canon Log 3, PQ and HLG a viewing LUT is built in, in each color space of the camera. Click <strong>Show It with a Viewing LUT</strong>, or press ⌥⌘L. It changes along when you choose another signal.</p>
+</section>
 <section id="aids">
   <h2>Exposure and focus aids</h2>
-  <p>All levels are percent of the incoming signal. With Canon Log, middle grey and skin sit lower than in a standard picture, so treat the false color names as a guide for standard footage.</p>
-  <h3>Input signal</h3><p>Some capture cards deliver black at level 16 and white at 235. Black then looks grey and the waveform never gets below about 6%. Choose 16–235 to correct it before anything is measured.</p>
-  <h3>Zebra</h3><p>Black stripes on everything at or above the threshold.</p>
+  <p>All levels are percent of the incoming signal.</p>
+  <h3>Zebra</h3><p>Dark stripes on everything at or above the threshold.</p>
+  <h3>Second zebra</h3><p>Light stripes, leaning to the other side, on everything within 5% of a level. It is made for skin: choose light, medium or dark in the workflow Interview, and the level follows, also when you change the signal. The R5 C has the same second zebra.</p>
   <h3>Focus peaking</h3><p>Red lines on strong edges. Raise the sensitivity for soft light or low contrast, and lower it if everything lights up.</p>
   <h3>False color</h3>
   <div class="scroll"><table><tbody>
     <tr><th><span class="swatch" style="background:#6e00a0"></span>Crushed</th><td>0–3%</td></tr>
     <tr><th><span class="swatch" style="background:#0046dc"></span>Near black</th><td>3–10%</td></tr>
     <tr><th><span class="swatch" style="background:#00b43c"></span>Middle grey</th><td>38–43%</td></tr>
-    <tr><th><span class="swatch" style="background:#ff8caa"></span>Skin</th><td>52–57%</td></tr>
+    <tr><th><span class="swatch" style="background:#ff8caa"></span>One stop over</th><td>55–64%</td></tr>
     <tr><th><span class="swatch" style="background:#ffdc00"></span>Near clip</th><td>90–97%</td></tr>
     <tr><th><span class="swatch" style="background:#e60000"></span>Clipped</th><td>97–100%</td></tr>
   </tbody></table></div>
   <p>Everything in between stays grey. Double-click a slider's label to reset it.</p>
-  <p>With <strong>Gamma</strong> on Canon Log 3, the limits follow Canon's published curve: crushed below 8%, middle grey at 33%, one stop above it at 43%. The colors then mean the same as on the camera. In VIDEO (Cinema) the app takes the gamma from the project in Cinema Setup.</p>
+  <p>These are the levels for Rec.709. With another <a href="#signal">signal</a>, the limits follow its curve: with Canon Log 3, middle grey is at 33% and one stop above it at 43%. In PQ, yellow stands for 600 to 1000 nits and red for more.</p>
+  <h3>False color in stops</h3><p>Choose <strong>Stops</strong> below the switch, and every stop from middle grey has its own color: cold below, warm above, middle grey stays grey. Good for lighting, because the distance between key and fill can be read directly.</p>
+</section>
+<section id="spot">
+  <h2>Spot meter</h2>
+  <p>Switch it on below the picture (⌥⌘X) and click a place, or drag the cross. It reads the average of a small square: percent of the signal, stops from middle grey, and nits for PQ and HLG. For colors that could be skin, it also says how many degrees they are away from the skin line of the vectorscope, towards yellow or red. For log and HDR, the app converts the color to Rec.709 first, because the skin line only counts there.</p>
+  <p>The vectorscope shows the same place as a small ring.</p>
 </section>
 <section id="scopes">
   <h2>Reading the scopes</h2>
-  <h3>Waveform and parade</h3><p>Left to right matches the picture, bottom to top is 0 to 100%. The parade shows red, green and blue side by side. On a neutral surface, all three should sit at the same height. Switch between Luma, RGB and Parade above the scopes.</p>
-  <h3>Log</h3><p>With Canon Log 3, two dashed lines mark 18% grey at 33% and 90% white at 59%. Expose a grey card to the lower line. Black sits at about 7%, not at 0. Some tables give 34% for grey: they divide the code by 1023, while scopes and the camera count from code 64 to 940.</p>
-  <h3>Vectorscope</h3><p>The center is neutral. Distance from the center is saturation, direction is hue, with boxes at 75% of the primary and secondary colors. Skin tones should fall close to the orange line, whatever the complexion.</p>
-  <h3>Histogram</h3><p>Dark on the left, bright on the right: the white line for brightness, filled areas for the colors. The status bar shows how much of the picture is clipped.</p>
+  <h3>Waveform and parade</h3><p>Left to right matches the picture, bottom to top the level. The parade shows red, green and blue side by side. On a neutral surface, all three should sit at the same height. Switch between Luma, RGB and Parade above the scopes.</p>
+  <h3>Scales</h3>
+  <div class="scroll"><table><tbody>
+    <tr><th>%</th><td>Percent of the signal, from code 64 to 940. The same as IRE on the camera.</td></tr>
+    <tr><th>10 bit</th><td>Code values, for people who check files.</td></tr>
+    <tr><th>nits</th><td>Brightness in cd/m², only for PQ and HLG. HLG depends on the display; the scale counts for one with 1000 nits.</td></tr>
+    <tr><th>Stops</th><td>Whole stops from middle grey.</td></tr>
+  </tbody></table></div>
+  <p>With log and HDR, two dashed lines mark 18% grey and white. Expose a grey card to the lower one. Black sits at about 7% in Canon Log 3, not at 0. Some tables give 34% for grey: they divide the code by 1023, while scopes and the camera count from code 64 to 940. <strong>Peak</strong> above the scopes is the brightest part of the picture, without single pixels.</p>
+  <h3>Signal or with LUT</h3><p>Waveform and histogram measure the signal, because that is what the exposure is about. Choose <strong>With LUT</strong> above the scopes to judge the finished picture instead.</p>
+  <h3>Vectorscope</h3><p>The center is neutral. Distance from the center is saturation, direction is hue. The large boxes are the primary and secondary colors at 75%, the small ones at 100%. Skin lies close to the orange line, whatever the complexion; the faint lines are five degrees away. Click <strong>1×</strong> to enlarge the middle 2 or 4 times.</p>
+  <p>It measures the picture with the LUT, because hues and the skin line only make sense in finished colors. The menu next to the zoom switches that off, limits the scope to shadows, middle or highlights, and draws an outline around all colors.</p>
+  <h3>Histogram</h3><p>Dark on the left, bright on the right: the white line for brightness, filled areas for the colors. The numbers are stops from middle grey. The status bar shows how much of the picture is clipped.</p>
   <h3>Audio</h3><p>Peak level per channel in dBFS. Speech usually sits between -20 and -10; red starts at -6.</p>
 </section>
 <section id="luts">
   <h2>LUTs</h2>
   <p>Open the Look tool and import 3D LUTs in <code>.cube</code> format with up to 128 steps per side, or drop the files onto the window. Canon offers LUTs for Canon Log on its support pages. Click a name to apply it, set the strength below, and right-click a name to remove it from the list.</p>
-  <p><strong>Canon Log 3 to Rec.709</strong> is built in. It turns the flat log picture with Cinema Gamut into a natural one and lets highlights roll off. It is calculated from Canon's published curve, so it looks similar to Canon's LUTs, but not the same.</p>
-  <p>The LUT only changes the picture on your screens. Zebra, false color, scopes and recordings ignore it. The list keeps the location of the files, so import them again if you move them.</p>
+  <p>For Canon Log 3, PQ and HLG a viewing LUT is built in, and the list shows the one that fits the <a href="#signal">signal</a>. It turns the picture into a natural one for a normal screen and lets highlights roll off. It is calculated from the published curves, so it looks similar to Canon's LUTs, but not the same.</p>
+  <p>The LUT only changes the picture on your screens. Zebra, false color, waveform and recordings ignore it. Photos and grabbed stills in the viewer are finished pictures, so a LUT for log or HDR does not touch them. The list keeps the location of the files, so import them again if you move them.</p>
 </section>
 <section id="framing">
   <h2>Framing and zoom</h2>
@@ -288,6 +373,10 @@
   <p><strong>Freeze Picture</strong> holds the current frame. All aids and scopes keep working on it. Recording and the clean output continue with the live picture.</p>
   <p><strong>Grab Still</strong> saves the picture as a PNG file with the LUT but without aids, and makes it the reference. Turn on <strong>Compare</strong> and drag the edge to wipe between reference and live picture. In the filmstrip, right-click any photo and choose Compare with Live Picture to use it instead.</p>
   <p>A red notice appears if the source is connected but has stopped sending pictures.</p>
+</section>
+<section id="overlay">
+  <h2>Overlay</h2>
+  <p>An overlay lies half transparent over the live view (⌥⌘G), so that something can be put in exactly the same place: the layout of a magazine page, a logo, an older photo, or the last frame of an animation. Choose <strong>Last photo</strong> or a picture from a file in the Look tool or in the step Frame, and set its strength. Transparent places of a PNG file stay transparent. Photos and recordings never contain the overlay.</p>
 </section>
 <section id="output">
   <h2>Clean output</h2>
@@ -334,15 +423,24 @@
   </ul>
   <p>If you do not want to be asked for single photos, switch that off in the Session tool. For several photos the app always asks.</p>
 </section>
+<section id="deliver">
+  <h2>Delivering photos</h2>
+  <p>Photo › <strong>Deliver Photos…</strong> (⇧⌘S) copies photos to a folder of your choice, for a client or an editor. It takes the marked photos. If none or only one is marked, it takes those with stars, and without any stars everything on the screen that is not rejected. A filter such as ★★★ and more narrows it down.</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Originals</th><td>RAW and JPEG files as they are, with the XMP files that hold stars and turns.</td></tr>
+    <tr><th>JPEG</th><td>In sRGB, turned upright, with the longest side and the quality you choose. Film is developed with its recipe. RAW files get the standard look of macOS, which can differ from the look of the camera.</td></tr>
+  </tbody></table></div>
+  <p><strong>Leave out place and serial numbers</strong> removes GPS data, the serial numbers of camera and lens and the name of the owner. Nothing in the folder is overwritten, and your own photos stay as they are.</p>
+</section>
 <section id="recording">
   <h2>Recording on this Mac</h2>
-  <p>The <strong>Mac</strong> button next to the release records the picture in the viewer as a QuickTime movie on this Mac, without LUT and aids. The camera keeps working and records nothing itself. Choose HEVC for small files or ProRes 422 LT for editing in the Session tool, and a sound input in the picture menu if you want sound.</p>
+  <p>The red button in the workflow Record the Live View, or <strong>Record on Mac</strong> next to the main one in other workflows, records the picture in the viewer as a QuickTime movie on this Mac, without LUT and aids. The camera keeps working and records nothing itself. Choose HEVC for small files or ProRes 422 LT for editing in the Session tool, and a sound input in the picture menu if you want sound.</p>
   <div class="scroll"><table><tbody>
-    <tr><th>In PHOTO</th><td>Choose <strong>Camera live view</strong> in the picture menu, and the app records the live view that comes over the USB cable. The R5 C itself records no movies in PHOTO, so this is the way to film there: for example to document a set, as a making-of between photos, or to check a series afterwards. You can keep taking photos while it records.</td></tr>
+    <tr><th>In PHOTO</th><td>Choose <strong>Camera live view</strong> in the picture menu, and the app records the live view that comes over the USB cable. The R5 C itself records no movies in PHOTO, so this is the way to film there: for example to document a set, as a making-of between photos, or to check a series afterwards. You can keep taking photos while it records. The live view has no sound; choose a microphone of this Mac in the picture menu to add it.</td></tr>
     <tr><th>In VIDEO (Cinema)</th><td>With an HDMI capture card, the app records the picture of the camera as a proxy or backup, next to the clips the camera records itself.</td></tr>
   </tbody></table></div>
   <p>Terms used in this manual: a <strong>clip</strong> is always recorded by the camera, in VIDEO (Cinema). A <strong>recording on this Mac</strong> is always made by the app.</p>
-  <p>The live view over USB has the resolution and frame rate the camera sends for its preview, and while a photo is being taken it may pause for a moment. Clips in the camera have far more resolution and color depth: the app records 8 bit. The movie is written in fragments, so a crash costs a few seconds at most. Recording stops by itself when the disk is almost full, when the picture format changes, or when you change the picture or sound source. What has been recorded is kept.</p>
+  <p>The live view over USB has the resolution and frame rate the camera sends for its preview, and while a photo is being taken it may pause for a moment. Clips in the camera have far more resolution and color depth: the app records 8 bit. The movie is written in fragments, so a crash costs a few seconds at most. Recording stops by itself when the disk is almost full, when the picture format changes, or when you change the picture or sound source. What has been recorded is kept. If a microphone is unplugged, the recording of the live view goes on without sound, and the app tells you.</p>
 </section>
 <section id="shooting">
   <h2>Bracketing and series</h2>
@@ -408,6 +506,32 @@
   <p>Switch on <strong>Movie from the photos</strong> for a time-lapse movie, and <strong>Star trails</strong> for one picture with the brightest value of every pixel, or both. You can stop at any time: the results are made from the photos taken until then.</p>
   <p>If an exposure takes longer than the interval, the app skips to the next regular time. A single failed photo does not end the series, three in a row do. The Mac stays awake until the series is done. Use external power, turn off Auto Power Off on the camera, and for star trails use a pause of one second or less and no noise reduction, so the lines have no gaps.</p>
 </section>
+<section id="light">
+  <h2>Following the light</h2>
+  <p>At sunset, one exposure for the whole series ends in black, and automatic exposure makes the movie flicker. In the workflow Time-Lapse, set <strong>Light</strong> to <strong>Changing</strong>, and choose an exposure in M with a fixed ISO that suits the light of now.</p>
+  <ul>
+    <li>After each photo, the app measures how bright it is. When the light has changed by about a third of a stop, the next photo gets the next shutter speed. When the shutter would no longer fit into the interval, the ISO follows, up to 3200. The aperture stays.</li>
+    <li>In the morning it works the other way round: first the ISO goes down, then the shutter gets faster.</li>
+    <li>The night becomes a little darker than the day, as it should. One photo with a car or a bird in it changes nothing.</li>
+    <li>The photos have to be copied to this Mac, because the app looks at them.</li>
+  </ul>
+  <p><strong>Even out the light</strong> in the settings of the movie removes the small steps, by at most one stop for each photo. It also helps against flicker from the iris. Slow changes stay. Switch it off for movies from exposure brackets, because those photos are meant to differ.</p>
+  <h3>Keep the focus</h3>
+  <p>Photos that belong together are taken without autofocus: from the second one on, and for stars from the first. The focus buttons still work. Switch it off if the subject moves nearer or farther.</p>
+</section>
+<section id="stopmotion">
+  <h2>Stop motion</h2>
+  <p>Choose the workflow Stop Motion. Each release takes one frame, and all frames belong to one series. The last frame shines through the live view, so you see how far something has moved; the slider sets how strongly.</p>
+  <ul>
+    <li><strong>Play</strong> shows the frames at the speed of the movie, up to the latest 150.</li>
+    <li><strong>Hold to See the Last Frame</strong> flips between the last frame and the live view. A movement is easier to judge that way than through a mixture.</li>
+    <li><strong>Reject Last Frame</strong> marks a frame that went wrong. The photo stays, and the movie goes on without it. Any other frame can be rejected with X.</li>
+    <li><strong>Begin a New Movie</strong> starts another series. After a restart, <strong>Continue the Last One</strong> goes on with the old one, also the next day. All its frames stay in the folder of the first one.</li>
+    <li>12 frames per second are the classic speed: ten seconds take 120 photos.</li>
+    <li>Everything has to be fixed: M, ISO, white balance and focus. With <strong>Keep the focus</strong>, only the first frame focuses. If the brightness still flickers, the iris closes a little differently each time. Use the largest opening, or a lens with a manual iris.</li>
+  </ul>
+  <p>New photos have to be copied to this Mac, because the overlay and the movie need them.</p>
+</section>
 <section id="movies">
   <h2>Movies from series</h2>
   <p>Any series in PHOTO can become a <strong>movie from photos</strong>, made on this Mac. Every photo is one frame. What it becomes depends on the series:</p>
@@ -459,7 +583,7 @@
     <tr><th>Distance</th><td>Keep the film 2 to 5 cm above the table, so its surface and dust on it are out of focus.</td></tr>
     <tr><th>Lens</th><td>A macro lens. At 1:1, a 35 mm frame fills the sensor of the R5 C. Check with a small mirror on the table that the camera looks straight down: the lens should be in the middle of its own reflection.</td></tr>
     <tr><th>Camera</th><td>M, ISO 100, f/8, RAW, focus by hand. White balance does not matter for RAW files, because the app uses the same one for all of them. For the live view, a fixed one is steadier.</td></tr>
-    <tr><th>Exposure</th><td>Point the camera at clear film. <strong>Measured</strong> shows its light in percent: the brightest color should reach 50 to 90%. Keep this exposure for the whole roll. For slides, the clear edge or the bare table should stay just below 100%.</td></tr>
+    <tr><th>Exposure</th><td>Negatives: point the camera at the clear film between or beside the pictures. <strong>Measured</strong> shows its light in percent: the brightest color should reach 50 to 90%. Slides: use the bare light table, because unexposed slide film is black, and stay between 80 and 90%. Keep this exposure for the whole roll.</td></tr>
     <tr><th>Focus</th><td>Switch on <strong>Show the original</strong> and Focus Peaking, zoom to 1:1 and focus on the grain.</td></tr>
     <tr><th>Side</th><td>With the dull side to the camera, the picture is mirrored. <strong>Photographed from the back</strong> turns it around.</td></tr>
   </tbody></table></div>
@@ -499,10 +623,14 @@
 <section id="keys">
   <h2>Keyboard shortcuts</h2>
   <div class="scroll"><table><tbody>
+    <tr><th>Find any function</th><td><kbd>⌘ K</kbd></td></tr>
+    <tr><th>All workflows</th><td><kbd>⇧ ⌘ H</kbd></td></tr>
+    <tr><th>Next, previous step of the guide</th><td><kbd>⌥ ⌘ ↓</kbd> <kbd>⌥ ⌘ ↑</kbd></td></tr>
+    <tr><th>Picture only, tools</th><td><kbd>⌘ T</kbd> <kbd>⌥ ⌘ T</kbd></td></tr>
     <tr><th>Take photo</th><td><kbd>⌘ Return</kbd></td></tr>
     <tr><th>Record a clip in the camera</th><td><kbd>⌘ R</kbd></td></tr>
     <tr><th>Record on this Mac</th><td><kbd>⌥ ⌘ R</kbd></td></tr>
-    <tr><th>Set studio standards</th><td><kbd>⇧ ⌘ D</kbd></td></tr>
+    <tr><th>Apply suggested settings</th><td><kbd>⇧ ⌘ D</kbd></td></tr>
     <tr><th>Focus nearer, farther</th><td><kbd>⌥ ⌘ ←</kbd> <kbd>⌥ ⌘ →</kbd></td></tr>
     <tr><th>Start exposure bracket, focus bracket, interval</th><td><kbd>⇧ ⌘ E</kbd> <kbd>⇧ ⌘ F</kbd> <kbd>⌥ ⌘ I</kbd></td></tr>
     <tr><th>Stop series</th><td><kbd>⌘ .</kbd></td></tr>
@@ -513,14 +641,15 @@
     <tr><th>Select several photos</th><td><kbd>⌘</kbd>-click, <kbd>⇧</kbd>-click, <kbd>⇧ ←</kbd> <kbd>⇧ →</kbd>, all with <kbd>⌥ ⌘ A</kbd></td></tr>
     <tr><th>Rotate left, right</th><td><kbd>⇧ ⌘ [</kbd> <kbd>⇧ ⌘ ]</kbd></td></tr>
     <tr><th>Save the positive of a film photo</th><td><kbd>⌥ ⌘ E</kbd></td></tr>
+    <tr><th>Deliver photos</th><td><kbd>⇧ ⌘ S</kbd></td></tr>
     <tr><th>Move to Trash, undo</th><td><kbd>⌘ ⌫</kbd>, or <kbd>⌫</kbd> after clicking a photo; <kbd>⌘ Z</kbd></td></tr>
     <tr><th>Open a folder</th><td><kbd>⌘ O</kbd></td></tr>
     <tr><th>Stars, clear, reject</th><td><kbd>1</kbd> to <kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd> after clicking a photo</td></tr>
     <tr><th>Grab still</th><td><kbd>⌘ G</kbd></td></tr>
-    <tr><th>Compare with reference</th><td><kbd>⌥ ⌘ C</kbd></td></tr>
+    <tr><th>Compare with reference, overlay</th><td><kbd>⌥ ⌘ C</kbd> <kbd>⌥ ⌘ G</kbd></td></tr>
     <tr><th>Zebra</th><td><kbd>⌥ ⌘ Z</kbd></td></tr>
     <tr><th>Focus peaking</th><td><kbd>⌥ ⌘ P</kbd></td></tr>
-    <tr><th>False color</th><td><kbd>⌥ ⌘ F</kbd></td></tr>
+    <tr><th>False color, spot meter</th><td><kbd>⌥ ⌘ F</kbd> <kbd>⌥ ⌘ X</kbd></td></tr>
     <tr><th>LUT on or off, import LUTs</th><td><kbd>⌥ ⌘ L</kbd> <kbd>⇧ ⌘ I</kbd></td></tr>
     <tr><th>Scopes, filmstrip</th><td><kbd>⌥ ⌘ S</kbd> <kbd>⌥ ⌘ B</kbd></td></tr>
     <tr><th>Clean output window</th><td><kbd>⌥ ⌘ O</kbd></td></tr>

@@ -135,7 +135,7 @@ struct AppCommands: Commands {
             Divider()
             Button("How to Switch to VIDEO (Cinema)…") { model.modeGuide = .video }
             Button("How to Switch to PHOTO…") { model.modeGuide = .photo }
-            Button("Set Studio Standards") { model.applyStudioStandards() }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Apply Suggested Settings") { model.applyChecks() }.keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model.info?.mode != .video || model.isRecording || model.studioChecks.allSatisfy(\.changes.isEmpty))
             Divider()
             Button("Canon's Browser Remote Page") { if model.webAccess == nil { model.isConnectingNetwork = true } else { openWindow(id: "browser-remote") } }
@@ -143,6 +143,17 @@ struct AppCommands: Commands {
             Divider()
             Button("Reload Settings") { model.refreshSettings() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.info == nil || !model.isIdle)
             Button("Disconnect") { model.select(connection: .none) }.disabled(model.connection == .none)
+        }
+        CommandMenu("Workflow") {
+            Button("All Workflows") { model.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Next Step") { model.moveStep(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
+            Button("Previous Step") { model.moveStep(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
+            Button("Find a Function…") {
+                openWindow(id: "main")
+                model.showsPalette.toggle()
+            }.keyboardShortcut("k")
+            Divider()
+            WorkflowItems(model: model)
         }
         CommandMenu("Shooting") {
             Group {
@@ -154,7 +165,10 @@ struct AppCommands: Commands {
             .disabled(!model.has(.stillCapture) || !model.isIdle)
             Button("Stop Series") { model.cancelSequence() }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
             Divider()
-            Button("Bracketing and Series Settings") { model.tool = .shooting }
+            Button("Bracketing and Series Settings") {
+                model.showsHome = false
+                model.tool = .shooting
+            }
             if let series = model.selectedSeries {
                 Divider()
                 ForEach(model.recipes(for: series), id: \.label) { item in
@@ -169,6 +183,7 @@ struct AppCommands: Commands {
             Button("Select All Photos") { model.markAll() }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(model.session.groups.isEmpty)
             Divider()
             PhotoActions(model: model, shots: model.chosen).disabled(model.chosen.isEmpty)
+            Button("Deliver Photos…") { model.askForExport() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(model.deliverable.isEmpty)
             Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
             Divider()
             Button("Develop as Film") { model.setFilm(model.chosen, isFilm: true) }.disabled(model.chosen.isEmpty)
@@ -189,6 +204,8 @@ struct AppCommands: Commands {
             Divider()
             Toggle("Filmstrip", isOn: $model.showsFilmstrip).keyboardShortcut("b", modifiers: [.command, .option])
             Toggle("Scopes", isOn: $model.showsScopes).keyboardShortcut("s", modifiers: [.command, .option])
+            Toggle("Tools", isOn: $model.showsTools).keyboardShortcut("t", modifiers: [.command, .option])
+            Button("Picture Only") { model.togglePictureOnly() }.keyboardShortcut("t")
             Divider()
             Picker("Filter", selection: Binding(get: { model.session.filter }, set: { model.session.filter = $0 })) { ForEach(ShotFilter.allCases, id: \.self) { Text($0.label).tag($0) } }
             Divider()
@@ -201,6 +218,9 @@ struct AppCommands: Commands {
             Toggle("Zebra", isOn: $model.options.zebra).keyboardShortcut("z", modifiers: [.command, .option])
             Toggle("Focus Peaking", isOn: $model.options.peaking).keyboardShortcut("p", modifiers: [.command, .option])
             Toggle("False Color", isOn: $model.options.falseColor).keyboardShortcut("f", modifiers: [.command, .option])
+            Toggle("Skin Zebra", isOn: $model.options.zebraBand)
+            Toggle("Spot Meter", isOn: model.binding(.spot)).keyboardShortcut("x", modifiers: [.command, .option])
+            Toggle("Overlay", isOn: $model.showsOverlay).keyboardShortcut("g", modifiers: [.command, .option])
             Divider()
             Button(model.viewing == .live ? "Freeze Picture" : "Back to Live") { model.toggleFreeze() }.keyboardShortcut("l").disabled(!model.isLive && model.viewing == .live)
             Button("Grab Still") { model.grabStill() }.keyboardShortcut("g").disabled(!model.hasPicture)

@@ -5,6 +5,7 @@ enum Theme {
     static let window = Color(white: 0.085)
     static let panel = Color(white: 0.125)
     static let raised = Color(white: 0.195)
+    static let card = Color(white: 0.158)
     static let line = Color(white: 0.03)
     static let text = Color(white: 0.87)
     static let dim = Color(white: 0.58)
@@ -18,6 +19,7 @@ enum Theme {
     static let label = Font.system(size: 11)
     static let value = Font.system(size: 11).monospacedDigit()
     static let caption = Font.system(size: 9.5, weight: .semibold)
+    static let note = Font.system(size: 10.5)
 }
 
 /// Collapsible tool with a title bar, as in raw converters.
@@ -134,13 +136,18 @@ struct IconToggle: View {
     let title: String
     let symbol: String
     var shortcut = ""
+    /// A short name below the symbol, if there is room for it.
+    var name: String?
     @Binding var isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button { isOn.toggle() } label: {
-            Image(systemName: symbol).font(.system(size: 13))
-                .frame(width: 30, height: 26)
+            VStack(spacing: 2) {
+                SymbolImage(name: symbol).font(.system(size: 13)).frame(height: name == nil ? 26 : 18)
+                if let name { Text(name).font(.system(size: 9)).lineLimit(1).fixedSize() }
+            }
+                .frame(minWidth: name == nil ? 30 : 38).padding(.horizontal, name == nil ? 0 : 3).padding(.vertical, name == nil ? 0 : 4)
                 .foregroundStyle(isOn ? Theme.accent : Theme.dim)
                 .background(isOn ? Theme.raised : .clear, in: .rect(cornerRadius: 4))
                 .opacity(isEnabled ? 1 : 0.35)
@@ -150,6 +157,28 @@ struct IconToggle: View {
         .help(shortcut.isEmpty ? title : "\(title) (\(shortcut))")
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A system symbol, or stripes for the zebra, which macOS has no symbol for.
+struct SymbolImage: View {
+    nonisolated static let zebra = "zebra"
+    let name: String
+
+    var body: some View {
+        if name == Self.zebra {
+            Canvas { context, size in
+                let frame = CGRect(x: size.width / 2 - 7, y: size.height / 2 - 6, width: 14, height: 12), shape = Path(roundedRect: frame, cornerRadius: 2.5)
+                context.drawLayer { layer in
+                    layer.clip(to: shape)
+                    for offset in stride(from: -12.0, through: 14, by: 5) {
+                        layer.stroke(Path { $0.move(to: CGPoint(x: frame.minX + offset, y: frame.maxY)); $0.addLine(to: CGPoint(x: frame.minX + offset + 12, y: frame.minY)) }, with: .foreground, lineWidth: 2)
+                    }
+                }
+                context.stroke(shape, with: .foreground, lineWidth: 1.2)
+            }
+            .frame(width: 20, height: 18)
+        } else { Image(systemName: name) }
     }
 }
 

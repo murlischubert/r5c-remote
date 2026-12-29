@@ -1,4 +1,5 @@
 import AVFoundation
+import CameraCore
 import CoreImage
 import Foundation
 
@@ -36,12 +37,23 @@ public struct MovieSettings: Codable, Equatable, Hashable, Sendable {
     public var format: Format
     public var size: Size
     public var order: Order
+    /// Takes out jumps of the brightness from photo to photo.
+    public var evensLight: Bool
 
-    public init(framesPerSecond: Int = 25, format: Format = .hevc, size: Size = .uhd, order: Order = .asTaken) {
+    public init(framesPerSecond: Int = 25, format: Format = .hevc, size: Size = .uhd, order: Order = .asTaken, evensLight: Bool = false) {
+        self.evensLight = evensLight
         self.framesPerSecond = framesPerSecond
         self.format = format
         self.size = size
         self.order = order
+    }
+
+    /// Settings saved by earlier versions have fewer values.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self), standard = MovieSettings()
+        func read<Value: Decodable>(_ key: CodingKeys, _ standard: Value) -> Value { (try? values.decodeIfPresent(Value.self, forKey: key)) ?? standard }
+        self.init(framesPerSecond: read(.framesPerSecond, standard.framesPerSecond), format: read(.format, standard.format), size: read(.size, standard.size), order: read(.order, standard.order),
+                  evensLight: read(.evensLight, false))
     }
 
     /// Size of the movie for photos of this shape.
@@ -89,6 +101,13 @@ public enum TimeLapse {
         writer.add(input)
         guard writer.startWriting() else { throw MergeError.movie(writer.error?.localizedDescription ?? "unknown reason") }
         writer.startSession(atSourceTime: .zero)
+        // Measured first, because every photo needs to know the ones around it.
+        let evening: [Double] = if settings.evensLight {
+            PhotoBrightness.evening(try frames.map { frame in
+                try Task.checkCancellation()
+                return autoreleasepool { PhotoBrightness.measure(frame) }
+            })
+        } else { [] }
         let context = CIContext(options: [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]), space = CGColorSpace(name: CGColorSpace.itur_709)!
         do {
             let order = settings.order.frames(frames.count)
@@ -100,7 +119,8 @@ public enum TimeLapse {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 try autoreleasepool {
-                    let image = source == 0 && index == 0 ? first : try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize)
+                    let photo = source == 0 && index == 0 ? first : try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize)
+                    let image = evening.isEmpty || abs(evening[source]) < 0.01 ? photo : photo.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: evening[source]])
                     // A photo of another shape is fitted in, instead of ending the movie.
                     let scale = min(size.width / image.extent.width, size.height / image.extent.height)
                     let fitted = abs(scale - 1) < 0.002 ? image : image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))

@@ -12,9 +12,18 @@ struct ContentView: View {
             TopBar(model: model)
             ModeBar(model: model)
             Hairline()
-            HStack(spacing: 0) {
-                ToolSidebar(model: model)
-                Rectangle().fill(Theme.line).frame(width: 1)
+            if model.showsHome {
+                HomeView(model: model)
+                // Whatever is running can always be stopped.
+                if model.isSequenceRunning || model.isRecording || model.isRecordingOnMac {
+                    Hairline()
+                    TransportBar(model: model)
+                }
+            } else { HStack(spacing: 0) {
+                if model.showsTools {
+                    ToolSidebar(model: model)
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                }
                 VStack(spacing: 0) {
                     switch model.workspace {
                     case .viewer: ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -26,7 +35,7 @@ struct ContentView: View {
                     if model.showsFilmstrip { Filmstrip(model: model) }
                     if model.showsScopes { ScopesArea(model: model) }
                 }
-            }
+            } }
             Hairline()
             StatusBar(model: model)
         }
@@ -50,6 +59,8 @@ struct ContentView: View {
         } message: {
             Text(model.notice?.text ?? "")
         }
+        .overlay { if model.showsPalette { CommandPalette(model: model) } }
+        .sheet(item: $model.exportRequest) { ExportSheet(model: model, request: $0, settings: model.exportSettings) }
         .sheet(item: $model.movieRequest) { MovieSheet(model: model, request: $0) }
         .sheet(item: $model.modeGuide) { ModeGuide(target: $0, model: model) }
         .sheet(isPresented: $model.isConnectingNetwork) { NetworkSheet(model: model) }
@@ -108,7 +119,7 @@ private struct TopBar: View {
             HStack(spacing: 22) {
                 readout("ISO", .iso)
                 readout("SHUTTER", .shutterSpeed)
-                readout("IRIS", .aperture)
+                readout(model.mode == .photo ? "APERTURE" : "IRIS", .aperture)
                 // With a fixed temperature, the number says more than the word “Kelvin”.
                 readout("WB", model.mode == .video && model.setting(.whiteBalance)?.value == "kelvin" ? .colorTemperature : .whiteBalance)
             }
@@ -168,11 +179,7 @@ private struct TopBar: View {
     }
 
     private var videoLabel: String {
-        switch model.video {
-        case .none: "No picture"
-        case .backend: "Camera live view"
-        case .device(let device): device.name
-        }
+        model.videoName
     }
 
     private func source(_ title: String, symbol: String, value: String, @ViewBuilder items: () -> some View) -> some View {
@@ -194,7 +201,10 @@ private struct TopBar: View {
         let setting = model.setting(key)
         let face = VStack(spacing: 1) {
             Text(title).font(Theme.caption).foregroundStyle(Theme.dim)
-            Text(setting?.displayValue ?? "–").font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(setting == nil ? Theme.dim : Theme.text)
+            HStack(spacing: 4) {
+                Text(setting?.displayValue ?? "–").font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(setting == nil || setting?.reason != nil ? Theme.dim : Theme.text)
+                if setting?.reason != nil { Image(systemName: "lock.fill").font(.system(size: 8.5)).foregroundStyle(Theme.dim) }
+            }
         }
         .frame(minWidth: 64).contentShape(.rect)
         return Group {
@@ -215,6 +225,16 @@ private struct TopBar: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension AppModel {
+    var videoName: String {
+        switch video {
+        case .none: "No picture"
+        case .backend: "Camera live view"
+        case .device(let device): device.name
+        }
     }
 }
 

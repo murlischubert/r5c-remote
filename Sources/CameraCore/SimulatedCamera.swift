@@ -25,6 +25,7 @@ public actor SimulatedCamera: CameraBackend {
     private var film: SimulatedFilm?
     /// Set on the body of a real camera, not over the network.
     private var curve = SignalCurve.canonLog3
+    private var space = SignalSpace.cinemaGamut
     private var frameRate = 25.0
     /// Timecode in “Rec Run”: it only runs while recording.
     private var recordedSeconds = 0.0
@@ -32,6 +33,8 @@ public actor SimulatedCamera: CameraBackend {
     /// While the release is held down: when it was pressed, and how many photos have been handed over.
     private var burst: (start: ContinuousClock.Instant, taken: Int)?
     private var unseen: [CapturedFile] = []
+    /// Light in front of the camera in stops, compared with the normal set, and how it changes with every photo, like at sunset.
+    private var light = (stops: 0.0, perPhoto: 0.0)
 
     /// Whether the live view shows the exposure of the photo. Real cameras do this only with exposure simulation switched on.
     private let simulatesExposure: Bool
@@ -47,9 +50,12 @@ public actor SimulatedCamera: CameraBackend {
     /// Puts film on a light table in front of the camera, or takes it away again.
     public func setFilm(_ film: SimulatedFilm?) { self.film = film }
 
+    public func setLight(stops: Double, perPhoto: Double = 0) { light = (stops, perPhoto) }
+
     /// Plays the part of the menus on the camera body.
-    public func setOnBody(frameRate: Double, curve: SignalCurve) {
+    public func setOnBody(frameRate: Double, curve: SignalCurve, space: SignalSpace) {
         guard mode == .video else { return }
+        self.space = space
         if frameRate != self.frameRate {
             self.frameRate = frameRate
             let fresh = CinemaValues.shutter(mode: value(.shutterMode), frameRate: frameRate), old = value(.shutterSpeed)
@@ -121,6 +127,7 @@ public actor SimulatedCamera: CameraBackend {
 
     private func shoot(seconds: Double? = nil) -> CapturedFile {
         shotCount += 1
+        defer { light.stops += light.perPhoto }
         let name = String(format: "SIM_%04d.JPG", shotCount)
         shots[name] = Shot(look: mode == .photo ? photoLook(seconds: seconds) : videoLook, seconds: seconds ?? (mode == .photo ? exposure.seconds : ShutterSpeed.seconds(value(.shutterSpeed)) ?? 1), number: shotCount)
         if shotCount > Self.rememberedShots { shots[String(format: "SIM_%04d.JPG", shotCount - Self.rememberedShots)] = nil }
@@ -230,7 +237,7 @@ public actor SimulatedCamera: CameraBackend {
         let kelvin = value(.whiteBalance) == "awb" ? 5600 : Float(value(.colorTemperature)) ?? 5600
         let shift = (1_000_000 / kelvin - 1_000_000 / 5600) / (1_000_000 / 3200 - 1_000_000 / 5600)
         let balance = SIMD3<Float>(pow(1.62, shift), 1, pow(0.62, shift))
-        return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973, curve: curve)
+        return StudioScene.Look(gain: balance * exposure, focus: Float(focusPosition) + Self.startDistance, aperture: aperture, iso: iso, seed: frameCount &* 9973, curve: curve, space: space)
     }
 
     /// Shutter speed and aperture as the camera sets them. In the automatic modes it measures the set and adds the exposure compensation.
@@ -253,7 +260,7 @@ public actor SimulatedCamera: CameraBackend {
         // Shutters work in exact thirds of a stop. Only the values written on them are rounded.
         let stops = seconds.map { log2($0 / 4) } ?? (log2(set.seconds * 128) * 3).rounded() / 3
         // Without exposure simulation, the live view always has the standard brightness.
-        let exposure = isLive && !simulatesExposure ? 1 : iso / 400 * (16 / (aperture * aperture)) * Float(exp2(stops))
+        let exposure = isLive && !simulatesExposure ? 1 : iso / 400 * (16 / (aperture * aperture)) * Float(exp2(stops + light.stops))
         // Blue, green, red. The set is lit with daylight, so other presets shift its colours.
         let balance: SIMD3<Float> = switch value(.whiteBalance) {
         case "Shade": SIMD3(0.82, 1, 1.13)
