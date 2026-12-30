@@ -28,7 +28,7 @@ struct Filmstrip: View {
                 let missing = model.uncopied.count
                 if missing > 0 {
                     Button { model.copyMissing() } label: { Label("\(missing) only on the card: Copy Again", systemImage: "exclamationmark.triangle.fill").font(Theme.label).foregroundStyle(Theme.accent) }
-                        .buttonStyle(.plain).disabled(!model.has(.fileTransfer) || !model.isIdle).help("These photos could not be copied to this Mac. Their originals are on the camera's card, so do not format it yet.")
+                        .buttonStyle(.plain).disabled(!model.isIdle || !model.uncopied.contains(where: model.canCopy)).help("These photos could not be copied to this Mac. Their originals are on the camera's card, so do not format it yet. The camera that took them has to be connected.")
                 }
                 MergeStatus(merges: model.merges)
                 if model.workspace == .grid {
@@ -271,8 +271,8 @@ private struct ShotMenu: View {
         }
         let urls = shot.items.compactMap(\.url)
         if !urls.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) } }
-        ForEach(shot.items.filter { $0.url == nil }) { file in
-            Button("Copy \(file.name) to This Mac") { model.copyToMac(file) }.disabled(file.state == .copying || !model.has(.fileTransfer))
+        ForEach(shot.items.filter { $0.url == nil && $0.kind != .movie }) { file in
+            Button("Copy \(file.name) to This Mac") { model.copyToMac(file) }.disabled(!model.canCopy(file))
         }
         if item.url != nil, item.kind != .movie {
             let targets = model.targets(of: shot)

@@ -29,7 +29,7 @@ From a review of the whole app before this release. All of these were there befo
 - **Numbers** can be typed with a comma as well as a point. Before, 2,5 became 2. Numbers that make no sense are refused, and a very large one can no longer end the app
 - **Movies from photos:** a photo that cannot be read no longer costs the whole movie. The one before stays in its place, and the app names the gaps. A series that ends early, for example because the card is full, still makes its movie
 - **Unplugging a microphone** no longer ends the recording of a capture card
-- **Movies recorded with other cameras** stay on the card until you ask for them, and a long copy is no longer cut off after two minutes
+- **Movies recorded with other cameras** stay on the card. Copying them over USB held up everything else, and was cut off after two minutes
 - **Stars in a protected folder:** the app says that they cannot be saved
 - **Save Positive** no longer replaces a .cube file with the same name
 - **Star keys, arrows and delete** also work with Caps Lock on

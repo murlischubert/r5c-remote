@@ -85,7 +85,10 @@ public enum TimeLapse {
         var start = frames.prefix(9).enumerated().compactMap { try? PhotoFile($1, turns: turns.indices.contains($0) ? turns[$0] : 0) }
         if start.isEmpty { start = try [frames.lazy.compactMap { try? PhotoFile($0) }.first ?? PhotoFile(frames[0])] }
         let orientation = PhotoFile.commonOrientation(start)
-        let balance = start[0].whiteBalance(), first = try start[0].oriented(orientation).image(balance, maxPixelSize: max(settings.size.box.width, settings.size.box.height))
+        let balance = start[0].whiteBalance(), largest = max(settings.size.box.width, settings.size.box.height)
+        // Some files begin like a photo and end after their header, so only a picture proves that one can be read.
+        func picture(_ index: Int, _ size: Int) -> CIImage? { try? PhotoFile(frames[index]).oriented(orientation).image(balance, maxPixelSize: size) }
+        guard let first = frames.indices.lazy.compactMap({ picture($0, largest) }).first else { throw MergeError.movie("none of the photos can be read") }
         let fitted = settings.dimensions(photo: (Int(first.extent.width), Int(first.extent.height))), size = CGSize(width: fitted.width, height: fitted.height)
         let maxPixelSize = max(fitted.width, fitted.height)
         let colors: [String: Any] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
@@ -116,7 +119,7 @@ public enum TimeLapse {
             })
         } else { [] }
         let context = CIContext(options: [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]), space = CGColorSpace(name: CGColorSpace.itur_709)!
-        var unreadable = Set<Int>(), last = first
+        var unreadable = Set<Int>(), last: CIImage?
         do {
             let order = settings.order.frames(frames.count)
             for (index, source) in order.enumerated() {
@@ -127,14 +130,15 @@ public enum TimeLapse {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 try autoreleasepool {
-                    if let photo = try? PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize) {
+                    if let photo = picture(source, maxPixelSize) {
                         last = evening.isEmpty || abs(evening[source]) < 0.01 ? photo : photo.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: evening[source]])
                     } else {
                         unreadable.insert(source)
                         // A few gaps are fine, but a movie of one standing picture is not.
                         if unreadable.count > max(1, frames.count / 2) { _ = try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize) }
                     }
-                    let image = last
+                    // At the very beginning there is no photo before, so the next one takes the place.
+                    let image = last ?? order.dropFirst(index + 1).lazy.compactMap { picture($0, maxPixelSize) }.first ?? first
                     // A photo of another shape is fitted in, instead of ending the movie.
                     let scale = min(size.width / image.extent.width, size.height / image.extent.height)
                     let fitted = abs(scale - 1) < 0.002 ? image : image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))

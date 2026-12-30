@@ -183,8 +183,11 @@ public struct CameraInfo: Equatable, Sendable {
     public let model: String
     public let mode: CameraMode
     public let capabilities: CameraCapabilities
+    /// Tells two cameras of the same model apart, until the app quits. Nobody can read the serial number from it.
+    public let identity: Int?
 
-    public init(model: String, mode: CameraMode, capabilities: CameraCapabilities) {
+    public init(model: String, mode: CameraMode, capabilities: CameraCapabilities, identity: Int? = nil) {
+        self.identity = identity
         self.model = model
         self.mode = mode
         self.capabilities = capabilities

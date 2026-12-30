@@ -82,18 +82,6 @@ private func helperURL() -> URL { Bundle(for: FakeHelper.self).bundleURL.deletin
     await #expect(throws: CameraError.self) { try await helper.send(.detect, timeout: .seconds(1)) }
 }
 
-/// A long movie takes longer than any limit. Only a file that no longer grows means that the camera is gone.
-@Test func aGrowingFileIsNoTimeout() async throws {
-    let path = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-tests-\(UUID().uuidString)").path(percentEncoded: false)
-    defer { try? FileManager.default.removeItem(atPath: path) }
-    // Writes for about 1.5 seconds, and then nothing more, without ever answering.
-    let helper = try HelperProcess(executable: URL(filePath: "/bin/sh"), arguments: ["-c", "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo 0123456789 >> '\(path)'; sleep 0.1; done; exec sleep 60"])
-    let start = ContinuousClock.now
-    await #expect(throws: CameraError.connectionLost("The camera stopped responding.")) { try await helper.send(.download(CapturedFile(folder: "/", name: "MVI_0001.MP4"), path: path), timeout: .milliseconds(500)) }
-    #expect(ContinuousClock.now - start > .milliseconds(1500))
-    await helper.finish()
-}
-
 @Test func helperThatQuitsIsReported() async throws {
     let helper = try HelperProcess(executable: URL(filePath: "/usr/bin/true"))
     await #expect(throws: CameraError.connectionLost("The USB helper quit unexpectedly.")) { try await helper.send(.detect, timeout: .seconds(5)) }

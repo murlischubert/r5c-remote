@@ -1,7 +1,8 @@
 import AppKit
+import AVFoundation
 import CameraCore
 import FilmScan
-import Merging
+@testable import Merging
 @testable import Monitoring
 import SwiftUI
 import Testing
@@ -29,6 +30,40 @@ private actor PlainCamera: CameraBackend {
     }
     func download(_ file: CapturedFile, to destination: URL) async throws {
         try PixelFrame(width: 96, height: 64, bgra: [UInt8](repeating: 90, count: 96 * 64 * 4)).write(to: destination, as: .jpeg)
+    }
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+/// Copies fail as `problem` says. The card can be changed for one on which photos with the same names were taken at another time.
+private actor MoodyCamera: CameraBackend {
+    nonisolated let displayName = "Moody"
+    private let identity: Int, types: [String]
+    private var count = 0, drive: String?, problem: @Sendable (CapturedFile) -> String?, cardAge: TimeInterval = 0
+    init(_ identity: Int = 1, types: [String] = ["JPG"], drive: String? = nil, problem: @escaping @Sendable (CapturedFile) -> String? = { _ in nil }) { (self.identity, self.types, self.drive, self.problem) = (identity, types, drive, problem) }
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.settings, .stillCapture, .fileTransfer], identity: identity) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] {
+        [CameraSetting(key: .shutterSpeed, label: "Shutter", group: "E", value: "1/125", choices: ["1/60", "1/125"])] + (drive.map { [CameraSetting(key: .driveMode, label: "Drive", group: "D", value: $0, choices: ["Single", "Continuous high speed"])] } ?? [])
+    }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
+        try await Task.sleep(for: .milliseconds(100))
+        drive = value
+        return CameraSetting(key: key, label: "", group: "", value: value, choices: [])
+    }
+    func capture(_ kind: Exposure) async throws -> CaptureResult {
+        count += 1
+        return CaptureResult(files: types.map { CapturedFile(folder: "/", name: "IMG_\(count).\($0)") }, date: Date())
+    }
+    func change(cardAge: TimeInterval = 0, problem: @escaping @Sendable (CapturedFile) -> String? = { _ in nil }) { (self.cardAge, self.problem) = (cardAge, problem) }
+    func download(_ file: CapturedFile, to destination: URL) async throws {
+        try await Task.sleep(for: .milliseconds(20))
+        if let text = problem(file) { throw CameraError.deviceFailure(text) }
+        let image = try #require(CIContext().createCGImage(CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 96, height: 64)), from: CGRect(x: 0, y: 0, width: 96, height: 64)))
+        let taken = Date(timeIntervalSinceNow: -cardAge).formatted(Date.VerbatimFormatStyle(format: "\(year: .defaultDigits):\(month: .twoDigits):\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        let target = try #require(CGImageDestinationCreateWithURL(destination as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(target, image, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: taken]] as CFDictionary)
+        #expect(CGImageDestinationFinalize(target))
     }
     func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
@@ -86,6 +121,86 @@ struct EdgeTests {
         await model.shutdown()
     }
 
+    private func shoot(_ model: AppModel) async throws {
+        model.capture()
+        try await eventually("photo") { model.isIdle && model.waitingCopies == 0 }
+        // The message comes right afterwards.
+        try await Task.sleep(for: .milliseconds(50))
+    }
+
+    /// The RAW file does not fit, the small JPEG does.
+    @Test func aLostRAWNextToAGoodJPEGIsSaid() async throws {
+        let model = try await connected(.studio, MoodyCamera(types: ["CR3", "JPG"]) { $0.name.hasSuffix("CR3") ? "Only a part arrived." : nil })
+        try await shoot(model)
+        #expect(model.uncopied.map(\.name) == ["IMG_1.CR3"] && model.notice?.title == "One photo is only on the card")
+        await model.shutdown()
+    }
+
+    @Test func aGapInASeriesIsSaid() async throws {
+        let model = try await connected(.timeLapse, MoodyCamera { ["IMG_3.JPG", "IMG_4.JPG", "IMG_5.JPG"].contains($0.name) ? "The disk is gone." : nil })
+        try await interval(model, 10)
+        try await eventually("said") { model.notice != nil }
+        #expect(model.uncopied.count == 3 && model.notice?.title == "3 photos are only on the card")
+        await model.shutdown()
+    }
+
+    /// The reason contains the name of the file, and the disk stays full.
+    @Test func oneMessageIsEnough() async throws {
+        let model = try await connected(.studio, MoodyCamera { "Only a part of \($0.name) arrived." })
+        var said = 0
+        for _ in 0..<4 {
+            try await shoot(model)
+            if model.notice != nil { said += 1 }
+            model.notice = nil
+        }
+        #expect(said == 1 && model.uncopied.count == 4)
+        await model.shutdown()
+    }
+
+    /// While the drive mode is being put back, the copy has failed already.
+    @Test func aFailureBeforeTheReleaseIsOver() async throws {
+        let model = try await connected(.film, MoodyCamera(drive: "Continuous high speed") { _ in "The folder is protected." })
+        model.hasFocused = true
+        try await shoot(model)
+        try await eventually("said") { model.notice != nil }
+        #expect(model.uncopied.count == 1)
+        await model.shutdown()
+    }
+
+    /// Two bodies number their photos alike, and so do two cards.
+    @Test func onlyTheRightCameraAndCardBringAPhoto() async throws {
+        let first = MoodyCamera(1) { $0.name == "IMG_2.JPG" ? "The disk is gone." : nil }, second = MoodyCamera(2)
+        var cameras: [any CameraBackend] = [first, second, first]
+        let model = try AppModel(defaults: temporaryDefaults(), makeBackend: { $0 == .none ? nil : cameras.removeFirst() })
+        model.begin(.studio)
+        for (index, identity) in [1, 2, 1].enumerated() {
+            model.connectConfirmedUSB()
+            try await eventually("camera") { model.info?.identity == identity && model.isIdle }
+            if index == 0 {
+                try await shoot(model)
+                try await shoot(model)
+                #expect(model.uncopied.count == 1)
+            }
+            let missing = try #require(model.uncopied.first)
+            if index == 1 {
+                #expect(!model.canCopy(missing))
+                model.copyMissing()
+                #expect(model.waitingCopies == 0 && model.uncopied.count == 1)
+            }
+        }
+        // Another card, on which IMG_2 is from last week.
+        await first.change(cardAge: 7 * 86_400)
+        model.copyMissing()
+        try await eventually("refused") { model.waitingCopies == 0 }
+        #expect(model.uncopied.count == 1 && model.session.items.count == 2)
+        if case .failed(let reason) = model.uncopied.first?.state { #expect(reason.contains("another photo named IMG_2.JPG")) }
+        await first.change()
+        model.copyMissing()
+        try await eventually("copied") { model.waitingCopies == 0 }
+        #expect(model.uncopied.isEmpty)
+        await model.shutdown()
+    }
+
     /// It could take many minutes, while no photo can be taken.
     @Test func moviesOfOtherCamerasStayOnTheCard() async throws {
         let camera = PlainCamera(), model = try await connected(.studio, camera)
@@ -94,8 +209,7 @@ struct EdgeTests {
         try await eventually("both") { model.isIdle && model.waitingCopies == 0 && model.session.items.count == 2 }
         let movie = try #require(model.session.items.first { $0.kind == .movie })
         #expect(movie.state == .onCard && movie.name == "MVI_0007.MP4" && model.uncopied.isEmpty)
-        model.copyToMac(movie)
-        try await eventually("copied") { model.session.items.first { $0.kind == .movie }?.url != nil }
+        #expect(!model.canCopy(movie))
         await model.shutdown()
     }
 
@@ -111,6 +225,37 @@ struct EdgeTests {
         #expect(model.session.items.contains { $0.kind == .movie } && model.errorText == nil)
         #expect(model.notice?.text.contains("IMG_1.JPG, IMG_16.JPG") == true, "\(model.notice?.text ?? "")")
         await model.shutdown()
+    }
+
+    /// The brightness of each frame of the movie.
+    private func levels(_ movie: URL) async throws -> [Int] {
+        let asset = AVURLAsset(url: movie), track = try #require(try await asset.loadTracks(withMediaType: .video).first), reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        reader.add(output)
+        reader.startReading()
+        var result: [Int] = []
+        while let buffer = output.copyNextSampleBuffer() {
+            guard let image = CMSampleBufferGetImageBuffer(buffer) else { continue }
+            CVPixelBufferLockBaseAddress(image, .readOnly)
+            result.append(Int(CVPixelBufferGetBaseAddress(image)!.advanced(by: CVPixelBufferGetBytesPerRow(image) * 90 + 640).assumingMemoryBound(to: UInt8.self).pointee))
+            CVPixelBufferUnlockBaseAddress(image, .readOnly)
+        }
+        return result
+    }
+
+    /// Ten photos from dark to bright. A gap shows its neighbor, never the other end, and a file that ends after its header counts as unreadable too.
+    @Test(arguments: MovieSettings.Order.allCases, [0, 9]) func aGapShowsItsNeighbor(order: MovieSettings.Order, broken: Int) async throws {
+        let place = try folder(isProtected: false)
+        for length in [0, 200, 700] {
+            let photos = try (0..<10).map { index in
+                let url = place.appending(path: "\(length)-\(index).jpg")
+                try PixelFrame(width: 320, height: 180, bgra: [UInt8](repeating: UInt8(20 + index * 20), count: 320 * 180 * 4)).write(to: url, as: .jpeg)
+                if index == broken { try Data(contentsOf: url).prefix(length).write(to: url) }
+                return url
+            }
+            let movie = place.appending(path: "\(length).mov"), missing = try await TimeLapse.write(photos, to: movie, settings: MovieSettings(size: .hd, order: order)), seen = try await levels(movie)
+            #expect(missing == [photos[broken]] && seen.count == order.length(10) && zip(seen, seen.dropFirst()).allSatisfy { abs($0 - $1) < 60 }, "\(length): \(seen)")
+        }
     }
 
     /// Mostly unreadable is no movie.

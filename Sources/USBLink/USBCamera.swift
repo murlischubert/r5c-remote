@@ -57,7 +57,8 @@ public actor USBCamera: CameraBackend {
                 if features.contains(.focusFrames) { capabilities.insert(.focusFrames) }
                 if features.contains(.touchFocus) { capabilities.insert(.touchFocus) }
             }
-            return CameraInfo(model: EOSModel.displayName(camera.model), mode: .photo, capabilities: capabilities)
+            let serial = ["eosserialnumber", "serialnumber"].lazy.compactMap { name in settings.first { $0.name == name }?.value }.first { !$0.isEmpty }
+            return CameraInfo(model: EOSModel.displayName(camera.model), mode: .photo, capabilities: capabilities, identity: serial.map { (camera.model + $0).hashValue })
         } catch {
             await disconnect()
             throw error

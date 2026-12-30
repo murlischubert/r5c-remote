@@ -14,11 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = running.text
             alert.addButton(withTitle: "Continue")
             alert.addButton(withTitle: "Stop and Quit")
-            if alert.runModal() == .alertFirstButtonReturn {
-                // The question may have come up because the window was closed.
-                sender.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
-                return .terminateCancel
-            }
+            if alert.runModal() == .alertFirstButtonReturn { return stay(sender) }
         }
         var finishesCopies = false
         if model.waitingCopies > 0 || model.isMerging {
@@ -30,24 +26,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Quit Now")
             switch alert.runModal() {
             case .alertFirstButtonReturn: finishesCopies = true
-            case .alertSecondButtonReturn: return .terminateCancel
+            case .alertSecondButtonReturn: return stay(sender)
             default: break
             }
         }
         let missing = model.uncopied.count
         if missing > 0 {
             let alert = NSAlert()
-            alert.messageText = missing == 1 ? "One photo is only on the card" : "\(missing) photos are only on the card"
-            alert.informativeText = "They could not be copied to this Mac. The originals are on the camera's card, so do not format it before you have copied them."
+            Self.describe(missing, in: alert)
             alert.addButton(withTitle: "Quit")
             alert.addButton(withTitle: "Cancel")
-            if alert.runModal() == .alertSecondButtonReturn { return .terminateCancel }
+            if alert.runModal() == .alertSecondButtonReturn { return stay(sender) }
         }
         Task {
             await model.shutdown(finishingCopies: finishesCopies)
+            // The last copies may have failed after the question.
+            let left = model.uncopied.count
+            if finishesCopies, left > missing {
+                let alert = NSAlert()
+                Self.describe(left, in: alert)
+                alert.addButton(withTitle: "Quit")
+                alert.runModal()
+            }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// The question may have come up because the window was closed.
+    private func stay(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        sender.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+        return .terminateCancel
+    }
+
+    private static func describe(_ missing: Int, in alert: NSAlert) {
+        alert.messageText = missing == 1 ? "One photo is only on the card" : "\(missing) photos are only on the card"
+        alert.informativeText = "\(missing == 1 ? "It" : "They") could not be copied to this Mac. The originals are on the camera's card, so do not format it before you have copied them."
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

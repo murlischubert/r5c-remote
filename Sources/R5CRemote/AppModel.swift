@@ -742,16 +742,16 @@ final class AppModel {
         let found = await Task.detached(priority: .userInitiated) { (CaptureDeviceSource.availableDevices(), CaptureDeviceSource.availableAudioDevices()) }.value
         guard token == deviceToken else { return }
         (devices, audioDevices) = found
-        if let active = audio, !audioDevices.contains(active) {
-            // The picture goes on, and so does its recording. Only the sound is missing from here on.
-            audio = nil
-            audioLevels = nil
-            if video != .none { answer("The sound has stopped", "“\(active.name)” was disconnected. The picture\(isRecordingOnMac ? " and its recording go" : " goes") on without sound.") }
-        }
+        let lost = audio.flatMap { audioDevices.contains($0) ? nil : $0 }
+        if lost != nil { (audio, audioLevels) = (nil, nil) }
         if case .device(let active) = video, !devices.contains(active) {
+            // A capture card takes its own sound with it, so there is only one thing to say.
             select(video: .none)
             errorText = "“\(active.name)” was disconnected."
             errorTopic = .picture
+        } else if let lost, video != .none {
+            // The picture goes on, and so does its recording. Only the sound is missing from here on.
+            answer("The sound has stopped", "“\(lost.name)” was disconnected. The picture\(isRecordingOnMac ? " and its recording go" : " goes") on without sound.")
         }
     }
 
@@ -813,9 +813,11 @@ final class AppModel {
 
     func useSecondFolder(_ url: URL?) { do { try secondCopies.use(url) } catch { report(error) } }
 
-    /// Why the last photo could not be copied, and the reason that was told last.
-    @ObservationIgnored private var copyProblem: String?
-    @ObservationIgnored private var toldProblem: String?
+    /// The camera and the connection a photo comes from.
+    @ObservationIgnored private var origins: [SessionItem.ID: (connection: Int, identity: Int?)] = [:]
+    /// How far the clock of the camera is from the one of this Mac, by the last photo.
+    @ObservationIgnored private var clockOffset: TimeInterval?
+    @ObservationIgnored private var hasToldUncopied = false
     @ObservationIgnored private var toldFolders: Set<String> = []
 
     /// Photos that have not arrived on this Mac yet.
@@ -913,6 +915,7 @@ final class AppModel {
         recentShots = [:]
         knownFiles = [:]
         focusMarks = FocusMarks()
+        clockOffset = nil
         isSwitchingRecording = false
         status = "Not connected"
         updateActivity()
@@ -2120,6 +2123,7 @@ final class AppModel {
         let count = session.shots(of: series).count
         status = "Burst finished: \(count) photo\(count == 1 ? "" : "s")"
         if plan.burstMovie, count >= 2 { merge(series, .movie(plan.movie, .burst), isAutomatic: true) }
+        tellUncopied()
     }
 
     /// Single shooting would only take one photo, however long the release is held.
@@ -2352,6 +2356,7 @@ final class AppModel {
         guard let camera else { return }
         Task {
             do { try await action(camera) } catch { if isCurrent(camera) { report(error) } }
+            tellUncopied()
         }
     }
 
@@ -2359,7 +2364,7 @@ final class AppModel {
 
     private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil, isFilm: Bool? = nil) {
         for file in files {
-            // A movie can take many minutes to copy, and nothing else would work meanwhile.
+            // Copying a movie over USB takes many minutes, no photo could be taken meanwhile, and a camera that is cut off in the middle can block.
             let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = session.copiesPhotos && has(.fileTransfer) && !isMovie
             if let listed = knownFiles[file], Date().timeIntervalSince(listed) < nameLifetime { continue }
             knownFiles[file] = Date()
@@ -2370,8 +2375,9 @@ final class AppModel {
             // A series that has begun as film or as ordinary photos stays that way.
             if known == nil, !isMovie, isFilm ?? (series != nil && series == runningSeries ? runsOnFilm : film.settings.isOn), mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
             if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }
+            origins[id] = (connectionToken, info?.identity)
             if copies { copy(file, id: id) }
-            if isMovie { status = "\(file.name) stays on the card. Right-click it to copy it to this Mac." }
+            if isMovie { status = "\(file.name) stays on the card. A card reader copies movies faster." }
         }
     }
 
@@ -2387,9 +2393,15 @@ final class AppModel {
 
     /// Tries again for a photo that is only on the card.
     func copyToMac(_ item: SessionItem) {
-        guard let file = item.file, item.url == nil, item.state != .copying, has(.fileTransfer) else { return }
+        guard let file = item.file, canCopy(item) else { return }
         session.update(item.id, .copying)
-        copy(file, id: item.id)
+        copy(file, id: item.id, isAgain: true)
+    }
+
+    /// Another camera numbers its photos in the same way, so only the one that took a photo is asked for it.
+    func canCopy(_ item: SessionItem) -> Bool {
+        guard item.file != nil, item.kind != .movie, item.url == nil, item.state != .copying, has(.fileTransfer), let origin = origins[item.id] else { return false }
+        return origin.connection == connectionToken || origin.identity != nil && origin.identity == info?.identity
     }
 
     /// Photos that should be on this Mac but could not be copied. Their originals are on the card.
@@ -2402,21 +2414,22 @@ final class AppModel {
     }
 
     func copyMissing() {
-        toldProblem = nil
+        hasToldUncopied = false
         for item in uncopied.reversed() { copyToMac(item) }
     }
 
-    /// Says once for each reason that photos are only on the card. During a series it waits for the end.
+    /// Says once that photos are only on the card, and then again when all of them were copied in between. During a series it waits for the end.
     private func tellUncopied() {
-        guard isIdle, waitingCopies == 0, let problem = copyProblem, problem != toldProblem else { return }
-        let count = uncopied.count
-        guard count > 0 else { return }
-        toldProblem = problem
-        answer(count == 1 ? "One photo is only on the card" : "\(count) photos are only on the card", "\(problem)\n\nThe originals are safe on the camera's card. Do not format it yet. When the reason is gone, click Copy Again above the filmstrip.")
+        guard isIdle, waitingCopies == 0 else { return }
+        let missing = uncopied
+        guard let last = missing.first else { return hasToldUncopied = false }
+        guard !hasToldUncopied, case .failed(let reason) = last.state else { return }
+        hasToldUncopied = true
+        answer(missing.count == 1 ? "One photo is only on the card" : "\(missing.count) photos are only on the card", "\(reason)\n\nThe originals are safe on the camera's card. Do not format it yet. When the reason is gone, click Copy Again above the filmstrip.")
     }
 
     /// One after another in the background. A file only gets its final name once it is complete.
-    private func copy(_ file: CapturedFile, id: SessionItem.ID) {
+    private func copy(_ file: CapturedFile, id: SessionItem.ID, isAgain: Bool = false) {
         guard let camera else { return }
         let previous = copying
         copying = Task {
@@ -2440,8 +2453,16 @@ final class AppModel {
                     let facts = PhotoFacts(url)
                     return (facts, FilePrint(url, facts))
                 }.value
+                if let taken = facts?.date, let released = session.items.first(where: { $0.id == id })?.date {
+                    let offset = taken.timeIntervalSince(released)
+                    if isAgain, abs(offset - (clockOffset ?? 0)) > (clockOffset == nil ? 26 : 4) * 3600 {
+                        // The card was changed, and the numbers on it are the same. The photo that was meant is on the other card.
+                        try? FileManager.default.removeItem(at: url)
+                        throw CameraError.deviceFailure("The card in the camera has another photo named \(file.name), taken at another time. Put in the card that was in the camera then.")
+                    }
+                    if !isAgain { clockOffset = offset }
+                }
                 session.update(id, .onMac(url), facts: facts, print: print)
-                (copyProblem, toldProblem) = (nil, nil)
                 secondCopies.add(url)
                 followLastPhoto()
                 // The first photo after turning the camera is corrected when the second one arrives.
@@ -2450,7 +2471,11 @@ final class AppModel {
                 if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item, isArriving: true) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
-                if case CameraError.connectionLost = error { if isCurrent(camera) { report(error) } } else { copyProblem = error.localizedDescription }
+                if case CameraError.connectionLost = error, isCurrent(camera) {
+                    // The message about the connection is enough. The photos stay in the list with their mark.
+                    hasToldUncopied = true
+                    report(error)
+                }
             }
             tellUncopied()
         }
