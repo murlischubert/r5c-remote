@@ -25,7 +25,7 @@ Tell the app the job, and it shows the steps in order, the camera settings that 
 |---|---|---|
 | Studio & Portrait · Action · Macro & Product · Rooms & Landscapes · Night & Long Exposure · Time-Lapse · Stop Motion · Scan Film · Record the Live View | Scenes & Takes · Interview · Slow & Fast Motion · Events & Streams | Monitor · Review & Deliver · All Tools |
 
-> **Tested with a real EOS R5 C:** all functions up to version 0.9.0, in PHOTO and in VIDEO (Cinema), on Macs with M1 Pro and M1 Max. New in version 1.0 and so far tested with the built-in simulator: fast motion, interval, frame by frame, pre-recording, continuous recording, and the check of the recording mode. Nikon, Sony and Fujifilm are an experiment and have not been tried with real cameras.
+> **Tested with a real EOS R5 C:** every function for this camera, in PHOTO and in VIDEO (Cinema). Nikon, Sony and Fujifilm are an experiment and have not been tried with real cameras.
 
 **No Canon software needed.** The camera driver is inside the app. It is best to quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
@@ -124,7 +124,7 @@ Connect over USB only while the switch of the camera is on **PHOTO**. In VIDEO (
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Tested with an R5 C |
 | Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Tested with an R5 C |
 | Suggested settings, checklist, slate and camera report | Tested with an R5 C |
-| Slow & Fast Motion from 1 to 120 fps, interval, frame by frame, pre-recording, continuous recording: planned in the app, compared with the mode the camera reports | Slow motion tested with an R5 C. The rest is new in 1.0, tested in the simulator |
+| Slow & Fast Motion from 1 to 120 fps, interval, frame by frame, pre-recording, continuous recording: planned in the app, compared with the mode the camera reports | Tested with an R5 C |
 | **Around it** | |
 | Actions for Apple's Shortcuts app, and with it for Siri and Stream Deck | Tested with an R5 C |
 | No Canon software needed | Tested with an R5 C |
@@ -207,7 +207,7 @@ Connect an N3 remote such as the RS-80N3 and press it. Does a clip start? User r
 
 ### 4. Control over USB, switch on PHOTO
 
-All of this works with the R5 C of the developer. For your own camera, lens and cards, this is a good order, because the first steps are the harmless ones. New in version 1.0 is step 28:
+All of this works with the R5 C of the developer. For your own camera, lens and cards, this is a good order, because the first steps are the harmless ones:
 
 1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: PHOTO” and confirm the switch position.
 2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.
