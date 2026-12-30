@@ -10,7 +10,7 @@ for name in photo maclive home film-live film-original film-photo; do
 done
 # One picture for each workflow, from the step that shows best what it does.
 typeset -A shots=(
-  studio w-studio-frame action w-action macro w-macro hdr w-hdr night w-night timelapse w-timelapse-plan stopmotion w-stopmotion film w-film livemovie w-livemovie
+  studio w-studio-frame focus w-studio-focus action w-action macro w-macro hdr w-hdr night w-night timelapse w-timelapse-plan stopmotion w-stopmotion film w-film livemovie w-livemovie
   scene w-scene-record interview w-interview slowmotion w-slowmotion event w-event monitor w-monitor-pq review w-review everything w-everything
 )
 for name in ${(k)shots}; do

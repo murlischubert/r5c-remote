@@ -671,6 +671,11 @@ private struct SequenceButton: View {
     private var share: Double { model.progress.map { Double($0.completed) / Double(max(1, $0.total)) } ?? 0 }
 }
 
+extension DragGesture.Value {
+    /// Far enough to be meant. Taps are recognized this way because SwiftUI drops its own after a second, however busy the app was in that time.
+    var isDrag: Bool { hypot(translation.width, translation.height) >= 3 }
+}
+
 /// The focus frames of the camera in the colors of its own screen. With the focus point switched on, a click moves it.
 private struct FocusOverlay: View {
     let model: AppModel
@@ -686,13 +691,15 @@ private struct FocusOverlay: View {
     var body: some View {
         ZStack {
             if model.focusesByClick {
-                Color.clear.contentShape(.rect).onTapGesture { click($0) }
-                    .gesture(DragGesture(minimumDistance: 3).onChanged { value in
-                        guard model.viewer.zoom != .fit else { return }
-                        let start = pan ?? model.pan
-                        pan = start
-                        model.pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
-                    }.onEnded { _ in pan = nil })
+                Color.clear.contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    guard model.viewer.zoom != .fit, pan != nil || value.isDrag else { return }
+                    let start = pan ?? model.pan
+                    pan = start
+                    model.pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
+                }.onEnded { value in
+                    if pan == nil, !value.isDrag { click(value.location) }
+                    pan = nil
+                })
                     .accessibilityLabel("Focus point. Click in the picture to focus there")
             }
             Canvas { context, _ in
@@ -737,12 +744,16 @@ private struct SpotOverlay: View {
         if let spot = model.spot {
             let place = CGPoint(x: picture.minX + (isMirrored ? 1 - spot.x : spot.x) * picture.width, y: picture.minY + (model.viewer.upsideDown ? 1 - spot.y : spot.y) * picture.height)
             ZStack(alignment: .topLeading) {
-                Color.clear.contentShape(.rect).onTapGesture { move(to: $0) }
-                    .gesture(DragGesture(minimumDistance: 3).onChanged { value in
+                Color.clear.contentShape(.rect)
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                        guard drag != nil || value.isDrag else { return }
                         let start = drag ?? (model.viewer.zoom == .fit || hypot(value.startLocation.x - place.x, value.startLocation.y - place.y) < 30, model.pan)
                         drag = start
                         if start.movesSpot { move(to: value.location) } else { model.pan = CGSize(width: start.pan.width + value.translation.width, height: start.pan.height + value.translation.height) }
-                    }.onEnded { _ in drag = nil })
+                    }.onEnded { value in
+                        if drag == nil { move(to: value.location) }
+                        drag = nil
+                    })
                 Canvas { context, _ in
                     // Dark below light, so that it can be seen on every picture.
                     for (color, width) in [(Color.black.opacity(0.7), 3.5), (.white, 1.5)] {

@@ -15,12 +15,12 @@
 <div class="wrap help">
 <nav aria-label="Contents">
   <strong>Start</strong><a href="#start">First steps</a><a href="#workflows">Workflows</a><a href="#guide">The guide</a><a href="#jobs">Which job does what</a><a href="#find">Finding a function</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
-  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#presets">Camera presets</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
+  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#focus">Focusing</a><a href="#presets">Camera presets</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
   <strong>Monitor</strong><a href="#signal">Rec.709, log and HDR</a><a href="#aids">Exposure and focus aids</a><a href="#spot">Spot meter</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#overlay">Overlay</a><a href="#output">Clean output</a>
-  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#deliver">Delivering photos</a><a href="#recording">Recording on this Mac</a>
+  <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#deliver">Delivering photos</a><a href="#names">File names</a><a href="#second-copy">Second copy</a><a href="#recording">Recording on this Mac</a>
   <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#modes-series">Series and camera modes</a><a href="#interval">Interval, astro, time-lapse</a><a href="#light">Following the light</a><a href="#stopmotion">Stop motion</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
   <strong>Film on a light table</strong><a href="#film">Scanning film</a><a href="#film-setup">Table and camera</a><a href="#film-develop">Developing</a><a href="#film-roll">Rolls and recipes</a><a href="#film-save">Saving positives</a>
-  <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
+  <strong>Reference</strong><a href="#keys">Keyboard shortcuts</a><a href="#shortcuts">Shortcuts and Stream Deck</a><a href="#trouble">Troubleshooting</a><a href="r5c.html">Known R5 C issues</a>
 </nav>
 <main>
 <section id="start">
@@ -28,7 +28,7 @@
   <p>The app begins with a question: <strong>What are you shooting?</strong> Choose a job, and the window shows the steps for it, the settings that matter and one button for the picture.</p>
   <p>Try it without a camera first: choose any job and click <strong>Simulator</strong> in the step Connect. You see a small studio set that behaves like a camera: aperture changes depth of field, ISO brings noise, focus moves through the scene.</p>
   <p>With a real camera, picture and control are two separate connections. Use either one alone, or both together. An HDMI capture card gives you all monitoring tools and recording on the Mac without any control connection.</p>
-  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. The guides of the workflows, stop motion, following the light, presets, delivering photos and the scales for HDR are new and have been tested with the simulator. Scanning film has been tested with the simulator and calculated RAW files, but not with real film. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
+  <div class="notice"><p>The functions in PHOTO over USB have been tested with a real R5 C, with the camera driver of the versions before 0.9.0: settings, release, RAW files, live view, bursts, brackets, merging, movies from series, the photo browser and the monitoring tools. The guides of the workflows, stop motion, following the light, presets, delivering photos and the scales for HDR are new and have been tested with the simulator. Scanning film has been tested with the simulator and calculated RAW files, but not with real film. Control in VIDEO (Cinema), the HDMI picture and capture cards have only been tested with the simulator so far. Try them before you rely on them for a job, and <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">tell us what works</a>.</p></div>
 </section>
 <section id="workflows">
   <h2>Workflows</h2>
@@ -57,7 +57,7 @@
   <div class="scroll"><table><thead><tr><th>PHOTO</th><th>What it helps with</th></tr></thead><tbody>
     <tr><th>Studio &amp; Portrait</th><td>Suggestions for flash, lamps or window light. Layout over the live view. Every photo on the Mac, stars, delivering. With the electronic shutter, flash does not fire.</td></tr>
     <tr><th>Action</th><td>Hold the button for a burst. High speed + needs 1/1000 s or shorter, an open aperture, a battery above 60% and no Wi-Fi, and is not possible with the WFT-R10 on the camera.</td></tr>
-    <tr><th>Macro &amp; Product</th><td>Marks for the near and far end. From scale, depth and aperture the app works out how many photos the stack needs, and how many the marked range allows. The best aperture follows the scale: at 1:1, f/5.6 blurs like f/11. Lenses with inner focusing differ a little, so take rather more.</td></tr>
+    <tr><th>Macro &amp; Product</th><td>The app moves the focus between two marks, or the camera takes the whole stack by itself. Marks for the near and far end. From scale, depth and aperture the app works out how many photos the stack needs, and how many the marked range allows. The best aperture follows the scale: at 1:1, f/5.6 blurs like f/11. Lenses with inner focusing differ a little, so take rather more.</td></tr>
     <tr><th>Rooms &amp; Landscapes</th><td>Exposure bracket and HDR. Zebra shows what the darkest photo still has to cover. In M, the bracket can use every shutter speed; in Av it ends at ±3 EV.</td></tr>
     <tr><th>Night &amp; Long Exposure</th><td>Stars: enter the focal length, and the app finds the longest exposure with the NPF rule, (35 × aperture + 30 × 4.39 µm) ÷ focal length. It counts with the widest opening of your lens, unless you keep another aperture. Star trails: enter how long, the sky turns by 15 degrees per hour. Water and light: choose the exposure without a filter and the dark filter (ND), and the app works out the rest.</td></tr>
     <tr><th>Time-Lapse</th><td>From the length of the event and the movie to photos and interval. The camera needs about a second to save each photo, so the exposure has to stay below the interval. <strong>Smooth</strong> suggests exposures of half the interval, <strong>Crisp</strong> short ones. For sunsets see <a href="#light">Following the light</a>.</td></tr>
@@ -95,10 +95,11 @@
     <li><strong>R5C Remote › Check for Updates…</strong> asks GitHub at once and answers in a small window.</li>
     <li><strong>R5C Remote › Check for Updates Automatically</strong> asks once a day while the app is open. It is off until you turn it on.</li>
     <li>A new version that the daily check finds appears as a small orange note, such as “Update 0.7.0”, at the top right of the window, next to the battery. It never opens a window by itself, so it cannot interrupt a photo, a series or a recording.</li>
-    <li>Click the note for the choices. <strong>Show Download</strong> opens the page of the latest release on GitHub, with what has changed. <strong>Skip This Version</strong> removes the note until a newer one comes, also when you check by the menu. <strong>Later</strong> keeps the note. It is still there at the next launch while the daily check is on. Turning the daily check on looks at once. Nothing is ever installed by itself.</li>
+    <li>Click the note for the choices. <strong>Download Update</strong> loads the disk image into your Downloads folder, compares it with the checksum that GitHub gives for it, and opens it. Then quit the app, drag the new one into the Applications folder and choose Replace. <strong>What's New</strong> opens the page of the latest release, with what has changed. <strong>Skip This Version</strong> removes the note until a newer one comes, also when you check by the menu. <strong>Later</strong> keeps the note. It is still there at the next launch while the daily check is on. Turning the daily check on looks at once. Nothing is ever installed by itself.</li>
+    <li>The app marks the file as a download, like a browser does, so macOS asks for <strong>Open Anyway</strong> once for the new version. A file that does not fit its checksum is deleted. If macOS does not allow the app to use Downloads, the file goes to a folder in Caches and opens from there.</li>
     <li>Without internet, for example on the camera's Wi-Fi, the daily check stays quiet and tries again an hour later.</li>
   </ul>
-  <p><strong>What GitHub sees.</strong> Only when you check: the question for the latest release, the name of the app, and the IP address of your internet connection. No account, no identifier, no cookies, and nothing about your camera or your photos. Apart from that, the app only talks to your camera.</p>
+  <p><strong>What GitHub sees.</strong> Only when you check or load an update: the question for the latest release or its file, the name of the app, and the IP address of your internet connection. No account, no identifier, no cookies, and nothing about your camera or your photos. Apart from that, the app only talks to your camera.</p>
 </section>
 <section id="canon-software">
   <h2>No Canon software needed</h2>
@@ -129,14 +130,15 @@
   <h2>Which cameras work</h2>
   <p>The app is made for the EOS R5 C, and only this camera has been tested. The driver inside the app also knows other Canon EOS cameras.</p>
   <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
-    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. Control in VIDEO (Cinema) over the WFT-R10</td><td>Control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested</span></td></tr>
-    <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB</td><td>Photos only, no control of movies</td><td><span class="mark built">Expected, not tried</span></td></tr>
-    <tr><th>EOS R50 V</th><td>As above</td><td>The release on the camera itself is often blocked while a computer is connected (<a href="https://github.com/gphoto/libgphoto2/issues/1514">report</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
-    <tr><th>EOS R5 Mark II, R6 Mark III, R1</th><td>Settings, live view</td><td>R5 Mark II: the photo is taken and is on the card, but it does not reach the Mac, and after 90 seconds an error appears. So no series and no merging. The driver does not understand yet how this camera announces photos; a correction exists, but no released version has it (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>). The R6 Mark III probably behaves the same, the R1 possibly</td><td><span class="mark">Not recommended yet</span></td></tr>
-    <tr><th>EOS 5D Mark II, III, IV, 5DS, 5DS R, 6D, 6D Mark II, 7D, 7D Mark II, 1D Mark IV, 1D C, 1D X, 1D X Mark II, III</th><td>As with the EOS R</td><td>Live view and focus moves keep the mirror up. The older the camera, the more functions can be missing</td><td><span class="mark built">Expected, not tried</span></td></tr>
-    <tr><th>EOS 40D, 50D, 60D, 70D, 77D, 80D, 90D, 100D, 200D, 250D, 450D to 850D, 1000D to 4000D, and their Rebel and Kiss versions</th><td>As with the EOS R</td><td>The same. Bursts and BULB can be missing on the first models with live view, such as 40D, 450D and 1000D</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10</td><td>The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested with the driver before</span></td></tr>
+    <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera</td><td>Photos only, no control of movies. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 (<a href="https://github.com/gphoto/libgphoto2/commit/fb640957">source</a>), focusing by a click (<a href="https://github.com/gphoto/libgphoto2/pull/1299">source</a>) and focus bracketing by the camera (<a href="https://github.com/gphoto/libgphoto2/pull/1341">source</a>) with the R6 Mark II, subject detection and shutter mode with the R50 (<a href="https://github.com/gphoto/libgphoto2/pull/1512">source</a>)</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R5 Mark II</th><td>As above. New: its photos reach the Mac, so series and merging can work too</td><td>The driver now understands how this camera announces photos. Its author tried that with a real R5 Mark II (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>), but nobody has with this app</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R6 Mark III, R1</th><td>As above</td><td>Photos of the R6 Mark III reach a computer with the new driver when they go to its memory (<a href="https://github.com/gphoto/libgphoto2/issues/1200">report</a>). This app saves them on the card first, and whether these two cameras announce them there like the R5 Mark II is not confirmed. If not, the photo is on the card, and an error appears after 90 seconds</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS R50 V</th><td>As with the EOS R</td><td>With the driver before, the release on the camera itself was often blocked while a computer was connected (<a href="https://github.com/gphoto/libgphoto2/issues/1514">report</a>). The new driver no longer locks the dials, which may solve it</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS 5D Mark II, III, IV, 5DS, 5DS R, 6D, 6D Mark II, 7D, 7D Mark II, 1D Mark IV, 1D C, 1D X, 1D X Mark II, III</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB</td><td>No focus frames and no focusing by a click. Live view and focus moves keep the mirror up. The older the camera, the more functions can be missing</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS 40D, 50D, 60D, 70D, 77D, 80D, 90D, 100D, 200D, 250D, 450D to 850D, 1000D to 4000D, and their Rebel and Kiss versions</th><td>As with the EOS 5D</td><td>The same. Bursts and BULB can be missing on the first models with live view, such as 40D, 450D and 1000D</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS-1D Mark III</th><td>Settings, release, RAW copies</td><td>No live view, so no focus brackets</td><td><span class="mark built">With limits, not tried</span></td></tr>
-    <tr><th>EOS M6 Mark II, M50 Mark II</th><td>As with the EOS R</td><td>According to the driver project, closer to an EOS R than to the other M models. Photos only</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS M6 Mark II, M50 Mark II</th><td>As with the EOS 5D</td><td>According to the driver project, closer to an EOS R than to the other M models. Photos only</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS M2, M3, M5, M6, M10, M50, M100, M200</th><td>Settings, release, copies</td><td>Bursts, BULB and focus brackets can be missing. Users of the driver report errors after long series (M50: <a href="https://github.com/gphoto/libgphoto2/issues/735">1</a>, <a href="https://github.com/gphoto/libgphoto2/issues/440">2</a>) and settings that do not stick (M10: <a href="https://github.com/gphoto/libgphoto2/issues/148">3</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS M, the first one</th><td>None</td><td>The driver cannot release it (<a href="https://github.com/gphoto/libgphoto2/issues/446">source</a>)</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II</th><td>None</td><td>From the time before Canon's remote control over USB as the app needs it</td><td><span class="mark">Not usable</span></td></tr>
@@ -146,7 +148,8 @@
   </tbody></table></div>
   <h3>What to know about cameras other than the EOS R5 C</h3>
   <ul>
-    <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a> 2.5.34 and from reports of its users.</li>
+    <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a>, in its development version of 2026-12-30 after 2.5.34, and from reports of its users.</li>
+    <li>Focus frames and focusing by a click need the size of the sensor, which the camera does not tell. The app knows it for the EOS R cameras in the table. They also need the whole sensor in the live view, so they are off with another aspect ratio.</li>
     <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
     <li>USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.</li>
     <li>The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
@@ -231,13 +234,33 @@
   <p>A setting whose list has only one value is locked too: the camera allows nothing else at the moment, for example exposure bracketing by the camera with the electronic shutter.</p>
   <h3>Values the camera does not take</h3>
   <p>The camera can refuse a value although it is in the list, depending on other settings. The app then says so, keeps showing the value the camera really has, and greys out the refused value until the exposure mode changes. What you see in the Camera tool is always what the camera reports back.</p>
+  <h3>Shutter mode</h3>
+  <p>The camera reports how it opens and closes its shutter: mechanical, electronic first curtain or electronic. The jobs for flash, macro, film and night suggest the first curtain or the mechanical shutter, because the electronic one ends at 0.5 s, fires no flash and shows stripes under many LED lamps. The camera driver has names for two of the three values; the third one is shown as Mechanical, because that is the only mode of the R5 C that is left.</p>
   <h3>What is left out</h3>
   <p>The camera driver lists some entries that are internal switches or raw numbers, such as custom function codes, focus area numbers or the state of the remote mode. They do nothing a photographer could use, so the app does not show them. The connection report still contains everything.</p>
   <p>For the exposure mode, the driver offers all 35 modes it knows of EOS cameras, including scene modes the R5 C does not have. With the R5 C, the app only offers the modes of its manual: A+, Fv, P, Tv, Av, M, BULB and the custom modes.</p>
 </section>
+<section id="focus">
+  <h2>Focusing</h2>
+  <p>New in version 0.9.0, for EOS R cameras in PHOTO over USB with the live view of the camera. These functions work in the simulator and have not been tried with a real R5 C yet.</p>
+  <h3>A click moves the focus</h3>
+  <p>Switch on <strong>Focus</strong> below the picture (⌥⌘K) and click where it has to be sharp. The camera moves its focus point there and focuses, as with a finger on its own screen. The dashed ring shows the place until the camera answers. In an enlarged picture, drag to move it and click to focus.</p>
+  <ul>
+    <li>The switch on the lens has to be on AF.</li>
+    <li>In Stop Motion and Scan Film, the next photos keep this focus.</li>
+    <li>Marks for a focus bracket are cleared, because the app counts moves and nobody knows how far the camera has moved now.</li>
+    <li>The spot meter uses clicks too, so switching one on switches the other off.</li>
+  </ul>
+  <h3>Focus frames of the camera</h3>
+  <p>The app draws the frames that the camera draws on its own screen: <strong>white</strong> where it looks or what it has found, <strong>green</strong> when it is sharp, <strong>blue</strong> while it follows something. Photos and recordings do not contain them. Monitor › Focus Frames of the Camera hides them.</p>
+  <h3>What the camera looks for</h3>
+  <p><strong>Subject to detect</strong> tells the camera to prefer people, animals or vehicles, and <strong>Eye detection</strong> to focus on their eyes. Both are in the step Focus of the guide, in the settings of the workflow Action, and in the Camera tool. They matter for the AF areas in which the camera searches for a subject itself, such as face and tracking, and the zones.</p>
+  <h3>Photos without focusing</h3>
+  <p>Series and photos that keep their focus are released without autofocus. Since version 0.9.0, the camera driver does this itself, and the switch on the lens can stay on AF. After each photo, the autofocus is on again.</p>
+</section>
 <section id="presets">
   <h2>Camera presets</h2>
-  <p>Presets keep the settings of the camera under a name: program, ISO, shutter, aperture, white balance, format and more. Choose <strong>Presets › Save Current Settings…</strong> in the step for the camera settings, and click the name to bring them back. PHOTO and VIDEO (Cinema) have their own presets.</p>
+  <p>Presets keep the settings of the camera under a name: program, ISO, shutter, aperture, white balance, format, shutter mode, subject detection and more. Choose <strong>Presets › Save Current Settings…</strong> in the step for the camera settings, and click the name to bring them back. PHOTO and VIDEO (Cinema) have their own presets.</p>
   <p>The app sets one value after the other, because a new program changes what else is possible. If the camera does not take a value, the status bar names it.</p>
 </section>
 <section id="live-view">
@@ -432,6 +455,28 @@
   </tbody></table></div>
   <p><strong>Leave out place and serial numbers</strong> removes GPS data, the serial numbers of camera and lens and the name of the owner. Nothing in the folder is overwritten, and your own photos stay as they are. If a photo cannot be read, the others are delivered all the same, and the app names the one that is missing. Photos that the camera has saved on both cards are delivered once.</p>
 </section>
+<section id="names">
+  <h2>File names</h2>
+  <p>In the Session tool, choose under <strong>File names</strong> what new photos are called on this Mac:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>As on the camera</th><td>IMG_0042.CR3</td></tr>
+    <tr><th>Name and number</th><td>Smith_0001.CR3</td></tr>
+    <tr><th>Date, name and number</th><td>2026-12-30_Smith_0001.CR3</td></tr>
+    <tr><th>Name and camera's name</th><td>Smith_IMG_0042.CR3</td></tr>
+    <tr><th>Date and camera's name</th><td>2026-12-30_IMG_0042.CR3</td></tr>
+  </tbody></table></div>
+  <p>The name is yours: a client, a project or a scene. RAW and JPEG of one photo always get the same name. Numbers go on after the highest one in the folder of the day, also after a restart, and nothing is ever overwritten. The names on the card do not change. If you want to find the original there, choose one with the camera's name.</p>
+</section>
+<section id="second-copy">
+  <h2>Second copy</h2>
+  <p>A backup while you shoot: choose a folder under <strong>Second Copy</strong> in the Session tool, best on another disk. Every photo that arrives, every still and every recording is copied there too, into the same folders of the day.</p>
+  <ul>
+    <li>Each copy is read back from the disk and compared with the photo. Only then it gets its name and counts as done.</li>
+    <li>If the drive is missing or full, shooting goes on. The photos wait, also over a restart, and are copied as soon as the drive is back. The tool says how many are waiting.</li>
+    <li>The app never changes, overwrites or deletes a second copy, also when you delete the photo here. Merged pictures and movies are not copied, because they can be made again.</li>
+    <li>The card of a camera is refused as a place for copies.</li>
+  </ul>
+</section>
 <section id="recording">
   <h2>Recording on this Mac</h2>
   <p>The red button in the workflow Record the Live View, or <strong>Record on Mac</strong> next to the main one in All Tools and in the workflows for VIDEO (Cinema), records the picture in the viewer as a QuickTime movie on this Mac, without LUT and aids. The camera keeps working and records nothing itself. Choose HEVC for small files or ProRes 422 LT for editing in the Session tool, and a sound input in the picture menu if you want sound.</p>
@@ -493,7 +538,17 @@
   </ol>
   <p>Canon only allows moves relative to the current position, so the range is counted in steps of one size. Another step size, a turn of the focus ring or autofocus makes the count worthless; mark the range again then. Without a range, the series starts where the focus is and moves by a fixed number of steps per photo.</p>
   <p>Settle time is the pause before each photo so vibrations can die down. At the end, focus returns to where it was; choose Skip to leave it where it is. The return is close but not exact, because lenses have some play.</p>
-  <p>How far one step moves depends on the lens. If the merged picture has soft stripes, use more photos or a smaller aperture such as f/5.6 to f/11. If focus moves over USB do not work with your lens, try Focus Bracketing in the Camera tool. The camera then does the series by itself.</p>
+  <p>How far one step moves depends on the lens. If the merged picture has soft stripes, use more photos or a smaller aperture such as f/5.6 to f/11. If focus moves over USB do not work with your lens, let the camera do it.</p>
+  <h3>Focus moved by the camera</h3>
+  <p>The R5 C and other EOS R cameras can take a focus series by themselves. Choose <strong>Focus moved by: Camera</strong> in the workflow Macro &amp; Product or in the tool, enter the number of photos and the increment, and start. After one release, the camera takes all photos, from where the focus is towards infinity, much faster than the app could.</p>
+  <ul>
+    <li>Focus on the nearest part first, for example with a <a href="#focus">click in the picture</a>. There are no marks for both ends.</li>
+    <li>The increment goes from 1 (narrow) to 10 (wide), and the camera adjusts it to the aperture. Canon does not say how far that is, so make a short test first.</li>
+    <li>Canon recommends f/5.6 to f/11 and a tripod. Flash does not fire, and BULB is not possible.</li>
+    <li>The camera ends early when it reaches the far end of the focus. The app keeps what is there and can merge it.</li>
+    <li>It cannot be stopped from the Mac. Press the release on the camera to end it.</li>
+  </ul>
+  <p>The app switches focus bracketing in the camera off again afterwards. If you have switched it on in the menus of the camera, every release becomes such a series, and the app keeps its photos together. This is new in version 0.9.0 and has not been tried with a real camera yet.</p>
 </section>
 <section id="long">
   <h2>Long exposure</h2>
@@ -632,6 +687,7 @@
     <tr><th>Record a clip in the camera</th><td><kbd>⌘ R</kbd></td></tr>
     <tr><th>Record on this Mac</th><td><kbd>⌥ ⌘ R</kbd></td></tr>
     <tr><th>Apply suggested settings</th><td><kbd>⇧ ⌘ D</kbd></td></tr>
+    <tr><th>Focus where I click</th><td><kbd>⌥ ⌘ K</kbd></td></tr>
     <tr><th>Focus nearer, farther</th><td><kbd>⌥ ⌘ ←</kbd> <kbd>⌥ ⌘ →</kbd></td></tr>
     <tr><th>Start exposure bracket, focus bracket, interval</th><td><kbd>⇧ ⌘ E</kbd> <kbd>⇧ ⌘ F</kbd> <kbd>⌥ ⌘ I</kbd></td></tr>
     <tr><th>Stop series</th><td><kbd>⌘ .</kbd></td></tr>
@@ -657,6 +713,20 @@
     <tr><th>Zoom to fit, 1:1, 2:1</th><td><kbd>⌘ 0</kbd> <kbd>⌘ 1</kbd> <kbd>⌘ 2</kbd></td></tr>
     <tr><th>Help</th><td><kbd>⌘ ?</kbd></td></tr>
   </tbody></table></div>
+</section>
+<section id="shortcuts">
+  <h2>Shortcuts and Stream Deck</h2>
+  <p>R5C Remote has actions for Apple's Shortcuts app. Search there for R5C Remote and put them into your own shortcuts, start them with Siri or a key, or from a Stream Deck with its action for Shortcuts.</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Take a Photo</th><td>Presses the release once and answers with the name of the file.</td></tr>
+    <tr><th>Press the Main Button</th><td>Does what the round button of the open workflow does. In Action, it takes one photo.</td></tr>
+    <tr><th>Stop the Series</th><td>Ends a time-lapse or another running series.</td></tr>
+    <tr><th>Record a Clip in the Camera</th><td>Starts or stops a clip in VIDEO (Cinema).</td></tr>
+    <tr><th>Record on This Mac</th><td>Starts or stops the recording of the picture.</td></tr>
+    <tr><th>Grab a Still</th><td>Saves the picture in the viewer.</td></tr>
+    <tr><th>Apply a Camera Preset</th><td>Sets the camera to a preset with this name.</td></tr>
+  </tbody></table></div>
+  <p>The app has to be open and connected. An action never connects a camera by itself, and it answers with a reason if something is not possible. macOS lists the actions after the app has been in the Applications folder and opened once.</p>
 </section>
 <section id="trouble">
   <h2>Troubleshooting</h2>

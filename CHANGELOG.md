@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0 – not released yet
+
+Focus. A new camera driver, and with it a live view that works like the screen of the camera. The driver and everything that needs it have been tested in the simulator and with imitated cameras, not yet with a real one.
+
+- **Focus by a click:** switch on Focus below the picture (⌥⌘K) and click in the live view. The camera moves its focus point there and focuses. In Stop Motion and Scan Film, the next photos keep this focus
+- **Focus frames of the camera:** white where it looks, green when it is sharp, blue while it follows, as on its own screen
+- **Subject to detect and eye detection** can be set on the Mac, next to the picture
+- **Shutter mode:** the app shows and sets mechanical, first curtain or electronic, and suggests what suits flash, macro, film and night
+- **Focus bracket by the camera:** one release, and the camera takes the whole series by itself, much faster than over USB. The app keeps the photos together and merges them. If focus bracketing is switched on in the menus of the camera, the photos of each release stay together too
+- **New camera driver:** the development version of libgphoto2 of 2026-12-30, with more than 500 changes since the last release. Photos of the EOS R5 Mark II now reach the Mac, photos without autofocus are taken by the driver itself, and the screen of the camera comes back after live view
+- **Cameras:** the list says for every model what to expect from the new driver. EOS R5 Mark II, R6 Mark II, M50 Mark II and others now have the names on their bodies
+- **Second copy:** every new photo, still and recording also goes to a folder on another disk, is read back and compared. If the drive is missing, the photos wait, also over a restart
+- **File names:** client, date and running number, the same for RAW and JPEG of one photo
+- **Updates:** one click loads the new version into Downloads, compares it with GitHub's checksum and opens it. Nothing is installed by itself
+- **Fixed:** clicks of the spot meter and of Pick Film Base were lost when the button was held for longer than a second, or when the app was busy
+- **Shortcuts:** seven actions for Apple's Shortcuts app, and with it for Siri and Stream Deck
+
 ## 0.8.1 – 2026-12-30
 
 Fixes from a review of 0.8.0.

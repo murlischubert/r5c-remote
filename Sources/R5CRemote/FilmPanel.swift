@@ -215,10 +215,11 @@ struct FilmOverlay: View {
     var body: some View {
         if model.film.pick != nil {
             Color.clear.contentShape(.rect).pointerStyle(.rectSelection)
-                .onTapGesture { place in
-                    guard picture.contains(place), picture.width > 0, picture.height > 0 else { return }
+                .gesture(DragGesture(minimumDistance: 0).onEnded { value in
+                    let place = value.location
+                    guard !value.isDrag, picture.contains(place), picture.width > 0, picture.height > 0 else { return }
                     model.pickFilm(x: (place.x - picture.minX) / picture.width, y: (place.y - picture.minY) / picture.height)
-                }
+                })
                 .accessibilityLabel("Click a place in the picture to measure it")
         } else if model.film.isFraming, model.filmShot != nil { crop }
     }

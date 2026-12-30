@@ -197,10 +197,26 @@ struct FocusTests {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: 240, y: 540 - 108), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                                                              eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
-            try await Task.sleep(for: .milliseconds(40))
+            // Somebody aims for longer than SwiftUI waits for a tap.
+            try await Task.sleep(for: .milliseconds(mirrored ? 1300 : 40))
         }
         try await eventually("clicked", within: .seconds(5)) { model.focusFrames.first?.state == .focused }
         let place = try #require(model.focusFrames.first?.rect)
         #expect(abs(place.midX - (mirrored ? 0.75 : 0.25)) < 0.01 && abs(place.midY - (upsideDown ? 0.8 : 0.2)) < 0.01, "\(place)")
+        // The spot meter goes to the same place, also after a long press, and follows when it is dragged.
+        model.toggleSpot()
+        try await Task.sleep(for: .milliseconds(200))
+        func send(_ type: NSEvent.EventType, _ x: Double, _ y: Double) throws {
+            window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 540 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        try send(.leftMouseDown, 240, 108)
+        try await Task.sleep(for: .milliseconds(mirrored ? 1300 : 40))
+        try send(.leftMouseUp, 240, 108)
+        try await eventually("spot", within: .seconds(5)) { model.spot.map { abs($0.x - (mirrored ? 0.75 : 0.25)) < 0.01 && abs($0.y - (upsideDown ? 0.8 : 0.2)) < 0.01 } == true }
+        try send(.leftMouseDown, 240, 108)
+        for x in stride(from: 260.0, through: 480, by: 44) { try send(.leftMouseDragged, x, 270); try await Task.sleep(for: .milliseconds(15)) }
+        try send(.leftMouseDragged, 480, 270)
+        try send(.leftMouseUp, 480, 270)
+        try await eventually("dragged", within: .seconds(5)) { model.spot.map { abs($0.x - 0.5) < 0.01 && abs($0.y - 0.5) < 0.01 } == true }
     }
 }

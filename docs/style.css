@@ -92,7 +92,7 @@ th { font-weight: 600; } thead th { color: var(--dim); font-weight: 500; }
 
 .split { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 56px; align-items: center; margin-bottom: 72px; }
 .split:last-child { margin-bottom: 0; } .split h3 { font-size: 1.5rem; margin-bottom: 12px; line-height: 1.2; }
-.shot { border-radius: 8px; border: 1px solid #000; }
+.shot { border-radius: 8px; border: 1px solid #000; } .shot + .cards { margin-top: 28px; }
 .plain { padding-left: 18px; margin: 0 0 14px; } .plain li { margin-bottom: 6px; }
 .notice { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 14px 18px; margin: 0 0 18px; max-width: 76ch; } .notice p:last-child { margin: 0; }
 .warning { border-color: var(--record); } .warning strong { color: var(--record); }
