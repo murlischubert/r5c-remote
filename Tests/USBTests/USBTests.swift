@@ -471,3 +471,18 @@ private let eosEntries = [
     let missing = SettingCatalog.named.filter { SettingHelp.text(for: SettingKey(rawValue: $0)) == nil }
     #expect(missing.isEmpty, "\(missing)")
 }
+
+/// One click is one photo. Once the button was pressed, the app never releases again for the same photo, whatever the camera says.
+@Test func theReleaseIsNeverPressedTwice() {
+    let file = CapturedFile(folder: "/", name: "IMG_0001.CR3")
+    for before in [nil, true, false] as [Bool?] {
+        #expect(GPhotoSession.keepsFocus(after: .photo(file), before: before) == true)
+        // Something came that could not be read: probably the photo. That says nothing against the button.
+        #expect(GPhotoSession.keepsFocus(after: .silence(isGarbled: true), before: before) == before)
+    }
+    // A camera that does not react at all gets the usual release for the next photo, but not one that has done it before.
+    #expect(GPhotoSession.keepsFocus(after: .silence(isGarbled: false), before: nil) == false && GPhotoSession.keepsFocus(after: .silence(isGarbled: false), before: true) == true)
+    #expect(GPhotoSession.keepsFocus(after: .refused, before: nil) == false && GPhotoSession.keepsFocus(after: .refused, before: true) == true)
+    // Only a refusal leaves the shutter closed for certain, so only then another way of releasing is allowed.
+    #expect([GPhotoSession.ButtonResult.photo(file), .refused, .silence(isGarbled: true), .silence(isGarbled: false)].map(\.allowsAnotherRelease) == [false, true, false, false])
+}

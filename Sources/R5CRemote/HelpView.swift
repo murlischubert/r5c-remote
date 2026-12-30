@@ -4,11 +4,13 @@ import WebKit
 /// Shows the same pages as the project website, from the copy inside the app.
 struct HelpView: View {
     var topic: HelpTopic?
+    /// Another number is another question, also for the same topic.
+    var request = 0
     var folder = Bundle.main.resourceURL?.appending(path: "docs")
 
     var body: some View {
         if let folder, FileManager.default.fileExists(atPath: folder.appending(path: "help/index.html").path) {
-            HelpPage(folder: folder, topic: topic)
+            HelpPage(folder: folder, topic: topic, request: request)
         } else {
             ContentUnavailableView("Help Not Included", systemImage: "questionmark.circle", description: Text("Build the app with scripts/build-app.sh to include the help pages."))
         }
@@ -18,6 +20,7 @@ struct HelpView: View {
 private struct HelpPage: NSViewRepresentable {
     let folder: URL
     let topic: HelpTopic?
+    let request: Int
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -34,11 +37,11 @@ private struct HelpPage: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
-        if context.coordinator.topic != topic { show(in: view, coordinator: context.coordinator) }
+        if context.coordinator.topic != topic || context.coordinator.request != request { show(in: view, coordinator: context.coordinator) }
     }
 
     private func show(in view: WKWebView, coordinator: Coordinator) {
-        coordinator.topic = topic
+        (coordinator.topic, coordinator.request) = (topic, request)
         let page = folder.appending(path: "help/index.html")
         let target = topic.flatMap { URL(string: page.absoluteString + "#" + $0.rawValue) } ?? page
         view.loadFileURL(target, allowingReadAccessTo: folder)
@@ -46,6 +49,7 @@ private struct HelpPage: NSViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var topic: HelpTopic?
+        var request = 0
 
         /// A page that was loaded before its window had a size has jumped to the wrong place. So it jumps again,
         /// also when the window gets its size a moment later, but not after somebody has begun to read.

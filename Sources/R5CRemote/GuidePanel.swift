@@ -135,7 +135,7 @@ private struct StepContent: View {
         case .focus:
             if workflow == .film { SwitchRow("Show the original", info: "Shows the live view as the camera sees it, because grain is easier to judge on the negative itself.", isOn: Binding(get: { model.film.showsOriginal }, set: { model.film.showsOriginal = $0 })) }
             FocusStep(model: model)
-        case .measure: measure
+        case .measure: MeasureStep(model: model, workflow: workflow)
         case .look: LookStep(model: model)
         case .sound: SoundStep(model: model)
         case .output: OutputStep(model: model)
@@ -173,7 +173,21 @@ private struct StepContent: View {
         }
     }
 
-    @ViewBuilder private var measure: some View {
+    @ViewBuilder private var result: some View {
+        switch workflow {
+        case .timeLapse, .stopMotion: MovieStep(model: model)
+        case .film: FilmResult(model: model)
+        default: MergeStep(model: model)
+        }
+    }
+}
+
+/// On its own, because its switches change the options that many views depend on.
+private struct MeasureStep: View {
+    @Bindable var model: AppModel
+    let workflow: Workflow
+
+    var body: some View {
         if workflow == .film {
             FilmBaseReading(model: model)
         } else {
@@ -192,14 +206,6 @@ private struct StepContent: View {
                 FalseColorLegend(options: model.shownOptions)
             }
             SwitchRow("Highlight zebra", info: "Dark stripes over everything above \(Int(model.options.zebraThreshold))% of the signal.", isOn: $model.options.zebra)
-        }
-    }
-
-    @ViewBuilder private var result: some View {
-        switch workflow {
-        case .timeLapse, .stopMotion: MovieStep(model: model)
-        case .film: FilmResult(model: model)
-        default: MergeStep(model: model)
         }
     }
 }
@@ -319,7 +325,8 @@ private struct TimeLapseStep: View {
                 Picker("Frames per second", selection: $model.workflowSettings.timeLapse.framesPerSecond) { ForEach([24, 25, 30, 50, 60], id: \.self) { Text("\($0) fps").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
             }
         }
-        .onChange(of: model.workflowSettings.timeLapse) { model.planTimeLapse() }
+        // The other choices say nothing about the number of photos, so numbers that somebody has typed stay.
+        .onChange(of: [lapse.eventMinutes, lapse.movieSeconds, Double(lapse.framesPerSecond)]) { model.planTimeLapse() }
         VStack(spacing: 6) {
             fact("Photos", "\(model.plan.seriesFrames)")
             fact("One every", AppModel.length(model.plan.intervalSeconds))
@@ -392,9 +399,11 @@ private struct MacroStep: View {
     var body: some View {
         FocusRangeControls(model: model)
         let macro = model.workflowSettings.macro, aperture = model.setting(.aperture).flatMap { Double($0.value) } ?? 5.6
+        // On a row that is always there, so that no change is missed while a number is typed.
         Row(label: "Scale", info: "Size on the sensor to real size, as written on macro lenses. At 1:1, something 36 mm wide fills the picture; at 1:2 it is 72 mm.") {
             Picker("Scale", selection: $model.workflowSettings.macro.magnification) { ForEach(Self.sizes, id: \.value) { Text($0.name).tag($0.value) } }.labelsHidden().controlSize(.small).fixedSize()
         }
+        .onChange(of: model.workflowSettings.macro) { model.followPlan() }
         NumberField(label: "Depth of the subject (mm)", value: $model.workflowSettings.macro.depth, format: .number.locale(Self.english), info: "From the nearest to the farthest point that has to be sharp, in millimeters.")
         if let sharp = macro.depthOfField(aperture: aperture), let photos = model.stackPhotos {
             let one = sharp.formatted(.number.precision(.significantDigits(2)).locale(Self.english))
@@ -407,7 +416,6 @@ private struct MacroStep: View {
                 if model.plan.focusFrames != photos.possible { Button("Use \(photos.possible) Photos Instead of \(model.plan.focusFrames)") { model.workflowSettings.plannedFrames = photos.possible; model.plan.focusFrames = photos.possible }.buttonStyle(FlatButtonStyle()) }
             }
             .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.window, in: .rect(cornerRadius: 5))
-            .onChange(of: model.workflowSettings.macro) { model.followPlan() }
         }
         Button { showsMore.toggle() } label: { Label(showsMore ? "Fewer options" : "More options", systemImage: showsMore ? "chevron.up" : "chevron.down").font(Theme.label).foregroundStyle(Theme.dim).contentShape(.rect) }.buttonStyle(.plain)
         if showsMore { FocusStackControls(model: model) } else { AdviceNotes(model: model, advice: model.advice(.focusBracket)) }
@@ -513,7 +521,7 @@ private struct SuggestedRow: View {
             }
         }
         .help(check.map { $0.state == .kept ? "Kept on purpose. Common practice: \($0.target). \($0.reason)" : $0.state == .fits ? $0.reason : "" } ?? "")
-        .accessibilityElement(children: .contain).accessibilityHint(check.map { $0.state == .differs ? "Suggestion: \($0.target). \($0.reason)" : "Fits this job" } ?? "")
+        .accessibilityElement(children: .contain).accessibilityHint(check.map { $0.state == .differs ? "Suggestion: \($0.target). \($0.reason)" : $0.state == .kept ? "Kept on purpose. Common practice: \($0.target)" : "Fits this job" } ?? "")
     }
 
     @ViewBuilder private var marker: some View {
@@ -778,11 +786,15 @@ private struct ShootStep: View {
     }
 }
 
-private struct KeepFocusRow: View {
+struct KeepFocusRow: View {
     @Bindable var model: AppModel
 
     var body: some View {
         SwitchRow("Keep the focus", info: "Photos that belong together are taken without autofocus: from the second one on, and for stars from the first. The focus buttons still work. Switch it off if the subject moves nearer or farther.", isOn: $model.workflowSettings.keepsFocus)
+        if model.workflowSettings.keepsFocus, model.workflow == .film || model.workflow == .stopMotion, model.hasFocused || model.focusesNext || model.animationFrames > 0 {
+            Button(model.focusesNext ? "The Next Photo Focuses" : "Focus Again with the Next Photo") { model.focusesNext.toggle() }.buttonStyle(FlatButtonStyle())
+                .help("For another roll of film, or after the camera was moved. The photos after it keep the new focus.")
+        }
     }
 }
 
@@ -797,7 +809,7 @@ private struct AnimationControls: View {
             Button("Reject Last Frame") { model.rejectLastFrame() }.buttonStyle(FlatButtonStyle()).disabled(model.animationFrames == 0).help("Marks the last frame as rejected, so the movie goes on without it. The photo stays.")
         }
         // Going back and forth between the two shows a movement better than any mixture.
-        HoldButton(isEnabled: model.hasOverlay, delay: .zero, tap: {}, press: { model.peeksAtOverlay = true }, release: { model.peeksAtOverlay = false }) { isPressed in
+        HoldButton(isEnabled: model.hasOverlay && model.overlaySource == .lastPhoto, delay: .zero, tap: {}, press: { model.peeksAtOverlay = true }, release: { model.peeksAtOverlay = false }) { isPressed in
             Text("Hold to See the Last Frame").font(Theme.label).foregroundStyle(Theme.text).frame(maxWidth: .infinity).frame(height: 24)
                 .background(Theme.raised, in: .rect(cornerRadius: 4)).brightness(isPressed ? 0.15 : 0).contentShape(.rect)
         }
@@ -809,6 +821,7 @@ private struct AnimationControls: View {
         Row(label: "So far") { Text("\(model.animationFrames) frames · \(AppModel.duration(Double(model.animationFrames) / Double(max(1, model.plan.movie.framesPerSecond))))").font(Theme.value).foregroundStyle(Theme.text) }
         Button("Begin a New Movie") {
             model.animation = nil
+            model.hasFocused = false
             model.refreshOverlay()
         }
         .buttonStyle(FlatButtonStyle()).disabled(model.animationFrames == 0)
@@ -942,7 +955,8 @@ private struct FilmResult: View {
         Button("Open the Film Tool") { model.tool = .film }.buttonStyle(FlatButtonStyle(prominent: true))
         Note("Tone, color, crop and recipes for the photo in the viewer. Mark the others with ⇧ or ⌘ and click Apply to Marked.")
         let films = model.session.groups.flatMap(\.shots).filter { $0.lead.film != nil && $0.lead.url != nil }
-        let marked = films.filter { model.chosen.contains($0.id) }, count = marked.count > 1 ? marked.count : films.count
+        // Asked once: it goes through all photos itself.
+        let chosen = model.chosen, marked = films.filter { chosen.contains($0.id) }, count = marked.count > 1 ? marked.count : films.count
         Button("Save \(count) Positive\(count == 1 ? "" : "s")") { model.saveFilm(Set((marked.count > 1 ? marked : films).map(\.id))) }.buttonStyle(FlatButtonStyle()).disabled(count == 0)
         Note("As \(model.film.settings.export.format.rawValue), next to the originals. The Film tool has more choices.")
     }

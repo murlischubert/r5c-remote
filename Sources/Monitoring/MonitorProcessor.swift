@@ -74,7 +74,7 @@ public final class MonitorProcessor: @unchecked Sendable {
         CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
         let uint = MemoryLayout<UInt32>.stride
         guard let cache,
-              let histogram = device.makeBuffer(length: 4 * ScopeData.levels * uint, options: .storageModeShared),
+              let histogram = device.makeBuffer(length: 5 * ScopeData.levels * uint, options: .storageModeShared),
               let waveform = device.makeBuffer(length: 4 * Self.maxWaveformColumns * ScopeData.waveformRows * uint, options: .storageModeShared),
               let vectorscope = device.makeBuffer(length: ScopeData.vectorscopeSize * ScopeData.vectorscopeSize * uint, options: .storageModeShared)
         else { throw MonitorError.gpu("out of memory") }
@@ -173,7 +173,8 @@ public final class MonitorProcessor: @unchecked Sendable {
             CVMetalTextureCacheFlush(textureCache, 0)
         }
         if let error = commands.error { throw MonitorError.gpu(error.localizedDescription) }
-        let scopes = ScopeData(histogram: Self.copy(histogram, count: 4 * ScopeData.levels),
+        let counts = Self.copy(histogram, count: 5 * ScopeData.levels)
+        let scopes = ScopeData(histogram: Array(counts.prefix(4 * ScopeData.levels)), signal: Array(counts.suffix(ScopeData.levels)),
                                waveform: Self.copy(waveform, count: 4 * columns * ScopeData.waveformRows), waveformColumns: columns,
                                vectorscope: Self.copy(vectorscope, count: ScopeData.vectorscopeSize * ScopeData.vectorscopeSize))
         return MonitorResult(texture: target, clean: clean, scopes: scopes, vectorSpace: flags & 256 != 0 || film != nil ? .bt709 : options.space)

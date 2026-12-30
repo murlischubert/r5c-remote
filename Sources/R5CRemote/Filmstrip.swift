@@ -459,32 +459,39 @@ struct RatingItems: View {
 
 /// Arrow keys, 1 to 5 for stars, 0 to clear, X to reject and backspace to delete, as in other photo apps. Only works after clicking on a photo,
 /// so it never gets in the way of typing.
-private struct PhotoKeys: ViewModifier {
+struct PhotoKeys: ViewModifier {
     let model: AppModel
+    /// In the viewer, the keys only count for the photo that can be seen, and not for one that was marked before while the live picture is shown.
+    var isViewer = false
+
+    private var counts: Bool {
+        guard isViewer else { return true }
+        return if case .item = model.viewing { true } else { model.isShowingMovie }
+    }
 
     func body(content: Content) -> some View {
         content.focusable().focusEffectDisabled()
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
-                guard press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
+                guard counts, press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
                 model.selectNeighbor(press.key == .leftArrow ? -1 : 1, extends: press.modifiers.contains(.shift))
                 return .handled
             }
             .onKeyPress(.return) {
-                guard let shot = model.selectedShot else { return .ignored }
+                guard !isViewer, let shot = model.selectedShot else { return .ignored }
                 model.open(shot)
                 return .handled
             }
             .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
-                guard !model.chosen.isEmpty, press.modifiers.isEmpty else { return .ignored }
+                guard counts, !model.chosen.isEmpty, press.modifiers.isEmpty else { return .ignored }
                 model.askToDelete(model.chosen)
                 return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "012345xX"), phases: .down) { press in
-                guard model.selection != nil, press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
+                guard counts, model.selection != nil, press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
                 model.rate(Int(press.characters) ?? -1)
                 return .handled
             }
-            .onCommand(#selector(NSResponder.selectAll(_:))) { model.markAll() }
+            .onCommand(#selector(NSResponder.selectAll(_:)), perform: counts ? { model.markAll() } : nil)
     }
 }
 

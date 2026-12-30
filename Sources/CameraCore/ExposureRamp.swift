@@ -48,16 +48,17 @@ public struct ExposureRamp: Equatable, Sendable {
               let seconds = ShutterSpeed.seconds(shutter.value), let sensitivity = Double(iso.value), scene.count >= 3 else { return nil }
         let now = scene.sorted()[scene.count / 2], expected = now + Self.stops(seconds: seconds, iso: sensitivity)
         let wanted = reference + min(1.5, max(-1.5, Self.share * (now - firstScene)))
-        if wanted - expected > Self.tolerance {
-            return Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 > seconds * 1.05 && $0 <= longest * 1.02 }
-                ?? Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 > sensitivity && $0 <= highestISO }
+        let missing = wanted - expected
+        guard abs(missing) > Self.tolerance else { return nil }
+        // Cameras can be set to whole steps. One that goes further than what is missing would have to be taken back at once, and the movie would flicker.
+        func helps(_ step: Double) -> Bool { abs(missing - step) < abs(missing) - 0.05 }
+        if missing > 0 {
+            return Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 > seconds * 1.05 && $0 <= longest * 1.02 && helps(log2($0 / seconds)) }
+                ?? Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 > sensitivity && $0 <= highestISO && helps(log2($0 / sensitivity)) }
         }
-        if expected - wanted > Self.tolerance {
-            // The way back is the other way round: noise first.
-            return Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 < sensitivity && $0 >= 100 }
-                ?? Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 < seconds * 0.95 }
-        }
-        return nil
+        // The way back is the other way round: noise first.
+        return Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 < sensitivity && $0 >= 100 && helps(log2($0 / sensitivity)) }
+            ?? Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 < seconds * 0.95 && (sensitivity <= 100 || !iso.choices.contains { Double($0).map { $0 < sensitivity && $0 >= 100 } ?? false }) && helps(log2($0 / seconds)) }
     }
 
     /// The nearest value that fits. Never more than one step, so that the movie has no jumps.

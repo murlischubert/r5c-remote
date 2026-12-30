@@ -201,7 +201,7 @@ private struct ExposurePanel: View {
             SwitchRow("Show zebra", info: "Stripes over everything brighter than the threshold, measured on the signal before any LUT.", isOn: $model.options.zebra)
             SliderRow(label: "Threshold", value: $model.options.zebraThreshold, range: 50...100, standard: 95, info: "Signal level from which the zebra shows, in percent of the signal from black (0%) to white (100%). 95% warns just before white clips; around 70% marks bright skin.") { "\(Int($0))%" }
             SwitchRow("Second zebra for skin", info: "Light stripes over everything within 5% of a level, leaning to the other side. The R5 C has the same second zebra.", isOn: $model.options.zebraBand)
-            SliderRow(label: "Level", value: $model.options.zebraBandLevel, range: 20...95, standard: model.skinLevel, info: "In percent of the signal. Bright skin is about one stop above middle grey: near 70% in Rec.709 and 43% in Canon Log 3. Double-click the label for the level that fits your gamma.") { "\(Int($0))%" }
+            SliderRow(label: "Level", value: $model.options.zebraBandLevel, range: 20...95, standard: model.skinLevel, info: "In percent of the signal. Bright skin is about one stop above middle grey: near 60% in Rec.709 and 43% in Canon Log 3. Double-click the label for the level that fits your gamma.") { "\(Int($0))%" }
                 .disabled(!model.options.zebraBand)
         }
         ToolSection(title: "Focus Peaking") {

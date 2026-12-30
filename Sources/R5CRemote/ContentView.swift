@@ -24,16 +24,20 @@ struct ContentView: View {
                     ToolSidebar(model: model)
                     Rectangle().fill(Theme.line).frame(width: 1)
                 }
-                VStack(spacing: 0) {
-                    switch model.workspace {
-                    case .viewer: ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .grid: GridPane(model: model)
-                    case .series: SeriesPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                GeometryReader { area in
+                    VStack(spacing: 0) {
+                        switch model.workspace {
+                        case .viewer: ViewerPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        case .grid: GridPane(model: model)
+                        case .series: SeriesPane(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        Hairline()
+                        TransportBar(model: model)
+                        if model.showsFilmstrip { Filmstrip(model: model) }
+                        // Scopes that were made tall in a large window leave room for the picture in a small one.
+                        if model.showsScopes { ScopesArea(model: model, limit: area.size.height - 56 - (!model.showsFilmstrip ? 0 : model.workspace == .grid ? 29 : 164) - 170) }
                     }
-                    Hairline()
-                    TransportBar(model: model)
-                    if model.showsFilmstrip { Filmstrip(model: model) }
-                    if model.showsScopes { ScopesArea(model: model) }
+                    .frame(width: area.size.width, height: area.size.height)
                 }
             } }
             Hairline()
@@ -93,7 +97,7 @@ struct ContentView: View {
             if request.results > 0 { Button("Delete Photos, Keep Merged Results") { model.confirm(request, keepingResults: true) } }
             Button("Cancel", role: .cancel) {}
         } message: { request in
-            Text("\(request.files) file\(request.files == 1 ? "" : "s") on this Mac, \(request.bytes.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US")))). You can undo this with ⌘Z. Photos on the camera's card are not touched.")
+            Text("\(request.files) file\(request.files == 1 ? "" : "s") on this Mac\(request.bytes.map { ", " + $0.formatted(.byteCount(style: .file).locale(Locale(identifier: "en_US"))) } ?? ""). You can undo this with ⌘Z. Photos on the camera's card are not touched.")
         }
         .dialogSuppressionToggle("Delete single photos without asking", isSuppressed: $model.deletesWithoutAsking)
         .onAppear {
@@ -111,7 +115,7 @@ struct ContentView: View {
 }
 
 /// Connections on the left, exposure read-outs in the middle, power and time on the right.
-private struct TopBar: View {
+struct TopBar: View {
     let model: AppModel
 
     var body: some View {
@@ -139,10 +143,7 @@ private struct TopBar: View {
                 }
                 Spacer()
                 if let start = model.recordingStart ?? model.macRecordingStart {
-                    TimelineView(.periodic(from: start, by: 1)) { timeline in
-                        Text(Duration.seconds(max(0, timeline.date.timeIntervalSince(start))), format: .time(pattern: .hourMinuteSecond(padHourToLength: 2)))
-                            .font(.system(size: 17, weight: .medium).monospacedDigit()).foregroundStyle(Theme.record)
-                    }
+                    RecordingClock(start: start)
                 }
                 if let update = model.availableUpdate {
                     // A note, not a question: it must never interrupt a shoot.
@@ -238,7 +239,19 @@ extension AppModel {
     }
 }
 
-private struct StatusBar: View {
+/// How long the recording has been running.
+private struct RecordingClock: View {
+    let start: Date
+    private static let font = Font.system(size: 17, weight: .medium).monospacedDigit()
+
+    var body: some View {
+        Ticker(from: start, every: 1) { now in
+            Text(Duration.seconds(max(0, now.timeIntervalSince(start))), format: .time(pattern: .hourMinuteSecond(padHourToLength: 2))).font(Self.font).foregroundStyle(Theme.record)
+        }
+    }
+}
+
+struct StatusBar: View {
     let model: AppModel
 
     private var signal: String {

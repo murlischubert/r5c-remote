@@ -196,7 +196,7 @@ final class SessionStore {
         item.isFromDisk = kind != .photo && series != nil && !items.contains { $0.series == series && !$0.isFromDisk }
         items.insert(item, at: item.isFromDisk ? items.firstIndex(where: \.isFromDisk) ?? items.count : 0)
         record(item)
-        if isWaitingForToday, !item.isFromDisk, series == nil || series != pinned { open(.today) }
+        if isWaitingForToday, !item.isFromDisk, series == nil || series != pinned || !items.contains(where: { $0.series == series && $0.isFromDisk }) { open(.today) }
         return item.id
     }
 
@@ -499,7 +499,20 @@ final class SessionStore {
     func rate(shot id: UUID, _ rating: Int) { rate([id], rating) }
 
     func rate(_ shots: Set<UUID>, _ rating: Int) {
+        // A star changes no order, and without a filter also not what is shown. So with thousands of photos, only the ones concerned are put in again.
+        let before = filter == .all ? sorted : nil
         change(shots) { $0.rating = rating }
+        guard let before, !shots.isEmpty else { return }
+        let new = Dictionary(items.lazy.filter { shots.contains($0.shot) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func updated(_ shot: Shot) -> Shot { shots.contains(shot.id) ? Shot(id: shot.id, lead: new[shot.lead.id] ?? shot.lead, items: shot.items.map { new[$0.id] ?? $0 }) : shot }
+        func updated(_ groups: [ShotGroup]) -> [ShotGroup] {
+            var groups = groups
+            for index in groups.indices where groups[index].shots.contains(where: { shots.contains($0.id) }) {
+                groups[index] = ShotGroup(id: groups[index].id, series: groups[index].series, shots: groups[index].shots.map(updated), day: groups[index].day)
+            }
+            return groups
+        }
+        sorted = (updated(before.groups), updated(before.sections))
     }
 
     /// Turns photos by a quarter, clockwise with `turns` 1 and back with -1. RAW files get an XMP file for other programs.
@@ -634,6 +647,9 @@ final class SessionStore {
     }
 
     /// The files of some photos on this Mac, with the XMP files and the measured light that belong to them.
+    /// The same for one photo, without searching the whole list for it.
+    func files(of shot: Shot) -> [URL] { shot.items.compactMap(\.url).flatMap { [$0] + Self.companions(of: $0) } }
+
     func files(of shots: Set<UUID>) -> [URL] { items.filter { shots.contains($0.shot) }.compactMap(\.url).flatMap { [$0] + Self.companions(of: $0) } }
 
     private nonisolated static func companions(of url: URL) -> [URL] {

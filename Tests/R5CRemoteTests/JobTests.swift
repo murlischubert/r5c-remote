@@ -453,6 +453,58 @@ struct JobTests {
         model.session.filter = .all
     }
 
+    // MARK: - Speed
+
+    /// Version 0.8.0 compared every photo with all others whenever the menu bar was built, so a click on a scope took half a second with 3000 photos.
+    @Test func manyPhotosDoNotSlowTheWindowDown() {
+        func fill(_ count: Int) {
+            var series = model.session.begin(.burst)
+            for index in 0..<count {
+                if index % 20 == 0 { series = model.session.begin(.burst) }
+                _ = model.session.add(.photo, name: "IMG_\(index).CR3", detail: "", series: index % 3 == 0 ? nil : series, state: .onMac(root.appending(path: "IMG_\(index).CR3")))
+            }
+        }
+        fill(4000)
+        _ = model.session.groups
+        /// The middle of five attempts, so that a busy Mac does not decide.
+        func time(_ body: () -> Void) -> Duration { (0..<5).map { _ in ContinuousClock().measure(body) }.sorted()[2] }
+        // Everything the menu bar and the guide ask for with every change. Comparing all with all would take many seconds here.
+        for marks in [false, true] {
+            if marks { model.markAll() }
+            #expect(time { _ = (model.hasDeliverable, model.hasChosenFilm, model.chosen, model.rejected, model.selectedSeries) } < .milliseconds(150), "menu bar, marked \(marks)")
+            #expect(time { _ = (model.deliverable, model.deliversStars) } < .milliseconds(200), "delivering, marked \(marks)")
+        }
+        #expect(model.deliverable.count == 4000 && model.hasDeliverable && !model.hasChosenFilm)
+        model.begin(.interview)
+        #expect(time { for step in Workflow.interview.steps { _ = model.state(of: step) } } < .milliseconds(150))
+        model.begin(.studio)
+        #expect(time { for step in Workflow.studio.steps { _ = model.state(of: step) } } < .milliseconds(150))
+    }
+
+    /// The guide, the bar below the picture and the menus read `options`. A click on a scope must not lay them out again.
+    @Test func theScopesHaveSettingsOfTheirOwn() throws {
+        final class Flag: @unchecked Sendable { var isRaised = false }
+        func touches(_ change: () -> Void) -> Bool {
+            let flag = Flag()
+            withObservationTracking { _ = (model.options, model.shownOptions, Aid.allCases.map { model.binding($0).wrappedValue }, model.checks, Workflow.interview.steps.map(model.state)) } onChange: { flag.isRaised = true }
+            change()
+            return flag.isRaised
+        }
+        model.begin(.interview)
+        #expect(!touches { model.measuring.enlarge() } && !touches { model.measuring.vectorRange = .middle } && !touches { model.measuring.vectorAfterLUT = false } && !touches { model.scopeSettings.showsSkinLine.toggle() })
+        #expect(touches { model.options.zebra.toggle() })
+        // They still reach the measurement, and survive the next start.
+        #expect(model.measuring.applied(to: model.options).vectorZoom == 2 && model.measuring.applied(to: model.options).zebra == model.options.zebra)
+        #expect(try AppModel(defaults: defaults).measuring == model.measuring)
+        // Version 0.8.0 kept them with the other options, and 0.7.0 had none.
+        let old = try temporaryDefaults()
+        old.set(try JSONEncoder().encode(AnalysisOptions(vectorZoom: 4, vectorRange: .shadows, vectorAfterLUT: false, waveformAfterLUT: true)), forKey: "analysis")
+        let migrated = try AppModel(defaults: old).measuring
+        #expect(migrated.vectorZoom == 4 && migrated.vectorRange == .shadows && !migrated.vectorAfterLUT && migrated.waveformAfterLUT)
+        #expect(try AppModel(defaults: temporaryDefaults()).measuring == ScopeMeasuring())
+        #expect(try JSONDecoder().decode(ScopeMeasuring.self, from: Data(#"{"vectorZoom":0}"#.utf8)).vectorZoom == 1)
+    }
+
     // MARK: - Window
 
     @Test func aRunningClipAlwaysHasItsButton() async throws {

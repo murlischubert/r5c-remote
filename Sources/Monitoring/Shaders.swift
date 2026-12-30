@@ -78,6 +78,8 @@ enum Shaders {
             uint3 seen = codes(float4(saturate(color), 1));
             int3 r = int3(seen);
             uint seenLuma = uint((p.resultLuma.r * r.r + p.resultLuma.g * r.g + p.resultLuma.b * r.b) >> 8);
+            // The brightness of the signal is always counted, whatever the scopes show: it decides what is clipped.
+            atomic_fetch_add_explicit(&histogram[4 * 256 + l], 1, memory_order_relaxed);
             uint4 levels = p.flags & kWaveResult ? uint4(seenLuma, seen) : uint4(l, v);
             for (uint channel = 0; channel < 4; channel++) {
                 uint level = levels[channel];

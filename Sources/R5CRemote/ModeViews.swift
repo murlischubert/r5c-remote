@@ -27,7 +27,7 @@ struct ModeBar: View {
             WorkflowMenu(model: model)
             if !model.showsHome { hint.layoutPriority(-1) }
             Spacer(minLength: 8)
-            if let status = model.cameraStatus { CameraReadout(status: status, project: model.project) }
+            if let status = model.cameraStatus { CameraReadout(model: model, status: status, hasTimecode: model.hasTimecode, project: model.project) }
         }
         .padding(.leading, 10).padding(.trailing, 16).frame(height: 34)
         .background { color.opacity(model.mode == nil ? 0.04 : 0.13).background(Theme.panel) }
@@ -104,9 +104,20 @@ struct WorkflowItems: View {
     }
 }
 
+/// On its own, because it runs. Everything around it only changes now and then.
+private struct TimecodeText: View {
+    let model: AppModel
+
+    var body: some View {
+        if let timecode = model.timecode { Text(timecode).font(.system(size: 14, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text).accessibilityLabel("Timecode \(timecode)") }
+    }
+}
+
 /// Like the top line of the camera's own display.
 private struct CameraReadout: View {
+    let model: AppModel
     let status: CameraStatus
+    let hasTimecode: Bool
     let project: ShootProject
 
     private var isRecording: Bool { status.recording == .recording }
@@ -119,7 +130,8 @@ private struct CameraReadout: View {
             }
             .foregroundStyle(isRecording ? .white : Theme.text)
             .padding(.horizontal, 8).frame(height: 18).background(isRecording ? Theme.record : Theme.raised, in: .rect(cornerRadius: 3))
-            if let timecode = status.timecode { Text(timecode).font(.system(size: 14, weight: .medium).monospacedDigit()).foregroundStyle(Theme.text).accessibilityLabel("Timecode \(timecode)") }
+            // The place is measured once, and the numbers run on top of it. Otherwise every frame number would lay out the whole window again.
+            if hasTimecode { Text("00:00:00:00").font(.system(size: 14, weight: .medium).monospacedDigit()).hidden().overlay { TimecodeText(model: model).fixedSize() } }
             Text("\(project.frameRate)P\(project.captureRate.map { " · \($0) fps" } ?? "") · \(project.curve.rawValue)").font(Theme.value).foregroundStyle(Theme.dim).help("From the project: \(project.picture.name). The camera does not report these values.")
             if let format = status.format { Text(format).font(Theme.value).foregroundStyle(Theme.dim) }
             ForEach(status.slots) { slot in

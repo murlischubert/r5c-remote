@@ -200,7 +200,8 @@ struct WorkflowTests {
         #expect(actions == [.photo, .burst, .stack, .bracket, .longExposure, .interval, .photo, .photo, .macRecording])
         model.begin(.night)
         model.workflowSettings.night = .trails
-        model.planNight()
+        // Another subject, as the guide does it.
+        model.planNight(isNew: true)
         #expect(model.primary == .interval && model.plan.drawsTrails && model.plan.exposureSeconds == 30)
         try await connect(.scene)
         for workflow in Workflow.video {

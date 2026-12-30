@@ -43,7 +43,7 @@ struct CommandPalette: View {
     var body: some View {
         let items = items
         ZStack(alignment: .top) {
-            Color.black.opacity(0.35).contentShape(.rect).onTapGesture { model.showsPalette = false }
+            Color.black.opacity(0.35).ignoresSafeArea().contentShape(.rect).onTapGesture { model.showsPalette = false }
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundStyle(Theme.dim)
@@ -148,16 +148,29 @@ extension AppModel {
             PaletteItem(title: activeLUT == nil ? "Turn LUT On" : "Turn LUT Off", place: "Monitor", symbol: Aid.lut.symbol, shortcut: "⌥⌘L", words: "look log pq hlg hdr") { [weak self] in self?.toggleLUT() },
             PaletteItem(title: "Overlay", place: "Monitor", symbol: Aid.overlay.symbol, shortcut: "⌥⌘G", words: "ghost onion skin layout last photo") { [weak self] in self?.showsOverlay.toggle() },
             PaletteItem(title: viewing == .live ? "Freeze Picture" : "Back to Live", place: "Monitor", symbol: Aid.freeze.symbol, shortcut: "⌘L", words: "pause", isEnabled: isLive || viewing != .live) { [weak self] in self?.toggleFreeze() },
-            PaletteItem(title: "Grab Still", place: "Monitor", symbol: Aid.still.symbol, shortcut: "⌘G", words: "screenshot reference", isEnabled: hasPicture) { [weak self] in self?.grabStill() },
+            PaletteItem(title: "Grab Still", place: "Monitor", symbol: Aid.still.symbol, shortcut: "⌘G", words: "screenshot reference", isEnabled: canGrabStill) { [weak self] in self?.grabStill() },
             PaletteItem(title: "Clean Output Window", place: "Monitor", symbol: "rectangle.on.rectangle", shortcut: "⌥⌘O", words: "second display stream obs client") { openWindow("output") },
             PaletteItem(title: "Vectorscope Zoom", place: "Scopes", symbol: "scope", words: "skin saturation 2x 4x") { [weak self] in self?.zoomVectorscope() },
             PaletteItem(title: "Scopes", place: "View", symbol: "waveform", shortcut: "⌥⌘S", words: "waveform parade vectorscope histogram pq hlg nits") { [weak self] in self?.showsScopes.toggle() },
             PaletteItem(title: "Filmstrip", place: "View", symbol: "film.stack", shortcut: "⌥⌘B", words: "photos browser") { [weak self] in self?.showsFilmstrip.toggle() },
             PaletteItem(title: "Picture Only", place: "View", symbol: "rectangle.inset.filled", shortcut: "⌘T", words: "hide panels tools full") { [weak self] in self?.togglePictureOnly() },
-            PaletteItem(title: "Deliver Photos…", place: "Photo", symbol: "square.and.arrow.up", shortcut: "⇧⌘S", words: "export hand over jpeg copy client", isEnabled: !deliverable.isEmpty) { [weak self] in self?.askForExport() },
+            PaletteItem(title: "Deliver Photos…", place: "Photo", symbol: "square.and.arrow.up", shortcut: "⇧⌘S", words: "export hand over jpeg copy client", isEnabled: hasDeliverable) { [weak self] in self?.askForExport() },
+            PaletteItem(title: "Delete Marked Photos…", place: "Photo", symbol: "trash", shortcut: "⌘⌫", words: "trash remove", isEnabled: !chosen.isEmpty) { [weak self] in if let self { askToDelete(chosen) } },
+            PaletteItem(title: "Delete Rejected Photos…", place: "Photo", symbol: "trash", words: "trash remove", isEnabled: !rejected.isEmpty) { [weak self] in if let self { askToDelete(rejected) } },
+            PaletteItem(title: "Rotate Left", place: "Photo", symbol: "rotate.left", shortcut: "⇧⌘[", words: "turn orientation", isEnabled: !chosen.isEmpty) { [weak self] in if let self { rotate(chosen, by: -1) } },
+            PaletteItem(title: "Rotate Right", place: "Photo", symbol: "rotate.right", shortcut: "⇧⌘]", words: "turn orientation", isEnabled: !chosen.isEmpty) { [weak self] in if let self { rotate(chosen, by: 1) } },
+            PaletteItem(title: "Develop as Film", place: "Photo", symbol: "film", words: "negative slide positive", isEnabled: !chosen.isEmpty) { [weak self] in if let self { setFilm(chosen, isFilm: true) } },
+            PaletteItem(title: "Save Positive", place: "Photo", symbol: "film", shortcut: "⌥⌘E", words: "negative slide export", isEnabled: hasChosenFilm) { [weak self] in if let self { saveFilm(chosen) } },
             PaletteItem(title: "Open Folder…", place: "File", symbol: "folder", shortcut: "⌘O", words: "browse card photos") { [weak self] in self?.chooseFolder() },
             PaletteItem(title: "Find Series by Capture Time", place: "Photo", symbol: "sparkle.magnifyingglass", words: "group bracket burst", isEnabled: !session.groups.isEmpty) { [weak self] in self?.findSeries() },
             PaletteItem(title: "Import LUTs…", place: "Monitor", symbol: "square.and.arrow.down", shortcut: "⇧⌘I", words: "cube") { [weak self] in self?.isImportingLUT = true },
+            PaletteItem(title: "Stop Series", place: "Series", symbol: "stop.fill", shortcut: "⌘.", words: "cancel end", isEnabled: isSequenceRunning) { [weak self] in self?.cancelSequence() },
+            PaletteItem(title: "Apply Suggested Settings", place: "Camera", symbol: "checkmark.circle", shortcut: "⇧⌘D", words: "suggestions all set", isEnabled: isIdle && !isRecording && !checks.allSatisfy(\.changes.isEmpty)) { [weak self] in self?.applyChecks() },
+            PaletteItem(title: "Reload Settings", place: "Camera", symbol: "arrow.clockwise", shortcut: "⇧⌘R", words: "refresh read", isEnabled: info != nil && isIdle) { [weak self] in self?.refreshSettings() },
+            PaletteItem(title: "Disconnect", place: "Connection", symbol: "eject", words: "camera off", isEnabled: connection != .none) { [weak self] in self?.select(connection: .none) },
+            PaletteItem(title: "Compare with Reference", place: "Monitor", symbol: Aid.compare.symbol, shortcut: "⌥⌘C", words: "wipe still", isEnabled: referenceName != nil) { [weak self] in self?.isComparing.toggle() },
+            PaletteItem(title: "Tools", place: "View", symbol: "sidebar.left", shortcut: "⌥⌘T", words: "panel guide hide") { [weak self] in self?.showsTools.toggle() },
+            PaletteItem(title: "Check for Updates…", place: "App", symbol: "arrow.down.circle", words: "new version") { [weak self] in self?.checkForUpdates(manually: true) },
             PaletteItem(title: "Save Connection Report…", place: "Camera", symbol: "doc.text", words: "log problem support", isEnabled: !connectionLog.isEmpty) { [weak self] in self?.askForReport() },
             PaletteItem(title: "How to Turn the Switch to PHOTO", place: "Camera", symbol: "camera", words: "power switch mode") { [weak self] in self?.modeGuide = .photo },
             PaletteItem(title: "How to Turn the Switch to VIDEO (Cinema)", place: "Camera", symbol: "video", words: "power switch mode cinema") { [weak self] in self?.modeGuide = .video },
@@ -174,7 +187,7 @@ extension AppModel {
 
     func toggleSpot() { spot = spot == nil ? CGPoint(x: 0.5, y: 0.5) : nil }
     func zoomVectorscope() {
-        options.vectorZoom = options.vectorZoom == 1 ? 2 : options.vectorZoom == 2 ? 4 : 1
+        measuring.enlarge()
         showsScopes = true
     }
 }

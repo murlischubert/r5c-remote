@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.1 – 2026-12-30
+
+Fixes from a review of 0.8.0.
+
+- **Fixed: clicks on the scopes could hang.** With thousands of photos in the folder, each click took half a second or more, because the menu bar compared every photo with all others. Zoom, range and LUT of the vectorscope now only draw the vectorscope again
+- **Fixed: a preset or Apply All could still be changing the camera while a series or a clip had already begun.** Photos and clips now wait until all settings are there
+- **Fixed: one photo is one release, always.** If the camera takes a photo without autofocus but does not announce it, the app no longer presses the release a second time
+- **Fixed: the color temperature could not be typed.** Every digit was corrected at once
+- **Less work for the Mac:** the clock during a recording, the timecode and the spot meter no longer lay out the whole window. The load of the main thread during a clip fell from 38% to 11%
+- **Following the light:** the exposure stays within an interval that was typed by hand, and does not flicker if the ISO of the camera only has whole steps
+- **Night:** your own number of photos, pause and delay stay when the camera reports something, for example its battery. Above 30 seconds in M, the app now says that BULB is needed
+- **Stop Motion:** a look at another workflow no longer ends the movie, the last frame shines through again after a restart, and the first frame of a new movie focuses. Frames are taken in single shooting, whatever drive mode is set
+- **Focus Again with the Next Photo:** for another roll of film, or after moving the camera
+- **Delivering:** one damaged file no longer stops the rest, and photos that were recorded on both cards are delivered once
+- **Plans:** the series settings of 0.7.0 are kept under All Tools, and no workflow inherits the plan of the one before. The speed of Slow Motion stays in Slow Motion, and the signal of a capture card stays in Monitor
+- **Review & Deliver:** arrows, stars and X work for a photo that is open in the viewer
+- **Movies in the viewer:** a double-click plays, and spot meter and Grab Still no longer measure the live picture behind the movie
+- **Clipped** is measured in the signal, also while the waveform shows the picture with its LUT
+- **Tall scopes** no longer push the picture and the status bar out of a small window
+- **⌘K** also finds deleting, rotating, disconnecting, updates and more
+
 ## 0.8.0 – 2026-12-29
 
 The app begins with the job.

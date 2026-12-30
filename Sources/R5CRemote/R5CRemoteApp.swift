@@ -65,7 +65,7 @@ struct R5CRemoteApp: App {
         .defaultSize(width: 1080, height: 760)
         .commandsRemoved()
 
-        Window("R5C Remote Help", id: "help") { HelpView(topic: try? model.get().helpTopic).frame(minWidth: 620, minHeight: 420).preferredColorScheme(.dark) }
+        Window("R5C Remote Help", id: "help") { HelpView(topic: try? model.get().helpTopic, request: (try? model.get().helpRequest) ?? 0).frame(minWidth: 620, minHeight: 420).preferredColorScheme(.dark) }
             .defaultSize(width: 980, height: 720)
             .commandsRemoved()
     }
@@ -84,7 +84,7 @@ private struct CleanOutput: View {
 
     /// Keeps the shape and orientation of the viewer, always fitted to the window.
     private var settings: ViewerSettings {
-        ViewerSettings(desqueeze: model.viewer.desqueeze, mirrored: model.viewer.mirrored, upsideDown: model.viewer.upsideDown)
+        ViewerSettings(desqueeze: model.viewer.desqueeze, mirrored: model.isLiveMirrored, upsideDown: model.viewer.upsideDown)
     }
 }
 
@@ -95,6 +95,7 @@ private enum ProjectLinks {
     static let newIssue = URL(string: "https://github.com/murlischubert/r5c-remote/issues/new/choose")!
 }
 
+/// Every menu is a view of its own. Otherwise any change of the app would build the whole menu bar again, with all lists of photos behind it.
 struct AppCommands: Commands {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -123,113 +124,164 @@ struct AppCommands: Commands {
             }
         }
         CommandMenu("Camera") {
-            Button("Take Photo") { model.capture() }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
-            Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording))
-            Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { model.toggleMacRecording() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
-            Divider()
-            Group {
-                Button("Focus Nearer") { model.driveFocus(.near, .medium) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-                Button("Focus Farther") { model.driveFocus(.far, .medium) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            }
-            .disabled(!model.has(.focusDrive) || !model.isIdle)
-            Divider()
-            Button("How to Switch to VIDEO (Cinema)…") { model.modeGuide = .video }
-            Button("How to Switch to PHOTO…") { model.modeGuide = .photo }
-            Button("Apply Suggested Settings") { model.applyChecks() }.keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(model.info?.mode != .video || model.isRecording || model.studioChecks.allSatisfy(\.changes.isEmpty))
-            Divider()
-            Button("Canon's Browser Remote Page") { if model.webAccess == nil { model.isConnectingNetwork = true } else { openWindow(id: "browser-remote") } }
-            Button("Save Connection Report…") { model.askForReport() }.disabled(model.connectionLog.isEmpty)
-            Divider()
-            Button("Reload Settings") { model.refreshSettings() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.info == nil || !model.isIdle)
-            Button("Disconnect") { model.select(connection: .none) }.disabled(model.connection == .none)
+            CameraItems(model: model)
         }
         CommandMenu("Workflow") {
-            Button("All Workflows") { model.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift])
-            Button("Next Step") { model.moveStep(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
-            Button("Previous Step") { model.moveStep(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
-            Button("Find a Function…") {
-                openWindow(id: "main")
-                model.showsPalette.toggle()
-            }.keyboardShortcut("k")
-            Divider()
-            WorkflowItems(model: model)
+            WorkflowMenuItems(model: model)
         }
         CommandMenu("Shooting") {
-            Group {
-                Button("Start Exposure Bracket") { model.startBracket() }.keyboardShortcut("e", modifiers: [.command, .shift])
-                Button("Start Focus Bracket") { model.startFocusStack() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive))
-                Button("Start Long Exposure") { model.startLongExposure() }.disabled(model.longExposure == nil)
-                Button("Start Interval Series") { model.startInterval() }.keyboardShortcut("i", modifiers: [.command, .option])
-            }
-            .disabled(!model.has(.stillCapture) || !model.isIdle)
-            Button("Stop Series") { model.cancelSequence() }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
-            Divider()
-            Button("Bracketing and Series Settings") {
-                model.showsHome = false
-                model.tool = .shooting
-            }
-            if let series = model.selectedSeries {
-                Divider()
-                ForEach(model.recipes(for: series), id: \.label) { item in
-                    Button(item.label) { model.merge(series.id, item.recipe) }.disabled(model.session.shots(of: series.id).count < 2)
-                }
-                Button("Make Movie…") { model.askForMovie(series.id) }.disabled(model.session.shots(of: series.id).count < 2)
-            }
+            ShootingItems(model: model)
         }
         CommandMenu("Photo") {
-            Button("Previous Photo") { model.selectNeighbor(-1) }.keyboardShortcut("[").disabled(model.session.groups.isEmpty)
-            Button("Next Photo") { model.selectNeighbor(1) }.keyboardShortcut("]").disabled(model.session.groups.isEmpty)
-            Button("Select All Photos") { model.markAll() }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(model.session.groups.isEmpty)
-            Divider()
-            PhotoActions(model: model, shots: model.chosen).disabled(model.chosen.isEmpty)
-            Button("Deliver Photos…") { model.askForExport() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(model.deliverable.isEmpty)
-            Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
-            Divider()
-            Button("Develop as Film") { model.setFilm(model.chosen, isFilm: true) }.disabled(model.chosen.isEmpty)
-            Button("Save Positive") { model.saveFilm(model.chosen) }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!model.chosen.contains { id in model.session.items.contains { $0.shot == id && $0.film != nil } })
-            Divider()
-            Button("Find Series by Capture Time") { model.findSeries() }.disabled(model.session.groups.isEmpty)
+            PhotoItems(model: model)
         }
         CommandGroup(replacing: .newItem) {
             Button("Open Folder…") { model.chooseFolder() }.keyboardShortcut("o")
         }
         CommandGroup(before: .toolbar) {
-            Picker("View", selection: $model.workspace) {
-                ForEach(Array(zip(Workspace.allCases, ["1", "2", "3"])), id: \.0) { item, key in
-                    Text(item.rawValue).tag(item).keyboardShortcut(KeyEquivalent(Character(key)), modifiers: [.command, .option])
-                }
-            }
-            .pickerStyle(.inline).labelsHidden()
-            Divider()
-            Toggle("Filmstrip", isOn: $model.showsFilmstrip).keyboardShortcut("b", modifiers: [.command, .option])
-            Toggle("Scopes", isOn: $model.showsScopes).keyboardShortcut("s", modifiers: [.command, .option])
-            Toggle("Tools", isOn: $model.showsTools).keyboardShortcut("t", modifiers: [.command, .option])
-            Button("Picture Only") { model.togglePictureOnly() }.keyboardShortcut("t")
-            Divider()
-            Picker("Filter", selection: Binding(get: { model.session.filter }, set: { model.session.filter = $0 })) { ForEach(ShotFilter.allCases, id: \.self) { Text($0.label).tag($0) } }
-            Divider()
-            Button("Zoom to Fit") { model.viewer.zoom = .fit }.keyboardShortcut("0")
-            Button("Zoom 1:1") { model.viewer.zoom = .full }.keyboardShortcut("1")
-            Button("Zoom 2:1") { model.viewer.zoom = .double }.keyboardShortcut("2")
-            Divider()
+            ViewItems(model: model)
         }
         CommandMenu("Monitor") {
-            Toggle("Zebra", isOn: $model.options.zebra).keyboardShortcut("z", modifiers: [.command, .option])
-            Toggle("Focus Peaking", isOn: $model.options.peaking).keyboardShortcut("p", modifiers: [.command, .option])
-            Toggle("False Color", isOn: $model.options.falseColor).keyboardShortcut("f", modifiers: [.command, .option])
-            Toggle("Skin Zebra", isOn: $model.options.zebraBand)
-            Toggle("Spot Meter", isOn: model.binding(.spot)).keyboardShortcut("x", modifiers: [.command, .option])
-            Toggle("Overlay", isOn: $model.showsOverlay).keyboardShortcut("g", modifiers: [.command, .option])
-            Divider()
-            Button(model.viewing == .live ? "Freeze Picture" : "Back to Live") { model.toggleFreeze() }.keyboardShortcut("l").disabled(!model.isLive && model.viewing == .live)
-            Button("Grab Still") { model.grabStill() }.keyboardShortcut("g").disabled(!model.hasPicture)
-            Toggle("Compare with Reference", isOn: $model.isComparing).keyboardShortcut("c", modifiers: [.command, .option]).disabled(model.referenceName == nil)
-            Divider()
-            Button("Clean Output Window") { openWindow(id: "output") }.keyboardShortcut("o", modifiers: [.command, .option])
-            Divider()
-            Button(model.activeLUT == nil ? "Turn LUT On" : "Turn LUT Off") { model.toggleLUT() }.keyboardShortcut("l", modifiers: [.command, .option])
-            Button("Import LUTs…") { model.isImportingLUT = true }.keyboardShortcut("i", modifiers: [.command, .shift])
+            MonitorItems(model: model)
         }
+    }
+}
+
+private struct CameraItems: View {
+    @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Take Photo") { model.capture() }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
+        Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording))
+        Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { model.toggleMacRecording() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
+        Divider()
+        Group {
+            Button("Focus Nearer") { model.driveFocus(.near, .medium) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Button("Focus Farther") { model.driveFocus(.far, .medium) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+        }
+        .disabled(!model.has(.focusDrive) || !model.isIdle)
+        Divider()
+        Button("How to Switch to VIDEO (Cinema)…") { model.modeGuide = .video }
+        Button("How to Switch to PHOTO…") { model.modeGuide = .photo }
+        Button("Apply Suggested Settings") { model.applyChecks() }.keyboardShortcut("d", modifiers: [.command, .shift])
+            .disabled(!model.isIdle || model.isRecording || model.checks.allSatisfy(\.changes.isEmpty))
+        Divider()
+        Button("Canon's Browser Remote Page") { if model.webAccess == nil { model.isConnectingNetwork = true } else { openWindow(id: "browser-remote") } }
+        Button("Save Connection Report…") { model.askForReport() }.disabled(model.connectionLog.isEmpty)
+        Divider()
+        Button("Reload Settings") { model.refreshSettings() }.keyboardShortcut("r", modifiers: [.command, .shift]).disabled(model.info == nil || !model.isIdle)
+        Button("Disconnect") { model.select(connection: .none) }.disabled(model.connection == .none)
+    }
+}
+
+private struct WorkflowMenuItems: View {
+    @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("All Workflows") { model.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift])
+        Button("Next Step") { model.moveStep(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
+        Button("Previous Step") { model.moveStep(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(model.workflow?.steps.isEmpty != false || model.showsHome)
+        Button("Find a Function…") {
+            openWindow(id: "main")
+            model.showsPalette.toggle()
+        }.keyboardShortcut("k")
+        Divider()
+        WorkflowItems(model: model)
+    }
+}
+
+private struct ShootingItems: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Group {
+            Button("Start Exposure Bracket") { model.startBracket() }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Start Focus Bracket") { model.startFocusStack() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive))
+            Button("Start Long Exposure") { model.startLongExposure() }.disabled(model.longExposure == nil)
+            Button("Start Interval Series") { model.startInterval() }.keyboardShortcut("i", modifiers: [.command, .option])
+        }
+        .disabled(!model.has(.stillCapture) || !model.isIdle)
+        Button("Stop Series") { model.cancelSequence() }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
+        Divider()
+        Button("Bracketing and Series Settings") {
+            (model.showsHome, model.showsTools) = (false, true)
+            model.tool = .shooting
+        }
+        if let series = model.selectedSeries {
+            Divider()
+            ForEach(model.recipes(for: series), id: \.label) { item in
+                Button(item.label) { model.merge(series.id, item.recipe) }.disabled(model.session.shots(of: series.id).count < 2)
+            }
+            Button("Make Movie…") { model.askForMovie(series.id) }.disabled(model.session.shots(of: series.id).count < 2)
+        }
+    }
+}
+
+private struct PhotoItems: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Button("Previous Photo") { model.selectNeighbor(-1) }.keyboardShortcut("[").disabled(model.session.groups.isEmpty)
+        Button("Next Photo") { model.selectNeighbor(1) }.keyboardShortcut("]").disabled(model.session.groups.isEmpty)
+        Button("Select All Photos") { model.markAll() }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(model.session.groups.isEmpty)
+        Divider()
+        PhotoActions(model: model, shots: model.chosen).disabled(model.chosen.isEmpty)
+        Button("Deliver Photos…") { model.askForExport() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!model.hasDeliverable)
+        Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
+        Divider()
+        Button("Develop as Film") { model.setFilm(model.chosen, isFilm: true) }.disabled(model.chosen.isEmpty)
+        Button("Save Positive") { model.saveFilm(model.chosen) }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!model.hasChosenFilm)
+        Divider()
+        Button("Find Series by Capture Time") { model.findSeries() }.disabled(model.session.groups.isEmpty)
+    }
+}
+
+private struct ViewItems: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Picker("View", selection: $model.workspace) {
+            ForEach(Array(zip(Workspace.allCases, ["1", "2", "3"])), id: \.0) { item, key in
+                Text(item.rawValue).tag(item).keyboardShortcut(KeyEquivalent(Character(key)), modifiers: [.command, .option])
+            }
+        }
+        .pickerStyle(.inline).labelsHidden()
+        Divider()
+        Toggle("Filmstrip", isOn: $model.showsFilmstrip).keyboardShortcut("b", modifiers: [.command, .option])
+        Toggle("Scopes", isOn: $model.showsScopes).keyboardShortcut("s", modifiers: [.command, .option])
+        Toggle("Tools", isOn: $model.showsTools).keyboardShortcut("t", modifiers: [.command, .option])
+        Button("Picture Only") { model.togglePictureOnly() }.keyboardShortcut("t")
+        Divider()
+        Picker("Filter", selection: Binding(get: { model.session.filter }, set: { model.session.filter = $0 })) { ForEach(ShotFilter.allCases, id: \.self) { Text($0.label).tag($0) } }
+        Divider()
+        Button("Zoom to Fit") { model.viewer.zoom = .fit }.keyboardShortcut("0")
+        Button("Zoom 1:1") { model.viewer.zoom = .full }.keyboardShortcut("1")
+        Button("Zoom 2:1") { model.viewer.zoom = .double }.keyboardShortcut("2")
+        Divider()
+    }
+}
+
+private struct MonitorItems: View {
+    @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Toggle("Zebra", isOn: $model.options.zebra).keyboardShortcut("z", modifiers: [.command, .option])
+        Toggle("Focus Peaking", isOn: $model.options.peaking).keyboardShortcut("p", modifiers: [.command, .option])
+        Toggle("False Color", isOn: $model.options.falseColor).keyboardShortcut("f", modifiers: [.command, .option])
+        Toggle("Skin Zebra", isOn: $model.options.zebraBand)
+        Toggle("Spot Meter", isOn: model.binding(.spot)).keyboardShortcut("x", modifiers: [.command, .option])
+        Toggle("Overlay", isOn: $model.showsOverlay).keyboardShortcut("g", modifiers: [.command, .option])
+        Divider()
+        Button(model.viewing == .live ? "Freeze Picture" : "Back to Live") { model.toggleFreeze() }.keyboardShortcut("l").disabled(!model.isLive && model.viewing == .live)
+        Button("Grab Still") { model.grabStill() }.keyboardShortcut("g").disabled(!model.canGrabStill)
+        Toggle("Compare with Reference", isOn: $model.isComparing).keyboardShortcut("c", modifiers: [.command, .option]).disabled(model.referenceName == nil)
+        Divider()
+        Button("Clean Output Window") { openWindow(id: "output") }.keyboardShortcut("o", modifiers: [.command, .option])
+        Divider()
+        Button(model.activeLUT == nil ? "Turn LUT On" : "Turn LUT Off") { model.toggleLUT() }.keyboardShortcut("l", modifiers: [.command, .option])
+        Button("Import LUTs…") { model.isImportingLUT = true }.keyboardShortcut("i", modifiers: [.command, .shift])
     }
 }

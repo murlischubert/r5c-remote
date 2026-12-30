@@ -3,8 +3,8 @@ import Foundation
 
 extension StudioCheck {
     /// What works best for a job in PHOTO, compared with the camera. Only suggestions: every photo can be taken without them.
-    /// `exposure` is the time in seconds that a night photo should take, as far as the app has worked it out.
-    static func photo(for workflow: Workflow, _ choices: WorkflowSettings, settings: [CameraSetting], exposure: Double? = nil) -> [StudioCheck] {
+    /// `exposure` is the time in seconds that a night photo should take, as far as the app has worked it out, and `longest` what fits into the interval of a time-lapse.
+    static func photo(for workflow: Workflow, _ choices: WorkflowSettings, settings: [CameraSetting], exposure: Double? = nil, longest: Double? = nil) -> [StudioCheck] {
         func find(_ key: SettingKey) -> CameraSetting? { settings.first { $0.key == key } }
         let mode = find(.exposureMode) ?? find(.modeDial)
 
@@ -80,7 +80,7 @@ extension StudioCheck {
         case .timeLapse: [
             program(.manual, target: "M", "Every other mode measures each photo again, and the movie flickers."),
             make(find(.iso), .iso, "ISO", target: "fixed", reason: "With Auto, the brightness jumps from photo to photo.", fits: { Double($0) != nil }, best: { list in list.first { $0 == "100" } ?? list.first { Double($0) != nil } }),
-            isManual ? timeLapseShutter(choices.timeLapse) { shutter($0, best: $1, target: $2, $3) } : nil,
+            isManual ? timeLapseShutter(choices.timeLapse, longest: longest ?? choices.timeLapse.longestExposure) { shutter($0, best: $1, target: $2, $3) } : nil,
             balance(["Daylight", "Cloudy", "Color Temperature"], target: "fixed", "Automatic white balance changes the color of the sky from photo to photo."), staysOn,
         ]
         case .stopMotion: [
@@ -116,8 +116,7 @@ extension StudioCheck {
     }
 
     /// Either smooth or crisp, and always short enough for the interval.
-    private static func timeLapseShutter(_ lapse: TimeLapsePlan, _ shutter: (ClosedRange<Double>, Double, String, String) -> StudioCheck?) -> StudioCheck? {
-        let longest = lapse.longestExposure
+    private static func timeLapseShutter(_ lapse: TimeLapsePlan, longest: Double, _ shutter: (ClosedRange<Double>, Double, String, String) -> StudioCheck?) -> StudioCheck? {
         guard lapse.isSmooth, longest > 0.2 else {
             return shutter(0.0001...longest, min(1.0 / 60, longest), "under \(seconds(longest))", "The camera needs about a second to save each photo. If the exposure is longer than what remains, photos are missing.")
         }

@@ -159,7 +159,7 @@ open "dist/R5C Remote.app"
 ### 1. Picture, switch on VIDEO (Cinema)
 
 1. On the camera, set Linked to HDMI Monitor to On and OSD Output: HDMI to Off.
-2. Connect the HDMI capture card and choose it on the start screen. macOS asks for camera access.
+2. Connect the HDMI capture card and choose it under Picture in the step Connect. macOS asks for camera access.
 3. Film a black lens cap. The waveform should sit close to 0%. At about 6%, choose 16–235 in Exposure & Focus Aids.
 4. Choose the card under Sound in the picture menu and make a short recording on this Mac with the Mac button.
 5. Pull the HDMI cable. The app should report that no new pictures arrive, or that the device is gone.
@@ -198,7 +198,7 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
 15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
-16. Choose R5C Remote › Check for Updates…. It should say that 0.8.0 is the latest version, or name a newer one.
+16. Choose R5C Remote › Check for Updates…. It should say that 0.8.1 is the latest version, or name a newer one.
 17. Take a photo, and format the card in the camera while the app stays connected. More than ten minutes after the first photo, take another one. It should arrive on the Mac, also if the camera starts its numbers again.
 18. Put a negative on a light table and choose the workflow Scan Film. The live view should turn into a positive. Take a RAW photo, click Pick Film Base on a clear place, and compare the colors with a print or your memory of the scene. Save a positive, and note the film, the light and what looks wrong.
 19. Choose the workflow Studio & Portrait. Do the suggestions fit your camera? Click Apply All, and check on the camera that every value has arrived. Save a preset, change something, and bring it back.
@@ -245,6 +245,7 @@ Measure performance, with nothing else running:
 
 ```bash
 R5C_BENCH=1 swift test -c release -Xswiftc -enable-testing --filter benchmark
+R5C_RESPONSE=1 swift test -c release -Xswiftc -enable-testing --filter responseProbe
 ```
 
 Create the screenshots:

@@ -26,7 +26,11 @@ extension AppModel {
     /// Puts everything on the screen that this job needs. The camera is never connected by itself, only the simulator changes sides.
     func begin(_ new: Workflow) {
         keepChoices()
-        let old = workflow
+        // The job of the last time is known after a start, but nothing has been set up for it yet.
+        let last = workflow, old = hasBegun ? workflow : nil
+        hasBegun = true
+        // What was set before there were workflows belongs to the page with all tools, and is the starting point for the others.
+        if last == nil, workflowSettings.plans[Workflow.everything.rawValue] == nil { workflowSettings.plans[Workflow.everything.rawValue] = plan }
         workflow = new
         store(new, "workflow")
         showsHome = false
@@ -34,13 +38,13 @@ extension AppModel {
         if new != old {
             finishedSteps = []
             jobStart = Date()
-            hasFocused = false
+            (hasFocused, focusesNext) = (false, false)
         }
         apply(workflowSettings.layouts[new.rawValue] ?? new.layout)
-        // What was set before there were workflows is the starting point for all of them.
         let isFirst = workflowSettings.plans[new.rawValue] == nil
-        plan = workflowSettings.plans[new.rawValue] ?? workflowSettings.plans[Workflow.everything.rawValue] ?? plan
+        plan = workflowSettings.plans[new.rawValue] ?? workflowSettings.plans[Workflow.everything.rawValue] ?? ShootingPlan()
         if isFirst { prepare(new) }
+        keepSpeed(of: last, for: new)
         enter(new, from: old)
         if isIdle, !isRecording, !isRecordingOnMac, isSimulated, let side = new.mode, side != mode { select(connection: side == .photo ? .simulatedPhoto : .simulatedVideo) }
         openStep = new.steps.first { state(of: $0) != .done } ?? new.steps.first
@@ -50,28 +54,46 @@ extension AppModel {
         updateActivity()
     }
 
+    /// Every job has its own speed. That of slow motion would give all other clips a wrong shutter angle.
+    private func keepSpeed(of last: Workflow?, for new: Workflow) {
+        guard new != last else { return }
+        if let last, last.mode != .photo { workflowSettings.captureRates[last.rawValue] = project.captureRate ?? 0 }
+        guard new.mode != .photo else { return }
+        let rate = workflowSettings.captureRates[new.rawValue]
+        project.captureRate = rate.flatMap { $0 == 0 ? nil : $0 }
+        guard new == .slowMotion else { return project.fitCaptureRate() }
+        project.fitCaptureRate()
+        if rate == nil { project.captureRate = project.captureRates.last { $0 <= 100 } }
+    }
+
     /// Everything that belongs to the job but is not saved with it.
     func enter(_ new: Workflow, from old: Workflow?) {
         // Ordinary photos must not be taken for film, wherever it was switched on.
         if new != old || new == .film { film.settings.isOn = new == .film }
         if new != old {
-            if old == .stopMotion { (animation, showsOverlay) = (nil, false) }
-            if new == .stopMotion { (overlaySource, showsOverlay) = (.lastPhoto, true) }
-        }
-        // The speed of slow motion would give every other clip a wrong shutter angle.
-        if new.mode == .video {
-            if new == .slowMotion {
-                project.fitCaptureRate()
-                project.captureRate = project.captureRate ?? workflowSettings.captureRate ?? project.captureRates.last { $0 <= 100 }
-                project.fitCaptureRate()
-            } else {
-                if let rate = project.captureRate { workflowSettings.captureRate = rate }
-                project.captureRate = nil
+            if old == .stopMotion {
+                // A look at another job does not end the movie.
+                restingAnimation = animation
+                (animation, showsOverlay) = (nil, false)
             }
+            if new == .stopMotion {
+                if let restingAnimation, session.series[restingAnimation] != nil { animation = restingAnimation }
+                restingAnimation = nil
+                (overlaySource, showsOverlay) = (.lastPhoto, true)
+                refreshOverlay()
+            }
+            // Without a connection, nothing else says what a capture card delivers. The jobs for both sides keep what was chosen for them.
+            if let old, old.mode == nil { workflowSettings.signals[old.rawValue] = options.space.rawValue + "|" + options.curve.rawValue }
+            if new.mode == nil, mode == nil, let signal = workflowSettings.signals[new.rawValue].flatMap(Self.signal) { take(signal: signal) }
         }
-        // Without a connection, nothing else says what a capture card delivers.
         if new.mode != nil { followCurve() }
         followPlan()
+    }
+
+    private static func signal(_ text: String) -> ShootProject.Picture? {
+        let parts = text.split(separator: "|").map(String.init)
+        guard parts.count == 2, let space = SignalSpace(rawValue: parts[0]), let curve = SignalCurve(rawValue: parts[1]) else { return nil }
+        return .init(curve: curve, space: space)
     }
 
     func goHome() {
@@ -102,7 +124,10 @@ extension AppModel {
     /// Choices that belong to the result of the job. Only the first time, afterwards everybody has made their own.
     private func prepare(_ workflow: Workflow) {
         switch workflow {
-        case .macro: plan.mergesFocus = true
+        case .macro:
+            plan.mergesFocus = true
+            // From here on, the number follows the subject, until somebody types another one.
+            workflowSettings.plannedFrames = plan.focusFrames
         case .hdr:
             plan.mergesExposures = true
             (plan.bracketFrames, plan.bracketThirds) = (max(3, plan.bracketFrames), max(3, plan.bracketThirds))
@@ -180,7 +205,7 @@ extension AppModel {
 
     func checks(for workflow: Workflow?) -> [StudioCheck] {
         let all: [StudioCheck] = if let workflow, workflow.mode == .photo {
-            info?.mode == .photo ? StudioCheck.photo(for: workflow, workflowSettings, settings: settings, exposure: workflow == .night ? plan.exposureSeconds : nil) : []
+            info?.mode == .photo ? StudioCheck.photo(for: workflow, workflowSettings, settings: settings, exposure: workflow == .night ? plan.exposureSeconds : nil, longest: workflow == .timeLapse ? longestInterval : nil) : []
         } else { info?.mode == .video ? studioChecks : [] }
         return all.map { $0.state == .differs && workflowSettings.kept[Self.keptKey($0, workflow)] == $0.current ? $0.asKept : $0 }
     }
@@ -192,7 +217,11 @@ extension AppModel {
     }
 
     /// Leaves a value as it is, until it changes on the camera.
-    func keep(_ check: StudioCheck, _ isKept: Bool = true) { workflowSettings.kept[Self.keptKey(check, workflow)] = isKept ? check.current : nil }
+    func keep(_ check: StudioCheck, _ isKept: Bool = true) {
+        workflowSettings.kept[Self.keptKey(check, workflow)] = isKept ? check.current : nil
+        // The exposure for stars depends on the aperture that is really used.
+        followPlan()
+    }
 
     private static func keptKey(_ check: StudioCheck, _ workflow: Workflow?) -> String { "\(workflow?.rawValue ?? "").\(check.kind.rawValue)" }
 
@@ -207,11 +236,11 @@ extension AppModel {
     /// Only where nothing but the light decides: flash cannot be seen beforehand, and the sky at night has to stay dark.
     var exposureHint: ExposureHint? {
         guard [.macro, .hdr, .timeLapse, .stopMotion].contains(workflow) || workflow == .studio && workflowSettings.light == .lamps, mode == .photo, video == .backend, isLive, viewing == .live,
-              !isLiveViewUnexposed, ExposureMode(setting(.exposureMode)?.value) == .manual, let luma = scopes?.histogram.first, let reading = ExposureReading(histogram: luma, curve: .rec709), let thirds = reading.thirds else { return nil }
+              !isLiveViewUnexposed, ExposureMode(setting(.exposureMode)?.value) == .manual, let luma = scopes?.signal, let reading = ExposureReading(histogram: luma, curve: .rec709), let thirds = reading.thirds else { return nil }
         let isTooBright = thirds < 0, text = isTooBright ? "\((reading.clipped * 100).formatted(.number.precision(.significantDigits(2)).locale(Locale(identifier: "en_US"))))% of the picture is clipped."
             : "The brightest part is \(reading.headroom.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))) stops below the upper end."
         guard let shutter = setting(.shutterSpeed), !shutter.isReadOnly, let seconds = ShutterSpeed.seconds(shutter.value) else { return ExposureHint(text: text, change: nil) }
-        let longest = workflow == .timeLapse ? workflowSettings.timeLapse.longestExposure : 30, wanted = min(longest, seconds * pow(2, Double(thirds) / 3))
+        let longest = workflow == .timeLapse ? longestInterval : 30, wanted = min(longest, seconds * pow(2, Double(thirds) / 3))
         let value = ShutterSpeed.closest(to: wanted, in: shutter.choices.filter { ShutterSpeed.seconds($0).map { $0 <= longest * 1.02 && (isTooBright ? $0 < seconds * 0.95 : $0 > seconds * 1.05) } ?? false })
         return ExposureHint(text: text, change: value.map { .init(key: .shutterSpeed, value: $0) })
     }
@@ -297,6 +326,7 @@ extension AppModel {
 
     var intervalProblem: String? {
         if plan.seriesFrames < 1 { return "A series needs at least one photo." }
+        if plan.seriesFrames > 99_999 { return "A series can have up to 99,999 photos." }
         if plan.delaySeconds < 0 { return "The start delay cannot be negative." }
         if plan.usesLongExposure { return plan.exposureSeconds < 0.5 ? "A long exposure takes at least half a second." : plan.pauseSeconds < 0 ? "The pause cannot be negative." : nil }
         return plan.intervalSeconds <= 0 ? "The interval has to be longer than nothing." : nil
@@ -351,27 +381,26 @@ extension AppModel {
     /// The longest exposure at which stars stay points.
     var starSeconds: Double? { StarRule.seconds(focalLength: workflowSettings.focalLength, aperture: starAperture) }
 
-    /// Takes the choice for the night over into the series. `isNew` also sets the number of photos.
+    /// Takes the choice for the night over into the series. `isNew` is another subject, which sets everything. Otherwise only the exposure is worked out again,
+    /// because the camera reports changes all the time, and what somebody has set must not go back with each of them.
     func planNight(isNew: Bool = false) {
-        plan.usesLongExposure = true
-        plan.intervalMovie = false
-        plan.delaySeconds = max(2, plan.delaySeconds)
-        plan.pauseSeconds = 1
-        plan.drawsTrails = workflowSettings.night == .trails
-        switch workflowSettings.night {
+        let night = workflowSettings.night
+        if isNew {
+            (plan.usesLongExposure, plan.intervalMovie, plan.drawsTrails) = (true, false, night == .trails)
+            (plan.delaySeconds, plan.pauseSeconds) = (max(2, plan.delaySeconds), 1)
+            if night != .trails { plan.seriesFrames = 1 }
+        }
+        let seconds: Double
+        switch night {
         case .stars:
             let limit = min(30, starSeconds ?? 10), speeds = setting(.shutterSpeed)?.choices ?? []
-            let speed = speeds.compactMap(ShutterSpeed.seconds).filter { $0 <= limit * 1.02 }.max()
-            plan.exposureSeconds = speed ?? (limit * 10).rounded(.down) / 10
-            if isNew { plan.seriesFrames = 1 }
-        case .trails:
-            plan.exposureSeconds = 30
-            planTrails()
-        case .light:
-            plan.exposureSeconds = max(0.5, min(3600, workflowSettings.filter.seconds(without: workflowSettings.bareSeconds)))
-            plan.seriesFrames = 1
+            seconds = speeds.compactMap(ShutterSpeed.seconds).filter { $0 <= limit * 1.02 }.max() ?? (limit * 10).rounded(.down) / 10
+        case .trails: seconds = 30
+        case .light: seconds = max(0.5, min(3600, workflowSettings.filter.seconds(without: workflowSettings.bareSeconds)))
         }
-        workflowSettings.plannedSeconds = plan.exposureSeconds
+        if plan.exposureSeconds != seconds { plan.exposureSeconds = seconds }
+        if workflowSettings.plannedSeconds != seconds { workflowSettings.plannedSeconds = seconds }
+        if isNew, night == .trails { planTrails() }
     }
 
     /// As many photos as fit into the time of the trails.
@@ -391,12 +420,15 @@ extension AppModel {
         switch workflow {
         case .night where workflowSettings.night == .stars && plan.exposureSeconds == workflowSettings.plannedSeconds && setting(.shutterSpeed) != nil: planNight()
         case .macro:
-            guard let photos = stackPhotos?.possible, photos >= 2, workflowSettings.plannedFrames == nil || workflowSettings.plannedFrames == plan.focusFrames, info != nil else { return }
+            guard let photos = stackPhotos?.possible, photos >= 2, workflowSettings.plannedFrames == plan.focusFrames, info != nil else { return }
             if plan.focusFrames != photos { plan.focusFrames = photos }
             if workflowSettings.plannedFrames != photos { workflowSettings.plannedFrames = photos }
         default: break
         }
     }
+
+    /// The longest exposure that fits between two photos of the series as it will really run, also if somebody has typed another interval.
+    var longestInterval: Double { max(0.1, plan.intervalSeconds - TimeLapsePlan.savingSeconds) }
 
     // MARK: - Focus and light during a series
 
@@ -409,7 +441,7 @@ extension AppModel {
     /// Frames that belong together are taken without focusing again.
     var photoExposure: Exposure {
         guard workflowSettings.keepsFocus, workflow == .film || workflow == .stopMotion else { return .standard }
-        return hasFocused || workflow == .stopMotion && animationFrames > 0 ? .keepingFocus : .standard
+        return !focusesNext && (hasFocused || workflow == .stopMotion && animationFrames > 0) ? .keepingFocus : .standard
     }
 
     /// The exposure follows the light in this time-lapse.
@@ -471,7 +503,11 @@ extension AppModel {
                     return PixelFrame(image, space: space, turns: photo.turns).flatMap { try? VideoFrame($0) }
                 }
             }.value
-            guard !Task.isCancelled, frames.count >= 2 else { return }
+            guard !Task.isCancelled else { return }
+            guard frames.count >= 2 else {
+                showLive()
+                return report(CameraError.deviceFailure("macOS cannot read the frames of this series, so there is nothing to play."))
+            }
             status = "Playing \(frames.count) frames at \(plan.movie.framesPerSecond) fps"
             var next = ContinuousClock.now
             repeat {

@@ -37,6 +37,10 @@ public struct SeriesAdvice: Equatable, Sendable {
             guard capabilities.contains(.burst) else { return SeriesAdvice(blocker: "The camera does not offer holding the release over USB.", tips: []) }
             if isBulb { tips.append("In BULB, holding the release makes one long exposure instead of a burst.") }
         case .longExposure:
+            // These modes let the app choose the speed, so the time is the reason.
+            if !longExposure, [.manual, .shutterPriority, .flexible].contains(mode) {
+                return SeriesAdvice(blocker: "The shutter speeds of the camera end at 30 seconds. Set the camera to BULB for longer, or enter a shorter time.", tips: [])
+            }
             guard longExposure else {
                 return SeriesAdvice(blocker: isBulb ? "The camera is in BULB, but does not offer opening the shutter over USB." : "In \(mode.name) the camera chooses the shutter speed. Choose M, Tv or Fv for up to 30 seconds, or BULB for longer.", tips: [])
             }

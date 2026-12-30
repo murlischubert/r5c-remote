@@ -140,7 +140,7 @@ func workflowPictures() async throws {
     try await begin(.interview, .video)
     model.openStep = .measure
     model.spot = CGPoint(x: 0.33, y: 0.45)
-    model.options.vectorZoom = 2
+    model.measuring.vectorZoom = 2
     try await save("w-interview", wait: 900)
     model.options.falseColor = true
     model.options.falseColorInStops = true
@@ -171,7 +171,7 @@ func workflowPictures() async throws {
     try await save("w-monitor-scopes", wait: 900)
     model.bottomHeight = 200
     model.project.picture = .init(curve: .hlg, space: .bt2020)
-    model.options.vectorZoom = 1
+    model.measuring.vectorZoom = 1
     try await save("w-monitor-hlg", wait: 900)
     model.spot = nil
     model.scopeSettings.scale = .percent

@@ -8,6 +8,7 @@ struct ViewerPane: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openWindow) private var openWindow
     @State private var panStart: CGSize?
+    @FocusState private var hasKeys: Bool
 
     private var look: ViewLook {
         var settings = model.viewer
@@ -28,14 +29,15 @@ struct ViewerPane: View {
             }.onEnded { _ in panStart = nil })
             .onTapGesture(count: 2) { if model.hasPicture { model.viewer.zoom = model.viewer.zoom == .fit ? .full : .fit } }
             .overlay {
-                if model.spot != nil, model.film.pick == nil, !model.film.isFraming, let image = model.imageSize {
+                // A movie has controls of its own, and nothing may lie over them.
+                if model.spot != nil, !model.isShowingMovie, model.film.pick == nil, !model.film.isFraming, let image = model.imageSize {
                     GeometryReader { area in SpotOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }
                 }
             }
             // Above the spot meter, or its edge could not be dragged any more.
-            .overlay { if look.wipe != nil, let image = model.imageSize { wipeHandle(image: image) } }
+            .overlay { if look.wipe != nil, !model.isShowingMovie, let image = model.imageSize { wipeHandle(image: image) } }
             .overlay {
-                if model.film.pick != nil || model.film.isFraming, let image = model.imageSize {
+                if model.film.pick != nil || model.film.isFraming, !model.isShowingMovie, let image = model.imageSize {
                     GeometryReader { area in FilmOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }.coordinateSpace(.named("film"))
                 }
             }
@@ -54,6 +56,10 @@ struct ViewerPane: View {
             }
             .overlay { if model.isRecording || model.isRecordingOnMac { Rectangle().strokeBorder(Theme.record, lineWidth: 3).allowsHitTesting(false) } }
             .clipped()
+            .modifier(PhotoKeys(model: model, isViewer: true))
+            .focused($hasKeys)
+            // Arrows and stars work at once for a photo that was opened, but nobody is interrupted while typing.
+            .onChange(of: model.viewing) { _, new in if case .item = new, !(NSApp.keyWindow?.firstResponder is NSText) { hasKeys = true } }
     }
 
     private func badge(_ text: String, _ color: Color) -> some View {
@@ -171,7 +177,7 @@ private struct NoPicture: View {
                 if model.info == nil, model.workflow != .monitor {
                     Button(side == .photo ? "Connect over USB…" : "Connect over Network…") { model.select(connection: side == .photo ? .usbPhoto : .networkVideo) }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.connection.isHardware)
                     Button("Simulator") { model.select(connection: side == .photo ? .simulatedPhoto : .simulatedVideo) }.buttonStyle(FlatButtonStyle())
-                } else if model.has(.liveView) {
+                } else if model.has(.liveView), silentDevice == nil {
                     Button("Show the Live View") { model.select(video: .backend) }.buttonStyle(FlatButtonStyle(prominent: true))
                 }
                 if !model.devices.isEmpty {
@@ -182,12 +188,17 @@ private struct NoPicture: View {
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.line)
     }
 
+    /// A capture card was chosen, and nothing comes from it.
+    private var silentDevice: String? { if case .device(let device) = model.video { device.name } else { nil } }
+
     private var title: String {
         if model.connection != .none, model.info == nil { return "Connecting…" }
+        if let silentDevice { return "No signal from \(silentDevice)" }
         return model.info != nil ? "Connected, but no picture yet" : model.workflow == .monitor ? "No picture" : "No camera yet"
     }
 
     private var text: String {
+        if silentDevice != nil { return "Check the HDMI cable and that the camera is on. If that does not help, choose 1920x1080P under HDMI Output Signal in the menus of the camera, because many cards cannot read other formats." }
         if model.info != nil { return "The live view of the camera starts when you ask for it. A capture card gives a larger picture." }
         if model.workflow == .monitor { return model.devices.isEmpty ? "Connect an HDMI capture card to this Mac, and it appears here." : "Choose the capture card that the camera is connected to." }
         return "Turn the switch of the camera to \(side.title), then connect it. The simulator shows everything without a camera."
@@ -257,7 +268,9 @@ extension Aid {
 
 extension AppModel {
     /// Film with its dull side to the camera is seen from the back, so the live picture is turned around. Photos are when they are developed.
-    var isPictureMirrored: Bool { viewer.mirrored != (film.settings.isOn && film.settings.roll.isMirrored && (viewing == .live || viewing == .frozen)) }
+    var isPictureMirrored: Bool { viewing == .live || viewing == .frozen ? isLiveMirrored : viewer.mirrored }
+    /// The same for the clean output, which always shows the live picture.
+    var isLiveMirrored: Bool { viewer.mirrored != (film.settings.isOn && film.settings.roll.isMirrored) }
 
     /// On or off, for the bar and the menu below the picture. Grabbing a still is no state, so it is always off.
     func binding(_ aid: Aid) -> Binding<Bool> {
@@ -275,10 +288,24 @@ extension AppModel {
         }
     }
 
+    /// One frame at a time is the point of stop motion and of scanning film, and a second one by accident would only be in the way.
+    var offersBurst: Bool { has(.burst) && workflow != .stopMotion && workflow != .film }
+
+    /// The switches below the picture: those of the job, then whatever else is on, because that has to be seen too.
+    var shownAids: [Aid] {
+        let aids = workflow?.aids ?? Aid.allCases
+        return aids + Aid.allCases.filter { !aids.contains($0) && binding($0).wrappedValue }
+    }
+
+    /// A movie is played by macOS. What the app measures and grabs is the live picture behind it, which nobody sees.
+    var isShowingMovie: Bool { if case .movie = viewing { true } else { false } }
+    var canGrabStill: Bool { hasPicture && !isShowingMovie }
+
     func isAvailable(_ aid: Aid) -> Bool {
         switch aid {
         case .freeze: isLive
-        case .still: hasPicture
+        case .still: canGrabStill
+        case .spot: !isShowingMovie
         case .compare: referenceName != nil
         default: true
         }
@@ -289,34 +316,66 @@ extension AppModel {
 struct TransportBar: View {
     @Bindable var model: AppModel
 
-    private var aids: [Aid] { model.workflow?.aids ?? Aid.allCases }
-    /// Something that is on has to be seen, also if this workflow does not need it.
-    private var extra: [Aid] { Aid.allCases.filter { !aids.contains($0) && model.binding($0).wrappedValue } }
+    /// What a narrow window has no room for is in the guide and in the menus as well.
+    enum Fit: CaseIterable {
+        case everything, withoutNames, withoutFocus, narrow
+        var showsNames: Bool { self == .everything }
+        var showsFocus: Bool { self == .everything || self == .withoutNames }
+        var showsCaption: Bool { self != .narrow }
+    }
 
     var body: some View {
-        // What a narrow window has no room for is in the guide and in the menus as well.
-        ViewThatFits(in: .horizontal) {
-            bar(showsNames: true, showsCaption: true, showsFocus: true)
-            bar(showsNames: false, showsCaption: true, showsFocus: true)
-            bar(showsNames: false, showsCaption: true, showsFocus: false)
-            bar(showsNames: false, showsCaption: false, showsFocus: false)
+        // The width decides, calculated once. Building all versions to see which one fits would do the work four times, and with every number that changes in the guide.
+        GeometryReader { area in
+            bar(fit(area.size.width)).frame(width: area.size.width, height: 56)
         }
-        .padding(.horizontal, 12)
         .frame(height: 56)
         .background(Theme.panel)
     }
 
+    func fit(_ width: Double) -> Fit { Fit.allCases.first { needed($0) <= width } ?? .narrow }
+
+    /// Room for this version in points, a little more than it takes.
+    func needed(_ fit: Fit) -> Double {
+        func text(_ text: String, _ size: Double, _ weight: NSFont.Weight = .regular) -> Double { (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width.rounded(.up) }
+        func toggle(_ name: String) -> Double { fit.showsNames ? max(38, text(name, 9)) + 8 : 32 }
+        let aids = model.shownAids
+        var left = aids.reduce(0) { $0 + toggle($1.short) } + toggle("Scopes") + toggle("Photos") + 11
+        if aids.count < Aid.allCases.count { left += 30 }
+        if !model.showsFilmstrip, model.workflow == .review || model.workspace != .viewer { left += 100 }
+        var middle = 0.0
+        if model.isSequenceRunning {
+            // The times of a long exposure take more room than those of the next photo.
+            if case .exposing = model.phase { middle = 36 + 8 + 240 } else { middle = 36 + 8 + 126 }
+        } else if model.primary != .none {
+            // Next to the round button there is a small one for a burst or a single photo, except for clips.
+            let hasSecond = switch model.primary {
+            case .clip, .none: false
+            case .macRecording: model.has(.stillCapture)
+            case .photo, .burst: model.offersBurst
+            case .bracket, .stack, .longExposure, .interval: true
+            }
+            middle = 42 + (hasSecond ? 44 : 0)
+            if fit.showsCaption, let caption = model.primaryCaption { middle += 14 + max(text(caption.title, 11, .semibold), text(caption.detail, 10)) }
+        }
+        if showsMacButton { middle += 14 + 36 + text("Record on Mac", 11, .semibold) }
+        let right = 106 + (fit.showsFocus && hasFocusButtons ? 12 + 6 * 25 + 12 + text("Near", 11) + text("Far", 11) : 0)
+        return left + middle + right + 2 * 12 + 2 * 12 + 16
+    }
+
+    private var hasFocusButtons: Bool { model.has(.focusDrive) && model.workflow != .review && model.workflow != .action }
+
     /// The same width on both sides keeps the main button in the middle.
-    private func bar(showsNames: Bool, showsCaption: Bool, showsFocus: Bool) -> some View {
+    func bar(_ fit: Fit) -> some View {
         HStack(spacing: 12) {
-            switches(showsNames: showsNames).frame(maxWidth: .infinity, alignment: .leading)
+            AidSwitches(model: model, showsNames: fit.showsNames).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 14) {
-                MainButtons(model: model, showsCaption: showsCaption)
+                MainButtons(model: model, showsCaption: fit.showsCaption)
                 if showsMacButton { macButton }
             }
             .fixedSize()
             HStack(spacing: 12) {
-                if showsFocus, model.has(.focusDrive), model.workflow != .review, model.workflow != .action {
+                if fit.showsFocus, hasFocusButtons {
                     HStack(spacing: 6) {
                         Text("Near").font(Theme.label).foregroundStyle(Theme.dim)
                         FocusButtons(model: model)
@@ -330,29 +389,8 @@ struct TransportBar: View {
             }
             .fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .padding(.horizontal, 12)
     }
-
-    /// Names help, and only disappear in a narrow window.
-    private func switches(showsNames: Bool) -> some View {
-        HStack(spacing: 2) {
-            ForEach(aids + extra) { aid in IconToggle(title: aid.title, symbol: aid.symbol, shortcut: aid.shortcut, name: showsNames ? aid.short : nil, isOn: model.binding(aid)).disabled(!model.isAvailable(aid)) }
-            let others = Aid.allCases.filter { !aids.contains($0) && !extra.contains($0) }
-            if !others.isEmpty {
-                Menu { ForEach(others) { aid in Toggle(aid.title, isOn: model.binding(aid)).disabled(!model.isAvailable(aid)) } } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 13)).foregroundStyle(Theme.dim).frame(width: 28, height: 26).contentShape(.rect)
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More aids").accessibilityLabel("More aids")
-            }
-            separator
-            IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", name: showsNames ? "Scopes" : nil, isOn: $model.showsScopes)
-            IconToggle(title: "Filmstrip", symbol: "film.stack", shortcut: "⌥⌘B", name: showsNames ? "Photos" : nil, isOn: $model.showsFilmstrip)
-            // Its place is in the filmstrip, if there is one.
-            if !model.showsFilmstrip, model.workflow == .review || model.workspace != .viewer { WorkspaceSwitch(workspace: $model.workspace).padding(.leading, 6) }
-        }
-        .fixedSize()
-    }
-
-    private var separator: some View { Rectangle().fill(Theme.raised).frame(width: 1, height: 20).padding(.horizontal, 4) }
 
     /// Only where a movie of the live picture makes sense, or while one is being recorded.
     private var showsMacButton: Bool {
@@ -376,6 +414,44 @@ struct TransportBar: View {
         .buttonStyle(.plain).disabled(!model.isLive)
         .help(model.isRecordingOnMac ? "Stop recording on this Mac (⌥⌘R)" : model.isLive ? "Record on this Mac (⌥⌘R): \(model.mode == .photo ? "the live view of the camera" : "the incoming picture") as a movie, while the camera keeps working. It records nothing itself." : "Record on this Mac: choose a picture first, Camera live view or a capture card.")
         .accessibilityLabel(model.isRecordingOnMac ? "Stop recording on this Mac" : "Record on this Mac")
+    }
+}
+
+/// The aids of the job, then whatever else is on. On its own, so that a switch does not lay out the whole bar again.
+private struct AidSwitches: View {
+    @Bindable var model: AppModel
+    /// Names help, and only disappear in a narrow window.
+    let showsNames: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(model.shownAids) { aid in AidSwitch(model: model, aid: aid, showsName: showsNames) }
+            let shown = model.shownAids, others = Aid.allCases.filter { !shown.contains($0) }
+            if !others.isEmpty {
+                Menu { ForEach(others) { aid in Toggle(aid.title, isOn: model.binding(aid)).disabled(!model.isAvailable(aid)) } } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 13)).foregroundStyle(Theme.dim).frame(width: 28, height: 26).contentShape(.rect)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More aids").accessibilityLabel("More aids")
+            }
+            separator
+            IconToggle(title: "Scopes", symbol: "waveform", shortcut: "⌥⌘S", name: showsNames ? "Scopes" : nil, isOn: $model.showsScopes)
+            IconToggle(title: "Filmstrip", symbol: "film.stack", shortcut: "⌥⌘B", name: showsNames ? "Photos" : nil, isOn: $model.showsFilmstrip)
+            // Its place is in the filmstrip, if there is one.
+            if !model.showsFilmstrip, model.workflow == .review || model.workspace != .viewer { WorkspaceSwitch(workspace: $model.workspace).padding(.leading, 6) }
+        }
+        .fixedSize()
+    }
+
+    private var separator: some View { Rectangle().fill(Theme.raised).frame(width: 1, height: 20).padding(.horizontal, 4) }
+}
+
+private struct AidSwitch: View {
+    let model: AppModel
+    let aid: Aid
+    let showsName: Bool
+
+    var body: some View {
+        IconToggle(title: aid.title, symbol: aid.symbol, shortcut: aid.shortcut, name: showsName ? aid.short : nil, isOn: model.binding(aid)).disabled(!model.isAvailable(aid))
     }
 }
 
@@ -487,21 +563,18 @@ private struct MainButtons: View {
 private struct ReleaseButtons: View {
     let model: AppModel
 
-    /// One frame at a time is the point of these two, and a second one by accident would only be in the way.
-    private var canBurst: Bool { model.has(.burst) && model.workflow != .stopMotion && model.workflow != .film }
-
     var body: some View {
         HStack(spacing: 8) {
-            HoldButton(isEnabled: model.isIdle || model.isBursting, delay: canBurst ? .milliseconds(450) : nil, tap: { model.capture() }, press: { model.beginBurst() }, release: { model.endBurst() }) { isPressed in
+            HoldButton(isEnabled: model.isIdle || model.isBursting, delay: model.offersBurst ? .milliseconds(450) : nil, tap: { model.capture() }, press: { model.beginBurst() }, release: { model.endBurst() }) { isPressed in
                 ZStack {
                     Circle().strokeBorder(Theme.text, lineWidth: 2)
                     Circle().fill(model.isBursting ? Theme.accent : Theme.text).padding(isPressed ? 7 : 5)
                 }
                 .frame(width: 42, height: 42).contentShape(.circle)
             }
-            .help(canBurst ? "Take a photo (⌘↩). Hold for continuous shooting." : "Take a photo (⌘↩)")
+            .help(model.offersBurst ? "Take a photo (⌘↩). Hold for continuous shooting." : "Take a photo (⌘↩)")
             .accessibilityLabel("Take a photo").accessibilityAddTraits(.isButton).accessibilityAction { model.capture() }
-            if canBurst {
+            if model.offersBurst {
                 HoldButton(isEnabled: model.isIdle || model.isBursting, delay: .zero, tap: {}, press: { model.beginBurst() }, release: { model.endBurst() }) { _ in
                     ZStack {
                         Circle().fill(model.isBursting ? Theme.accent : Theme.raised)

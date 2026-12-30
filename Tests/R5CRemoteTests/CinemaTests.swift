@@ -118,7 +118,7 @@ struct NetworkTests {
         let fake = FakeCamera(.flat), server = try await FakeServer(fake, password: "12345678")
         defer { server.stop() }
         model.connectNetwork(try #require(RemoteAccess(address: "127.0.0.1:\(server.port)", user: "Full", password: "12345678")))
-        try await eventually("connected") { model.info?.mode == .video && model.cameraStatus?.timecode != nil }
+        try await eventually("connected") { model.info?.mode == .video && model.timecode != nil }
         // The picture comes from HDMI, the slow live view only on request.
         #expect(model.video == .none && model.mode == .video && model.options.curve == .canonLog3)
         #expect(model.studioChecks.allSatisfy { $0.state == .fits })

@@ -438,7 +438,7 @@ struct LibraryTests {
         model.askToDelete(model.marked)
         let request = try #require(model.deletion)
         // Three photos with RAW and JPEG, an XMP file, and the merged picture with its light.
-        #expect(request.files == 9 && request.photos.count == 3 && request.results == 1 && request.bytes > 1000)
+        #expect(request.files == 9 && request.photos.count == 3 && request.results == 1 && (request.bytes ?? 0) > 1000)
         #expect(names(folder).count == before.count + 1 + (names(folder).contains(PhotoLibrary.recordName) ? 1 : 0))
         model.confirm(request)
         try await eventually("deleted") { session.items.count == 2 }

@@ -269,3 +269,16 @@ func benchmarkLUTImport() throws {
     continuation.finish()
     #expect(await ended.value == !isWorking)
 }
+
+/// A LUT can make a picture white that has plenty of room, and the other way round. What is clipped is decided by the signal, whatever the scopes show.
+@Test func clippingIsMeasuredInTheSignal() throws {
+    let processor = try MonitorProcessor()
+    var pixels = [UInt8](repeating: 255, count: 64 * 64 * 4)
+    for index in 0..<(64 * 64) { for channel in 0..<3 { pixels[index * 4 + channel] = UInt8(index % 64 * 3) } }
+    let frame = PixelFrame(width: 64, height: 64, bgra: pixels)
+    // Everything above a tenth becomes white.
+    try processor.setLUT(CubeLUT(size: 2, rgba: (0..<8).flatMap { corner in [corner & 1, corner >> 1 & 1, corner >> 2].map { $0 == 0 ? Float(0.9) : 20 } + [1] }))
+    let signal = try processor.process(VideoFrame(frame), options: AnalysisOptions()).scopes, seen = try processor.process(VideoFrame(frame), options: AnalysisOptions(waveformAfterLUT: true)).scopes
+    #expect(signal.clippedFraction == 0 && seen.clippedFraction == 0 && seen.signal == signal.signal && signal.signal == Array(signal.histogram(.luma)))
+    #expect(seen.histogram(.luma) != signal.histogram(.luma) && signal.signal.reduce(0, +) == signal.sampleCount)
+}

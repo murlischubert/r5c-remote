@@ -287,6 +287,7 @@ struct IntervalControls: View {
             NumberField(label: "Interval (s)", value: $model.plan.intervalSeconds, format: .number.locale(english), info: "Time from the start of one photo to the start of the next. The times do not drift, also in long series.")
         }
         DelayControl(model: model)
+        KeepFocusRow(model: model)
         MovieSwitch(isOn: $model.plan.intervalMovie, kind: .interval)
         SwitchRow("Star trails", info: "Keeps the brightest value of every pixel from all photos, so stars draw lines across the sky. Saved as one picture on this Mac.", isOn: $model.plan.drawsTrails)
         AdviceNotes(model: model, advice: model.advice(.interval))
@@ -365,12 +366,12 @@ struct PhaseText: View {
     var body: some View {
         switch phase {
         case .exposing(let start, let end):
-            TimelineView(.periodic(from: start, by: 0.5)) { time in
-                Text("Exposing \(Self.clock(time.date.timeIntervalSince(start))) of \(Self.clock(end.timeIntervalSince(start)))" + (time.date > end ? ", saving" : ""))
+            Ticker(from: start, every: 0.5) { now in
+                Text("Exposing \(Self.clock(now.timeIntervalSince(start))) of \(Self.clock(end.timeIntervalSince(start)))" + (now > end ? ", saving" : ""))
             }
             .font(Theme.value).foregroundStyle(Theme.text)
         case .waiting(let end):
-            TimelineView(.periodic(from: .now, by: 0.5)) { time in Text("Next photo in \(Self.clock(end.timeIntervalSince(time.date).rounded(.up)))") }
+            Ticker(from: end, every: 0.5) { now in Text("Next photo in \(Self.clock(end.timeIntervalSince(now).rounded(.up)))") }
                 .font(Theme.value).foregroundStyle(Theme.dim)
         case .working, nil: EmptyView()
         }

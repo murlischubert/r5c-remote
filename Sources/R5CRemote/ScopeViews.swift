@@ -18,6 +18,35 @@ struct ScopeSettings: Codable, Equatable {
     }
 }
 
+/// What vectorscope, waveform and histogram measure.
+struct ScopeMeasuring: Codable, Equatable {
+    /// 1, 2 or 4 times.
+    var vectorZoom = 1
+    var vectorRange = AnalysisOptions.VectorRange.all
+    var vectorAfterLUT = true
+    var waveformAfterLUT = false
+
+    init() {}
+
+    init(_ options: AnalysisOptions) { (vectorZoom, vectorRange, vectorAfterLUT, waveformAfterLUT) = (options.vectorZoom, options.vectorRange, options.vectorAfterLUT, options.waveformAfterLUT) }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self), zoom = (try? values.decodeIfPresent(Int.self, forKey: .vectorZoom)) ?? 1
+        vectorZoom = [1, 2, 4].contains(zoom) ? zoom : 1
+        vectorRange = (try? values.decodeIfPresent(AnalysisOptions.VectorRange.self, forKey: .vectorRange)) ?? .all
+        vectorAfterLUT = (try? values.decodeIfPresent(Bool.self, forKey: .vectorAfterLUT)) ?? true
+        waveformAfterLUT = (try? values.decodeIfPresent(Bool.self, forKey: .waveformAfterLUT)) ?? false
+    }
+
+    mutating func enlarge() { vectorZoom = vectorZoom == 1 ? 2 : vectorZoom == 2 ? 4 : 1 }
+
+    func applied(to options: AnalysisOptions) -> AnalysisOptions {
+        var result = options
+        (result.vectorZoom, result.vectorRange, result.vectorAfterLUT, result.waveformAfterLUT) = (vectorZoom, vectorRange, vectorAfterLUT, waveformAfterLUT)
+        return result
+    }
+}
+
 /// What the spot meter reads at one place of the picture.
 struct SpotReading: Equatable {
     /// Red, green and blue level of the signal from 0 to 1.
@@ -83,9 +112,12 @@ struct SpotReading: Equatable {
 /// Scopes below the picture. Drag the upper edge to resize.
 struct ScopesArea: View {
     @Bindable var model: AppModel
+    /// What the window leaves. The height that somebody has chosen is kept for a larger one.
+    var limit = 460.0
     @State private var startHeight: Double?
 
     private static let heights = 150.0...460.0
+    private var height: Double { max(Self.heights.lowerBound, min(model.bottomHeight, limit)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -93,50 +125,61 @@ struct ScopesArea: View {
                 .overlay {
                     Color.clear.frame(height: 9).contentShape(.rect).pointerStyle(.rowResize)
                         .gesture(DragGesture(coordinateSpace: .global).onChanged { drag in
-                            let start = startHeight ?? model.bottomHeight
+                            let start = startHeight ?? height
                             startHeight = start
                             model.bottomHeight = min(Self.heights.upperBound, max(Self.heights.lowerBound, start - drag.translation.height))
                         }.onEnded { _ in startHeight = nil })
                 }
                 .zIndex(1)
-            HStack(spacing: 14) {
-                Text("Scopes").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
-                Menu {
-                    Picker("Signal", selection: Binding(get: { ShootProject.Picture(curve: model.shownOptions.curve, space: model.shownOptions.space) }, set: { model.choose(signal: $0) })) {
-                        ForEach(ShootProject.pictures) { Text($0.signalName).tag($0) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(ShootProject.Picture(curve: model.shownOptions.curve, space: model.shownOptions.space).signalName).font(Theme.value)
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    }
-                    .foregroundStyle(Theme.dim)
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("What the incoming picture is: gamma and color space. Scopes, false color and the spot meter use it.")
-                PeakText(model: model)
-                Spacer()
-                if model.activeLUT != nil, model.isMeasuringLUTPossible {
-                    Picker("Measures", selection: $model.options.waveformAfterLUT) {
-                        Text("Signal").tag(false)
-                        Text("With LUT").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-                    .help("What waveform and histogram measure: the signal of the camera, which counts for the exposure, or the picture with the LUT")
-                }
-                Picker("Scale", selection: Binding(get: { scale }, set: { model.scopeSettings.scale = $0 })) { ForEach(ScopeScale.allCases.filter { $0.fits(model.waveformCurve) }) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-                    .help("Scale of the waveform: percent of the signal, code values of 10 bits, cd/m² for HDR signals, or stops from middle grey")
-                Picker("Waveform", selection: $model.waveformMode) { ForEach(WaveformMode.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-            }
-            .padding(.horizontal, 12).frame(height: 28).background(Theme.panel)
-            LiveScopes(model: model, scale: scale)
+            ScopesHeader(model: model)
+            LiveScopes(model: model, scale: scale, height: height)
         }
-        .frame(height: model.bottomHeight)
+        .frame(height: height)
     }
 
     private var scale: ScopeScale { model.scopeSettings.scale.fits(model.waveformCurve) ? model.scopeSettings.scale : .percent }
+}
+
+/// On its own, so that a click on the vectorscope does not lay out its buttons and menus again.
+private struct ScopesHeader: View {
+    @Bindable var model: AppModel
+
+    private var scale: ScopeScale { model.scopeSettings.scale.fits(model.waveformCurve) ? model.scopeSettings.scale : .percent }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text("Scopes").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
+            Menu {
+                Picker("Signal", selection: Binding(get: { ShootProject.Picture(curve: model.shownOptions.curve, space: model.shownOptions.space) }, set: { model.choose(signal: $0) })) {
+                    ForEach(ShootProject.pictures) { Text($0.signalName).tag($0) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(ShootProject.Picture(curve: model.shownOptions.curve, space: model.shownOptions.space).signalName).font(Theme.value)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                }
+                .foregroundStyle(Theme.dim)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("What the incoming picture is: gamma and color space. Scopes, false color and the spot meter use it.")
+            PeakText(model: model)
+            Spacer()
+            if model.activeLUT != nil, model.isMeasuringLUTPossible {
+                Picker("Measures", selection: $model.measuring.waveformAfterLUT) {
+                    Text("Signal").tag(false)
+                    Text("With LUT").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+                .help("What waveform and histogram measure: the signal of the camera, which counts for the exposure, or the picture with the LUT")
+            }
+            Picker("Scale", selection: Binding(get: { scale }, set: { model.scopeSettings.scale = $0 })) { ForEach(ScopeScale.allCases.filter { $0.fits(model.waveformCurve) }) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+                .help("Scale of the waveform: percent of the signal, code values of 10 bits, cd/m² for HDR signals, or stops from middle grey")
+            Picker("Waveform", selection: $model.waveformMode) { ForEach(WaveformMode.allCases) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
+        }
+        .padding(.horizontal, 12).frame(height: 28).background(Theme.panel)
+    }
 }
 
 /// On its own, because it changes many times per second.
@@ -156,17 +199,18 @@ private struct PeakText: View {
 private struct LiveScopes: View {
     @Bindable var model: AppModel
     let scale: ScopeScale
+    let height: Double
 
     var body: some View {
         HStack(spacing: 1) {
             ScopePane(title: model.waveformMode == .parade ? "RGB PARADE" : "WAVEFORM · \(model.waveformMode.rawValue.uppercased())") {
                 WaveformScope(image: model.scopes?.waveform, isParade: model.waveformMode == .parade, curve: model.waveformCurve, scale: scale)
             }
-            ScopePane(title: model.isMeasuringLUTPossible && model.options.vectorAfterLUT ? "VECTORSCOPE · WITH LUT" : "VECTORSCOPE") {
-                Vectorscope(image: model.scopes?.vectorscope, extent: model.scopeSettings.showsExtent ? model.scopes?.vectorExtent ?? [] : [], zoom: model.options.vectorZoom, space: model.vectorSpace,
-                            showsSkinLine: model.scopeSettings.showsSkinLine, spot: model.spotReading?.vector(afterLUT: model.options.vectorAfterLUT))
+            ScopePane(title: model.isMeasuringLUTPossible && model.measuring.vectorAfterLUT ? "VECTORSCOPE · WITH LUT" : "VECTORSCOPE") {
+                Vectorscope(image: model.scopes?.vectorscope, extent: model.scopeSettings.showsExtent ? model.scopes?.vectorExtent ?? [] : [], zoom: model.measuring.vectorZoom, space: model.vectorSpace,
+                            showsSkinLine: model.scopeSettings.showsSkinLine, spot: model.spotReading?.vector(afterLUT: model.measuring.vectorAfterLUT))
             } trailing: { VectorMenu(model: model) }
-                .frame(width: max(190, model.bottomHeight - 6))
+                .frame(width: max(190, height - 6))
             ScopePane(title: "HISTOGRAM") { HistogramScope(channels: model.scopes?.histogram ?? [], curve: model.waveformCurve) }.frame(minWidth: 170, idealWidth: 250, maxWidth: 300)
             if let levels = model.audioLevels { AudioMeter(levels: levels) }
         }
@@ -206,21 +250,21 @@ private struct VectorMenu: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button("\(model.options.vectorZoom)×") { model.options.vectorZoom = model.options.vectorZoom == 1 ? 2 : model.options.vectorZoom == 2 ? 4 : 1 }
-                .buttonStyle(.plain).font(Theme.caption).foregroundStyle(model.options.vectorZoom == 1 ? Theme.dim : Theme.accent)
-                .help("Enlarge the middle, where skin and weak colors are: 1, 2 or 4 times").accessibilityLabel("Zoom \(model.options.vectorZoom) times")
+            Button("\(model.measuring.vectorZoom)×") { model.measuring.enlarge() }
+                .buttonStyle(.plain).font(Theme.caption).foregroundStyle(model.measuring.vectorZoom == 1 ? Theme.dim : Theme.accent)
+                .help("Enlarge the middle, where skin and weak colors are: 1, 2 or 4 times").accessibilityLabel("Zoom \(model.measuring.vectorZoom) times")
             Menu {
-                Picker("Brightness", selection: $model.options.vectorRange) { ForEach(AnalysisOptions.VectorRange.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline)
+                Picker("Brightness", selection: $model.measuring.vectorRange) { ForEach(AnalysisOptions.VectorRange.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline)
                 Divider()
-                Toggle("Measure with the LUT", isOn: $model.options.vectorAfterLUT)
+                Toggle("Measure with the LUT", isOn: $model.measuring.vectorAfterLUT)
                 Toggle("Skin Line", isOn: $model.scopeSettings.showsSkinLine)
                 Toggle("Outline", isOn: $model.scopeSettings.showsExtent)
             } label: {
                 HStack(spacing: 3) {
-                    if model.options.vectorRange != .all { Text(model.options.vectorRange.rawValue).font(Theme.caption) }
+                    if model.measuring.vectorRange != .all { Text(model.measuring.vectorRange.rawValue).font(Theme.caption) }
                     Image(systemName: "slider.horizontal.3").font(.system(size: 9.5))
                 }
-                .foregroundStyle(model.options.vectorRange == .all ? Theme.dim : Theme.accent)
+                .foregroundStyle(model.measuring.vectorRange == .all ? Theme.dim : Theme.accent)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options of the vectorscope")
         }
@@ -373,9 +417,16 @@ private struct HistogramScope: View {
     var body: some View {
         Canvas { context, size in
             let peak = Double(channels.joined().max() ?? 0), height = size.height - 11
-            // Whole stops, so that log and HDR signals can be read too.
+            // Whole stops, so that log and HDR signals can be read too. Without a published curve, only percent are certain.
             var last = -Double.infinity
-            for stops in -6...8 {
+            if !curve.isKnown {
+                for percent in [0, 25, 50, 75, 100] {
+                    let x = size.width * Double(percent) / 100
+                    context.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: height)) }, with: .color(.white.opacity(0.09)), lineWidth: 1)
+                    context.draw(Text("\(percent)").font(.system(size: 8).monospacedDigit()).foregroundStyle(Theme.dim), at: CGPoint(x: min(size.width - 9, max(6, x)), y: size.height - 4))
+                }
+            }
+            for stops in curve.isKnown ? Array(-6...8) : [] {
                 let level = curve.level(ofLight: 0.18 * pow(2, Double(stops)))
                 guard level <= 1 else { break }
                 let x = size.width * level

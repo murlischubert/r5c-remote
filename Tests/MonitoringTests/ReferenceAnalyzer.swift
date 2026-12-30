@@ -39,7 +39,7 @@ enum ReferenceAnalyzer {
                 }
             }
         }
-        return (ScopeData(histogram: histogram, waveform: waveform, waveformColumns: w, vectorscope: vectorscope), image)
+        return (ScopeData(histogram: histogram, signal: Array(histogram.prefix(ScopeData.levels)), waveform: waveform, waveformColumns: w, vectorscope: vectorscope), image)
     }
 
     private static func expand(_ frame: PixelFrame) -> PixelFrame {

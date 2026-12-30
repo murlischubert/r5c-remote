@@ -84,7 +84,7 @@ public struct ColorMatrix: Equatable, Sendable {
     }
 }
 
-/// Pixel counts behind the scopes. Always measured on the incoming signal, before LUT and overlays.
+/// Pixel counts behind the scopes. Measured on the incoming signal, or with the LUT where the options say so.
 public struct ScopeData: Equatable, Sendable {
     public enum Channel: Int, CaseIterable, Sendable { case luma, red, green, blue }
 
@@ -94,14 +94,17 @@ public struct ScopeData: Equatable, Sendable {
 
     /// Four histograms of 256 levels, in `Channel` order.
     public let histogram: [UInt32]
+    /// Brightness of the signal in 256 levels, never with a LUT. Whether something is clipped is decided here.
+    public let signal: [UInt32]
     /// Four waveforms of `waveformRows` × `waveformColumns`, in `Channel` order. Row 0 is 100%.
     public let waveform: [UInt32]
     public let waveformColumns: Int
     /// Square plot, Cb to the right and Cr upwards, neutral in the centre.
     public let vectorscope: [UInt32]
 
-    public init(histogram: [UInt32], waveform: [UInt32], waveformColumns: Int, vectorscope: [UInt32]) {
+    public init(histogram: [UInt32], signal: [UInt32], waveform: [UInt32], waveformColumns: Int, vectorscope: [UInt32]) {
         self.histogram = histogram
+        self.signal = signal
         self.waveform = waveform
         self.waveformColumns = waveformColumns
         self.vectorscope = vectorscope
@@ -120,8 +123,7 @@ public struct ScopeData: Equatable, Sendable {
 
     /// Share of samples at the upper limit of the signal.
     public var clippedFraction: Double {
-        let luma = histogram(.luma)
-        return Double(luma.suffix(2).reduce(0, +)) / Double(max(1, sampleCount))
+        Double(signal.suffix(2).reduce(0, +)) / Double(max(1, sampleCount))
     }
 }
 

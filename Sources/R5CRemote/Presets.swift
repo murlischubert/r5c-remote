@@ -48,7 +48,7 @@ extension AppModel {
     func apply(_ preset: CameraPreset) {
         guard let mode = info?.mode, preset.isPhoto == (mode == .photo), isIdle, !isRecording else { return }
         let keys = mode == .photo ? CameraPreset.photoKeys : CameraPreset.videoKeys
-        perform { camera in
+        applySettings { camera in
             for name in keys {
                 guard let value = preset.values[name] else { continue }
                 // Read again each time, because the last value may have changed what is possible.
@@ -56,6 +56,8 @@ extension AppModel {
                 guard self.isCurrent(camera) else { return }
                 self.update(current)
                 guard let setting = self.settings.first(where: { $0.key.rawValue == name }), setting.value != value, !setting.isReadOnly, setting.choices.contains(value) else { continue }
+                // The new choice counts, not the one from before a burst.
+                if setting.key == .driveMode { self.originalDriveMode = nil }
                 do {
                     if try await camera.set(setting.key, to: value).value != value { try await self.settle(setting.key, at: value, on: camera) }
                 } catch let error as CameraError where !error.isConnectionLost && error != .notConnected {}

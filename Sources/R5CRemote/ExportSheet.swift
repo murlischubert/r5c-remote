@@ -21,12 +21,28 @@ struct ExportRequest: Identifiable, Equatable {
     let shots: Set<UUID>
 }
 
+/// Some files could not be copied or developed. The others are there.
+struct IncompleteDelivery: LocalizedError {
+    let files: [String]
+    let reason: String
+
+    var errorDescription: String? {
+        let names = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? " and \(files.count - 5) more" : "")
+        return "Not everything could be delivered. Missing: \(names). All other photos are in the folder. \(reason)"
+    }
+}
+
 extension AppModel {
     /// Photos to deliver: the marked ones, or else those with stars, or else everything on the screen that was not rejected.
     var deliverable: Set<UUID> {
         let marked = chosen.count > 1 ? chosen : []
-        return Set((marked.isEmpty ? session.groups.flatMap(\.shots).filter { deliversStars ? $0.rating > 0 : $0.rating >= 0 } : session.shots(marked)).filter { shot in shot.lead.kind != .movie && shot.items.contains { $0.url != nil } }.map(\.id))
+        // Asked once and not for every photo, or thousands of photos would take a second.
+        let least = deliversStars ? 1 : 0
+        return Set((marked.isEmpty ? session.groups.flatMap(\.shots).filter { $0.rating >= least } : session.shots(marked)).filter { shot in shot.lead.kind != .movie && shot.items.contains { $0.url != nil } }.map(\.id))
     }
+
+    /// Whether there is anything to deliver. For buttons and menus, which ask often: it ends at the first photo found.
+    var hasDeliverable: Bool { session.groups.contains { $0.shots.contains { $0.rating >= 0 && $0.lead.kind != .movie && $0.items.contains { $0.url != nil } } } }
 
     /// Whoever gives stars has chosen already.
     var deliversStars: Bool { session.filter == .all && session.groups.contains { $0.shots.contains { $0.rating > 0 } } }
@@ -55,8 +71,12 @@ extension AppModel {
         let parts = shots.compactMap { shot -> Part? in
             let urls = shot.items.compactMap(\.url)
             guard let lead = shot.lead.url ?? urls.first else { return nil }
-            if settings.kind == .originals { return Part(files: session.files(of: [shot.id]), turns: 0, film: nil, name: lead.lastPathComponent) }
-            let source = filmSource(shot.lead)
+            if settings.kind == .originals {
+                // A camera with two cards can deliver the same file twice, and one of them is enough.
+                var types: Set<String> = []
+                return Part(files: session.files(of: shot).filter { types.insert($0.pathExtension.lowercased()).inserted }, turns: 0, film: nil, name: lead.lastPathComponent)
+            }
+            let source = filmSource(of: shot)
             return Part(files: [source?.url ?? lead], turns: shot.lead.turns, film: source?.recipe, name: lead.lastPathComponent)
         }
         guard !parts.isEmpty else { return }
@@ -71,6 +91,7 @@ extension AppModel {
         let developer = developer, count = parts.count, title = "Delivering \(count) photo\(count == 1 ? "" : "s")"
         merges.add(.init(title: title, photos: parts.flatMap(\.files)) { progress in
             let exporter = PhotoExporter(), manager = FileManager.default
+            var failed: [String] = [], reason = ""
             for (index, part) in parts.enumerated() {
                 try Task.checkCancellation()
                 let base = (part.name as NSString).deletingPathExtension, types = (settings.kind == .jpeg ? ["jpg"] : part.files.map(\.pathExtension)) + SessionStore.pairedTypes
@@ -94,18 +115,27 @@ extension AppModel {
                         try manager.moveItem(at: partial, to: target)
                     } catch {
                         try? manager.removeItem(at: partial)
-                        throw error
+                        // Without room or without the folder, all the others would fail too. One damaged photo is no reason to leave the rest out.
+                        if error is CancellationError || (error as? CocoaError)?.code == .fileWriteOutOfSpace || !manager.fileExists(atPath: folder.filePath) { throw error }
+                        failed.append(file.lastPathComponent)
+                        reason = error.localizedDescription
                     }
                 }
                 progress(Double(index + 1) / Double(count))
             }
+            if !failed.isEmpty { throw IncompleteDelivery(files: failed, reason: reason) }
         } finish: { [weak self] result in
             guard let self else { return }
             defer { updateActivity() }
             switch result {
             case .success: status = "Copied \(count) photo\(count == 1 ? "" : "s") to “\(folder.lastPathComponent)”"
+            case .failure(let error as IncompleteDelivery):
+                status = "Copied the photos to “\(folder.lastPathComponent)”, except for \(error.files.count) file\(error.files.count == 1 ? "" : "s")"
+                report(error)
             case .failure(is CancellationError): status = "Stopped. The photos copied so far are in “\(folder.lastPathComponent)”."
-            case .failure(let error): report(error)
+            case .failure(let error):
+                status = "The photos could not all be copied to “\(folder.lastPathComponent)”"
+                report(error)
             }
         })
         status = title

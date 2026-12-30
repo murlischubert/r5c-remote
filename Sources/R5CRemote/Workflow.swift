@@ -186,7 +186,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .scene, .event, .monitor: WorkflowLayout(showsScopes: true, showsFilmstrip: false)
         case .interview: WorkflowLayout(showsScopes: true, showsFilmstrip: false, zebraBand: true)
         case .slowMotion: WorkflowLayout(showsScopes: true, showsFilmstrip: false)
-        case .review: WorkflowLayout(showsScopes: false, showsFilmstrip: false, workspace: .grid)
+        case .review: WorkflowLayout(showsScopes: false, showsFilmstrip: true, workspace: .grid)
         case .everything: WorkflowLayout(showsScopes: true, showsFilmstrip: true)
         }
     }
@@ -412,8 +412,10 @@ struct WorkflowSettings: Codable, Equatable {
     var plans: [String: ShootingPlan] = [:]
     /// Values that somebody wants to keep although the app suggests others, by workflow and kind of setting.
     var kept: [String: String] = [:]
-    /// Speed of Slow & Fast Motion while another job is open.
-    var captureRate: Int?
+    /// Speed of Slow & Fast Motion in each job that films, 0 for normal speed.
+    var captureRates: [String: Int] = [:]
+    /// What a capture card delivers, for the jobs that work on both sides: color space and gamma.
+    var signals: [String: String] = [:]
     /// What the app has worked out last. If the plan still says the same, it may be worked out again.
     var plannedSeconds: Double?
     var plannedFrames: Int?
@@ -428,8 +430,12 @@ struct WorkflowSettings: Codable, Equatable {
         (skin, bareSeconds, filter) = (read(.skin, skin), read(.bareSeconds, bareSeconds), read(.filter, filter))
         (trailMinutes, keepsFocus) = (read(.trailMinutes, trailMinutes), read(.keepsFocus, keepsFocus))
         (plans, kept) = (read(.plans, plans), read(.kept, kept))
-        captureRate = try? values.decodeIfPresent(Int.self, forKey: .captureRate)
+        (captureRates, signals) = (read(.captureRates, captureRates), read(.signals, signals))
+        // Version 0.8.0 only remembered the one of Slow Motion.
+        if captureRates.isEmpty, let old = try? decoder.container(keyedBy: Old.self), let rate = try? old.decodeIfPresent(Int.self, forKey: .captureRate) { captureRates[Workflow.slowMotion.rawValue] = rate }
         plannedSeconds = try? values.decodeIfPresent(Double.self, forKey: .plannedSeconds)
         plannedFrames = try? values.decodeIfPresent(Int.self, forKey: .plannedFrames)
     }
+
+    private enum Old: String, CodingKey { case captureRate }
 }

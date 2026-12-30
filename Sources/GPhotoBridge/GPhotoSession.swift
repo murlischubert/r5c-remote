@@ -170,11 +170,14 @@ public final class GPhotoSession {
         // libgphoto2 forgets all announcements before it takes a photo, and with them files of the photo before.
         try keepAnnounced()
         if focus != .usual, canKeepFocus != false {
-            let first = try captureWithButton()
-            canKeepFocus = canKeepFocus ?? (first != nil)
-            if let first { return try [first] + companions(of: first) }
-            // It has worked before, so something is wrong with this photo, and a second one would not help.
-            if canKeepFocus == true { throw CameraError.deviceFailure("The camera did not take the photo.") }
+            let result = try captureWithButton()
+            canKeepFocus = Self.keepsFocus(after: result, before: canKeepFocus)
+            switch result {
+            case .photo(let first): return try [first] + companions(of: first)
+            case .silence, .refused:
+                // The shutter may have opened, so releasing again could make two photos out of one.
+                guard result.allowsAnotherRelease else { throw CameraError.deviceFailure("The camera did not announce a photo. It may be on the card. The app did not release a second time.") }
+            }
         }
         guard focus != .lock else {
             throw CameraError.deviceFailure("The camera does not take photos without focusing first, which would spoil the series. Use Focus Bracketing in the Camera tool instead, if your camera lists it.")
@@ -185,19 +188,40 @@ public final class GPhotoSession {
         return try [first] + companions(of: first)
     }
 
-    /// Presses the release without autofocus. `nil` if the camera does not react.
-    private func captureWithButton() throws -> CapturedFile? {
-        guard try buttonChoice(["Press Full MF"]) != nil else { return nil }
-        do { try press(.burst, choices: ["Press Full MF"], limit: .seconds(10)) } catch let error as GPhotoError where error.code == GP_ERROR_NOT_SUPPORTED || error.code == GP_ERROR_BAD_PARAMETERS { return nil }
+    /// What came of pressing the release without autofocus.
+    enum ButtonResult: Equatable {
+        case photo(CapturedFile)
+        /// The camera does not know this button or does not take it, so the shutter has certainly not opened.
+        case refused
+        /// Pressed, but no photo was announced. `isGarbled`: the camera said something that could not be read, so it has probably taken one.
+        case silence(isGarbled: Bool)
+
+        var allowsAnotherRelease: Bool { self == .refused }
+    }
+
+    /// Whether the next photo should try the button again. A camera that has done it once can do it.
+    static func keepsFocus(after result: ButtonResult, before: Bool?) -> Bool? {
+        switch result {
+        case .photo: true
+        case .refused: before ?? false
+        case .silence(let isGarbled): before ?? (isGarbled ? nil : false)
+        }
+    }
+
+    /// Presses the release without autofocus.
+    private func captureWithButton() throws -> ButtonResult {
+        guard try buttonChoice(["Press Full MF"]) != nil else { return .refused }
+        let missedBefore = missed
+        do { try press(.burst, choices: ["Press Full MF"], limit: .seconds(10)) } catch let error as GPhotoError where error.code == GP_ERROR_NOT_SUPPORTED || error.code == GP_ERROR_BAD_PARAMETERS { return .refused }
         try release()
         // Removing the noise of a long exposure takes as long as the exposure itself. In automatic modes, the camera does not name the speed.
         let exposure = (try? read("shutterspeed")).flatMap { ShutterSpeed.seconds($0.value) } ?? 30
         let deadline = ContinuousClock.now + .seconds(2 * exposure + 15)
         while let file = try nextFile(until: deadline) {
             // A second file of an earlier photo, or one the camera has announced late.
-            if reported.contains(file.stem) || unreported.contains(where: { $0.stem == file.stem }) { unreported.append(file) } else { return file }
+            if reported.contains(file.stem) || unreported.contains(where: { $0.stem == file.stem }) { unreported.append(file) } else { return .photo(file) }
         }
-        return nil
+        return .silence(isGarbled: missed > missedBefore)
     }
 
     /// RAW+JPEG and recording to both cards announce their other files shortly after the first one.

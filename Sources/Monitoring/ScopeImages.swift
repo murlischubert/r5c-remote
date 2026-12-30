@@ -48,6 +48,8 @@ public struct ScopeImages: @unchecked Sendable {
     /// How far the colors reach in every direction, as positions on the vectorscope from -0.5 to 0.5.
     public let vectorExtent: [CGPoint]
     public let histogram: [[UInt32]]
+    /// Brightness of the signal in 256 levels, without a LUT.
+    public let signal: [UInt32]
     public let clippedPercent: Double
     /// The brightest part of the picture, without single pixels, from 0 to 1.
     public let peakLevel: Double
@@ -58,6 +60,7 @@ public struct ScopeImages: @unchecked Sendable {
     /// `vectorSpace` are the primaries of what the vectorscope has measured, which is the picture with the LUT if there is one.
     public init(_ data: ScopeData, mode: WaveformMode, options: AnalysisOptions = AnalysisOptions(), vectorSpace: SignalSpace? = nil) {
         histogram = ScopeData.Channel.allCases.map { Array(data.histogram($0)) }
+        signal = data.signal
         clippedPercent = data.clippedFraction * 100
         peakLevel = Self.peak(data)
         waveform = Self.waveform(data, mode: mode)

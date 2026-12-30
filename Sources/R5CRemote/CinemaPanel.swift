@@ -80,18 +80,40 @@ struct BaseISOChoice: View {
 /// Color temperature of the light, from a list or typed in.
 struct KelvinChoice: View {
     @Bindable var model: AppModel
+    /// What is being typed. The limits only count when it is finished, because every number begins with a small one.
+    @State private var draft = ""
+    @FocusState private var isTyping: Bool
     private static let common = [(5600, "Daylight, flash"), (4300, "Mixed light"), (4000, "Neutral LED"), (3200, "Tungsten lamps"), (2800, "Warm LED")]
+
+    /// The number in a text within what the camera has, `nil` if there is none.
+    static func value(of text: String) -> Int? { Double(text.filter { $0.isNumber || $0 == "." }).map { Int(min(15000, max(2000, $0))) } }
 
     var body: some View {
         Row(label: "White balance", info: "Color temperature of the light in kelvin (K), from 2000 to 15000: 5600 K for daylight, 3200 K for tungsten lamps. LED lamps have it printed on them.") {
             HStack(spacing: 4) {
-                TextField("Kelvin", value: Binding(get: { model.project.kelvin }, set: { model.project.kelvin = min(15000, max(2000, $0)) }), format: .number.grouping(.never)).labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing)
+                TextField("Kelvin", text: $draft).labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).focused($isTyping)
                     .font(Theme.value).padding(.horizontal, 6).frame(width: 52, height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
+                    .onSubmit(finish)
+                    .onChange(of: isTyping) { _, isTyping in if !isTyping { finish() } }
+                    .onChange(of: model.project.kelvin, initial: true) { _, new in if !isTyping { draft = String(new) } }
+                    .onDisappear(perform: finish)
                 Text("K").font(Theme.label).foregroundStyle(Theme.dim)
-                Menu { ForEach(Self.common, id: \.0) { value, name in Button("\(String(value)) K · \(name)") { model.project.kelvin = value } } } label: { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)) }
+                Menu {
+                    ForEach(Self.common, id: \.0) { value, name in
+                        Button("\(String(value)) K · \(name)") {
+                            draft = String(value)
+                            model.project.kelvin = value
+                        }
+                    }
+                } label: { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)) }
                     .menuStyle(.button).controlSize(.small).menuIndicator(.hidden).fixedSize().accessibilityLabel("Common color temperatures")
             }
         }
+    }
+
+    private func finish() {
+        if let new = Self.value(of: draft), new != model.project.kelvin { model.project.kelvin = new }
+        draft = String(model.project.kelvin)
     }
 }
 

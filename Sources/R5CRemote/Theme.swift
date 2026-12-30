@@ -219,3 +219,24 @@ struct FlatButtonStyle: ButtonStyle {
 struct Hairline: View {
     var body: some View { Rectangle().fill(Theme.line).frame(height: 1) }
 }
+
+/// A text that changes with the time. `TimelineView` would do the same, but keeps the whole window busy between two seconds: 20% of the main thread for one clock.
+struct Ticker<Content: View>: View {
+    let start: Date
+    let interval: Double
+    @ViewBuilder let content: (Date) -> Content
+    @State private var now = Date()
+
+    init(from start: Date, every interval: Double, @ViewBuilder content: @escaping (Date) -> Content) { (self.start, self.interval, self.content) = (start, interval, content) }
+
+    var body: some View {
+        content(now).task(id: start) {
+            while !Task.isCancelled {
+                now = Date()
+                // To the next full step, so that no second is skipped.
+                let passed = now.timeIntervalSince(start), rest = interval - (passed - (passed / interval).rounded(.down) * interval)
+                guard (try? await Task.sleep(for: .seconds(max(0.02, rest)))) != nil else { return }
+            }
+        }
+    }
+}
