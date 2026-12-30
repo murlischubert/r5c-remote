@@ -131,7 +131,7 @@
 </section>
 <section id="cameras">
   <h2>Which cameras work</h2>
-  <p>The app is made for the EOS R5 C, and only this camera has been tested. The driver inside the app also knows other Canon EOS cameras.</p>
+  <p>The app is made for the EOS R5 C, and only this camera has been tested. The driver inside the app also knows other Canon EOS cameras, and <a href="#other-brands">Nikon, Sony and Fujifilm</a> come along with the basics, as an experiment.</p>
   <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
     <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10</td><td>The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">PHOTO tested with the driver before 0.9.0</span></td></tr>
     <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera</td><td>Photos only, no recording of clips. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 (<a href="https://github.com/gphoto/libgphoto2/commit/fb640957">source</a>), focusing by a click (<a href="https://github.com/gphoto/libgphoto2/pull/1299">source</a>) and focus bracketing by the camera (<a href="https://github.com/gphoto/libgphoto2/pull/1341">source</a>) with the R6 Mark II, subject detection and shutter mode with the R50 (<a href="https://github.com/gphoto/libgphoto2/pull/1512">source</a>)</td><td><span class="mark built">Expected, not tried</span></td></tr>
@@ -146,19 +146,33 @@
     <tr><th>EOS M, the first one</th><td>None</td><td>The driver cannot release it (<a href="https://github.com/gphoto/libgphoto2/issues/446">source</a>)</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II</th><td>None</td><td>From the time before Canon's remote control over USB as the app needs it</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II</th><td>None over USB</td><td>The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried</td><td><span class="mark">Not usable</span></td></tr>
-    <tr><th>Canon PowerShot and IXUS, cameras of other brands</th><td>None</td><td>The app only controls Canon EOS cameras</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>Nikon Z5, Z6, Z7, Z8, Z9, Zf, Zfc, Z30, Z50 and their newer versions; D series such as D500, D750, D780, D850, D5, D6</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>No bursts, BULB, focus series, focus frames or focusing by a click. Photos go to the card and are copied from there. The exposure mode is set on the dial</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Sony Alpha such as A7 III, IV, V, A7R III to V, A7S III, A9 III, A1, A6400, A6700, A7C II, FX3, ZV-E10</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>The same. USB connection on the camera: PC Remote, with photos saved to PC and camera. The camera hands every photo to the Mac first, and the app keeps it safe there until it is in your folder</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Fujifilm X-T2 to X-T5, X-T30, X-T50, X-H1, X-H2, X-H2S, X-S10, X-S20, X-Pro2, X-Pro3, X-M5, X100V, X100VI, GFX</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>The same. Connection mode on the camera: USB tether shooting. Whether the camera also saves to its card is up to its own menu</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Canon PowerShot and IXUS, cameras of other brands</th><td>None</td><td>The app does not control them</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>Any camera with HDMI, any webcam</th><td>Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac</td><td>No control. HDMI needs a capture card, which has not been tried yet; webcams work</td><td><span class="mark ready">Webcams work</span></td></tr>
   </tbody></table></div>
+  <h3 id="other-brands">Nikon, Sony and Fujifilm</h3>
+  <p>This is an experiment. It has been tested with the real camera driver, but only with imitated cameras. You get the settings, the release, your photos on the Mac, live view, and all series that need no more than that, such as intervals. Bursts, BULB, focus series, focus frames and focusing by a click need a Canon EOS. The numbers in the suggestions, for example for flash and for stars, are those of the R5 C.</p>
+  <ol>
+    <li>Quit the tethering app of the maker, such as NX Tether, Imaging Edge or X Acquire.</li>
+    <li><strong>Nikon:</strong> nothing to set. <strong>Sony:</strong> set the USB connection to PC Remote, and saving of still images to PC and camera. <strong>Fujifilm:</strong> set the connection mode to USB tether shooting. The names in your menu may differ a little.</li>
+    <li>Choose a workflow for PHOTO, connect, and take one photo. Check that it is on the Mac, and on the card.</li>
+    <li>If the app says that the camera is connected as a card reader, the setting for USB is still the usual one.</li>
+  </ol>
+  <p>A Sony or a Fujifilm hands each photo over once and may forget it afterwards. So the app saves it at once in a waiting folder on your Mac, and then moves it to the folder of the day, also when <strong>Copy new photos to this Mac</strong> is off. If that folder is full or protected, the photo waits, and the app brings it at its next start at the latest.</p>
+  <p>The app presses the release exactly once for each click, and never tries again by itself. If no photo comes, it says so.</p>
   <h3>What to know about cameras other than the EOS R5 C</h3>
   <ul>
     <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a>, in its development version of 2026-12-30 after 2.5.34, and from reports of its users.</li>
+    <li>If several cameras are connected, the app always takes the R5 C. Nikon, Sony and Fujifilm have only been tested with imitated cameras. Begin with a photo you can afford to lose, and look at the card of the camera as well.</li>
     <li>Focus frames and focusing by a click need the size of the sensor, which the camera does not tell. The app knows it for the EOS R cameras in the table. They also need the whole sensor in the live view, so they are off with another aspect ratio.</li>
     <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
     <li>USB control is for photos. Control in VIDEO (Cinema) over the network is made for the EOS R5 C with the WFT-R10.</li>
     <li>The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
-    <li>The camera needs a card. Every photo is saved there first and then copied.</li>
+    <li>An EOS needs a card. Every photo is saved there first and then copied.</li>
     <li>Focus brackets need an autofocus lens with its switch on AF.</li>
-    <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>
+    <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all Canon cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>
   </ul>
   <p>You have one of these cameras? <a href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">Tell us what works</a>, and the table gets better. Begin with a single photo, and keep in mind that a camera that hangs may need its battery removed.</p>
 </section>

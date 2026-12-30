@@ -513,15 +513,44 @@ final class AppModel {
         }
         film.onSettings = { [weak self] old in self?.filmChanged(old) }
         film.onView = { [weak self] in self?.filmViewChanged() }
+        // Tests have settings of their own, and must not touch what waits for somebody.
+        if defaults === UserDefaults.standard { fetchWaiting() }
         session.onProblem { [weak self] folder in Task { @MainActor in self?.tellUnsaved(folder) } }
         configurePump()
     }
+
+    /// Photos of cameras that do not keep them wait here until they are in their folder.
+    @ObservationIgnored var waitingRoom = WaitingRoom.standard
+
+    /// Photos that were left from last time, because the disk was full or the app was ended too early.
+    func fetchWaiting() {
+        let files = WaitingRoom.files(in: waitingRoom)
+        guard !files.isEmpty else { return }
+        var count = 0
+        for url in files {
+            do {
+                let target = try session.destination(for: url.lastPathComponent, sharing: [])
+                defer { session.release(target) }
+                try WaitingRoom.move(url.filePath, to: target)
+                session.add(.photo, name: target.lastPathComponent, detail: "", state: .onMac(target))
+                secondCopies.add(target)
+                count += 1
+            } catch {
+                notice = ("Photos are still waiting", "\(files.count - count) photo\(files.count - count == 1 ? "" : "s") from last time could not be moved to the folder of today: \(error.localizedDescription) They are safe in \(waitingRoom.filePath)")
+                return
+            }
+        }
+        notice = (count == 1 ? "One photo was still waiting" : "\(count) photos were still waiting", "They came from the camera last time, but did not get into their folder. Now they are in the folder of today.")
+    }
+
+    /// A camera with the basic functions only.
+    var experimentalBrand: CameraBrand? { mode == .photo && connection == .usbPhoto ? info.flatMap { CameraBrand(model: $0.model) }.flatMap { $0.isExperimental ? $0 : nil } : nil }
 
     private func backend(for choice: ConnectionChoice) -> (any CameraBackend)? {
         if let makeBackend { return makeBackend(choice) }
         switch choice {
         case .none: return nil
-        case .usbPhoto: return USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"), log: connectionLog)
+        case .usbPhoto: return USBCamera(helper: Bundle.main.bundleURL.appending(path: "Contents/MacOS/r5c-usb-helper"), log: connectionLog, waitingRoom: waitingRoom)
         case .networkVideo: return access.map { BrowserRemoteCamera(access: $0, log: connectionLog) }
         case .simulatedPhoto: return SimulatedCamera(mode: .photo)
         case .simulatedVideo: return SimulatedCamera(mode: .video)
@@ -2388,7 +2417,7 @@ final class AppModel {
     private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil, isFilm: Bool? = nil) {
         for file in files {
             // Copying a movie over USB takes many minutes, no photo could be taken meanwhile, and a camera that is cut off in the middle can block.
-            let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = session.copiesPhotos && has(.fileTransfer) && !isMovie
+            let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = file.localPath != nil || session.copiesPhotos && has(.fileTransfer) && !isMovie
             if let listed = knownFiles[file], Date().timeIntervalSince(listed) < nameLifetime { continue }
             knownFiles[file] = Date()
             // RAW and JPEG have the same name.
@@ -2423,6 +2452,8 @@ final class AppModel {
 
     /// Another camera numbers its photos in the same way, so only the one that took a photo is asked for it.
     func canCopy(_ item: SessionItem) -> Bool {
+        // It waits on this Mac already, whatever is connected.
+        if let path = item.file?.localPath { return item.url == nil && item.state != .copying && FileManager.default.fileExists(atPath: path) }
         guard item.file != nil, item.kind != .movie, item.url == nil, item.state != .copying, has(.fileTransfer), let origin = origins[item.id] else { return false }
         return origin.connection == connectionToken || origin.identity != nil && origin.identity == info?.identity
     }
@@ -2434,6 +2465,14 @@ final class AppModel {
     private func tellUnsaved(_ folder: String) {
         guard toldFolders.insert(folder).inserted else { return }
         answer("Stars and series cannot be saved here", "The folder “\((folder as NSString).lastPathComponent)” is protected, or its disk is full. What you change in it is gone after you quit. Copy the photos to another folder first.")
+    }
+
+    /// Where photos are that did not get into their folder. Some cameras do not keep them, so those wait on this Mac.
+    static func whereabouts(of missing: [SessionItem]) -> (title: String, text: String) {
+        let count = missing.count, waiting = missing.count { $0.file?.localPath != nil }
+        if waiting == 0 { return (count == 1 ? "One photo is only on the card" : "\(count) photos are only on the card", "The originals are safe on the camera's card. Do not format it yet.") }
+        return (count == 1 ? "One photo is not in its folder yet" : "\(count) photos are not in their folder yet",
+                "\(waiting == count ? (count == 1 ? "It is" : "They are") : "\(waiting) of them are") safe in a waiting folder on this Mac, and the app fetches them at its next start at the latest." + (waiting < count ? " The others are on the camera's card, so do not format it yet." : ""))
     }
 
     func copyMissing() {
@@ -2448,12 +2487,14 @@ final class AppModel {
         guard let last = missing.first else { return hasToldUncopied = false }
         guard !hasToldUncopied, case .failed(let reason) = last.state else { return }
         hasToldUncopied = true
-        answer(missing.count == 1 ? "One photo is only on the card" : "\(missing.count) photos are only on the card", "\(reason)\n\nThe originals are safe on the camera's card. Do not format it yet. When the reason is gone, click Copy Again above the filmstrip.")
+        let told = Self.whereabouts(of: missing)
+        answer(told.title, "\(reason)\n\n\(told.text) When the reason is gone, click Copy Again above the filmstrip.")
     }
 
     /// One after another in the background. A file only gets its final name once it is complete.
     private func copy(_ file: CapturedFile, id: SessionItem.ID, isAgain: Bool = false) {
-        guard let camera else { return }
+        let camera = camera
+        guard camera != nil || file.localPath != nil else { return }
         let previous = copying
         copying = Task {
             await previous?.value
@@ -2466,7 +2507,7 @@ final class AppModel {
                 let partial = url.appendingPathExtension("part")
                 try? FileManager.default.removeItem(at: partial)
                 do {
-                    try await camera.download(file, to: partial)
+                    if let path = file.localPath { try await Task.detached(priority: .userInitiated) { try WaitingRoom.move(path, to: partial) }.value } else { try await camera?.download(file, to: partial) }
                     try FileManager.default.moveItem(at: partial, to: url)
                 } catch {
                     try? FileManager.default.removeItem(at: partial)
@@ -2494,7 +2535,7 @@ final class AppModel {
                 if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item, isArriving: true) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
-                if case CameraError.connectionLost = error, isCurrent(camera) {
+                if case CameraError.connectionLost = error, let camera, isCurrent(camera) {
                     // The message about the connection is enough. The photos stay in the list with their mark.
                     hasToldUncopied = true
                     report(error)

@@ -6,6 +6,7 @@ import FilmScan
 @testable import Monitoring
 import SwiftUI
 import Testing
+import USBLink
 @testable import R5CRemote
 
 /// Every photo has a name. After `limit` photos the card is full.
@@ -65,6 +66,22 @@ private actor MoodyCamera: CameraBackend {
         CGImageDestinationAddImage(target, image, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: taken]] as CFDictionary)
         #expect(CGImageDestinationFinalize(target))
     }
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+/// Hands photos over that are on this Mac already, as the helper does for a Sony or a Fujifilm.
+private actor HandingCamera: CameraBackend {
+    nonisolated let displayName = "Handing"
+    private var files: [CapturedFile]
+    private let model: String
+    init(_ files: [CapturedFile], model: String = "Sony Alpha-A7 IV") { (self.files, self.model) = (files, model) }
+    func connect() async throws -> CameraInfo { CameraInfo(model: model, mode: .photo, capabilities: [.settings, .stillCapture, .fileTransfer], identity: 7) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { [] }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { throw CameraError.unsupported("settings") }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [files.removeFirst()], date: Date()) }
+    func download(_ file: CapturedFile, to destination: URL) async throws { Issue.record("The camera was asked for a photo that is on this Mac.") }
     func setRecording(_ recording: Bool) async throws {}
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
 }
@@ -199,6 +216,68 @@ struct EdgeTests {
         try await eventually("copied") { model.waitingCopies == 0 }
         #expect(model.uncopied.isEmpty)
         await model.shutdown()
+    }
+
+    // MARK: - Photos that the camera does not keep
+
+    private func waiting(_ names: [String]) throws -> (room: URL, files: [CapturedFile]) {
+        let room = try folder(isProtected: false)
+        return (room, try names.map { name in
+            let place = try WaitingRoom.place(for: name, in: room)
+            try Data(name.utf8).write(to: place)
+            return CapturedFile(folder: "/", name: name, localPath: place.path(percentEncoded: false))
+        })
+    }
+
+    /// Such a photo exists only here, so it moves on even if the user does not want copies, and waits if it cannot.
+    @Test func photosOnlyOnThisMacAreNeverLost() async throws {
+        let (room, files) = try waiting(["DSC00001.ARW", "DSC00002.ARW"]), base = try folder(isProtected: true), camera = HandingCamera(files)
+        defer { try? protect(base, false) }
+        let model = try await connected(.studio, camera)
+        model.waitingRoom = room
+        model.session.copiesPhotos = false
+        model.session.folder = base.appending(path: "Shoot", directoryHint: .isDirectory)
+        try await shoot(model)
+        #expect(model.uncopied.count == 1 && model.notice?.title == "One photo is not in its folder yet" && model.notice?.text.contains("on this Mac") == true && model.notice?.text.contains("format") == false)
+        #expect(WaitingRoom.files(in: room).count == 2)
+        // The camera is not needed any more.
+        model.select(connection: .none)
+        try await eventually("gone") { model.info == nil }
+        try protect(base, false)
+        #expect(model.uncopied.allSatisfy(model.canCopy))
+        model.copyMissing()
+        try await eventually("moved") { model.waitingCopies == 0 }
+        let copy = try Data(contentsOf: #require(model.session.items.first?.url))
+        #expect(model.uncopied.isEmpty && copy == Data("DSC00001.ARW".utf8) && WaitingRoom.files(in: room).count == 1)
+        await model.shutdown()
+    }
+
+    /// The app was ended too early, and the next start brings the photos. If it cannot, they stay and it says where.
+    @Test func theNextStartFetchesWhatWaits() async throws {
+        let (room, _) = try waiting(["DSC00001.ARW", "DSC00001.JPG", "DSC00002.ARW"]), base = try folder(isProtected: true)
+        defer { try? protect(base, false) }
+        let model = try AppModel(defaults: temporaryDefaults(), makeBackend: { _ in nil })
+        model.waitingRoom = room
+        model.session.folder = base.appending(path: "Shoot", directoryHint: .isDirectory)
+        model.fetchWaiting()
+        #expect(model.notice?.title == "Photos are still waiting" && model.notice?.text.contains(room.lastPathComponent) == true && WaitingRoom.files(in: room).count == 3)
+        try protect(base, false)
+        model.notice = nil
+        model.fetchWaiting()
+        #expect(model.notice?.title == "3 photos were still waiting" && WaitingRoom.files(in: room).isEmpty && model.session.items.count == 3 && model.session.items.allSatisfy { $0.url != nil })
+        model.notice = nil
+        model.fetchWaiting()
+        #expect(model.notice == nil)
+        await model.shutdown()
+    }
+
+    /// The note belongs to the others. Somebody with an R5 C never sees it.
+    @Test func onlyOtherBrandsAreExperimental() async throws {
+        for (name, brand) in [("Canon EOS R5 C", nil), ("Canon EOS R5 Mark II", nil), ("Nikon Z6", CameraBrand.nikon), ("Fujifilm X-T3", .fujifilm)] as [(String, CameraBrand?)] {
+            let model = try await connected(.studio, HandingCamera([], model: name))
+            #expect(model.experimentalBrand == brand, "\(name)")
+            await model.shutdown()
+        }
     }
 
     /// It could take many minutes, while no photo can be taken.

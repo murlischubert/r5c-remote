@@ -16,7 +16,8 @@ if let folder = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLas
     setenv("IOLIBS", folder.appending(path: "iolibs").path, 1)
 }
 
-let session = GPhotoSession()
+// The app says where photos wait that the camera does not keep.
+let session = GPhotoSession(waitingRoom: CommandLine.arguments.dropFirst().first.map { URL(filePath: $0, directoryHint: .isDirectory) } ?? WaitingRoom.standard)
 
 /// Waits for the next request. If none comes while the release is held down, the app has a problem, so the helper lets go itself,
 /// and tries again until the camera reacts.

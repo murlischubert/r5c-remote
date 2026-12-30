@@ -1,11 +1,12 @@
 name: Bring your camera
-description: You have a camera that the app does not support yet, or only with limits, and could test it.
+description: You have a Nikon, Sony, Fujifilm or another camera and can say what works.
 labels: [new camera]
 body:
   - type: markdown
     attributes:
       value: >-
-        Thank you! The open camera driver inside the app (libgphoto2) already knows many cameras of other brands. What is missing is somebody who has one.
+        Thank you! Nikon, Sony and Fujifilm can connect as an experiment since version 1.0, with settings, release, photos and live view. What is missing is somebody who has one.
+        Begin with a photo you can afford to lose.
         Please do not post serial numbers or names. A Canon R5 C must be switched to PHOTO before any USB control.
   - type: input
     id: camera
@@ -23,6 +24,17 @@ body:
         - "Yes, it is in the list"
         - "No"
     validations: { required: true }
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works with version 1.0 or later?
+      options:
+        - label: The app finds the camera
+        - label: ISO, aperture and shutter speed can be changed
+        - label: One click takes exactly one photo
+        - label: The photo reaches the Mac, RAW and JPEG
+        - label: The photo is on the card, too
+        - label: Live view
   - type: checkboxes
     id: help
     attributes:

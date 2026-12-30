@@ -231,6 +231,10 @@ private struct ConnectStep: View {
                 Spacer()
                 Button("Disconnect") { model.select(connection: .none) }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.dim)
             }
+            if let brand = model.experimentalBrand {
+                TipNote("\(brand.rawValue) is experimental: settings, release, copying photos\(model.has(.liveView) ? " and live view" : ""), and the series that need no more than that. Bursts, BULB, focus series and focusing by a click need a Canon EOS. Numbers in the suggestions, for example for flash and stars, are those of the R5 C.")
+                Link("Tell us what works", destination: URL(string: "https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml")!).font(Theme.label)
+            }
             if side == .video { PictureRow(model: model) } else if model.has(.liveView), model.video == .none {
                 Button("Show the Live View") { model.select(video: .backend) }.buttonStyle(FlatButtonStyle(prominent: true))
             }

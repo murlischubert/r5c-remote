@@ -163,12 +163,15 @@ static void events(Buf *b) {
     u32(b, 0);
 }
 
+#include "brands.h"
+
 static void answer(uint16_t code, uint32_t trans, const uint32_t *p, int np, const Buf *sent) {
     Buf d = {0}, r = {0};
     int hasData = 0;
     uint16_t rc = 0x2001;
     int old = has("old");
-    switch (code) {
+    if (brand()) hasData = brandAnswer(code, p, sent, &d, &r, &rc);
+    else switch (code) {
     case 0x1001: {
         hasData = 1;
         u16(&d, 100);
@@ -327,6 +330,7 @@ static int op_open(GPPort *p) {
     begun = pressedHalf = pressedFull = photos = offRefused = files = writing = focusEvents = 0;
     exposingUntil = 0;
     t0 = 0;
+    if (brand()) brandReset();
     return GP_OK;
 }
 static int op_read(GPPort *p, char *b, int n) {
@@ -359,7 +363,8 @@ static int op_write(GPPort *p, const char *b, int n) {
             pendingN = (len - 12) / 4;
             memset(pendingP, 0, sizeof pendingP);
             memcpy(pendingP, in.b + 12, len - 12);
-            if (code != 0x9110 && code != 0x1016) answer(code, trans, pendingP, pendingN, NULL);
+            // The others bring data of their own, which comes in the next transfer.
+            if (code != 0x9110 && code != 0x1016 && !(brand() == 2 && (code == 0x9205 || code == 0x9207))) answer(code, trans, pendingP, pendingN, NULL);
         } else if (type == 2) {
             Buf s = {in.b + 12, len - 12};
             answer(code, trans, pendingP, pendingN, &s);
@@ -372,7 +377,7 @@ static int op_write(GPPort *p, const char *b, int n) {
 static int op_int(GPPort *p, char *b, int n, int t) { return GP_ERROR_TIMEOUT; }
 static int op_find(GPPort *p, int v, int d) {
     int want = has("old") ? 0x317b : 0x3303;
-    if (v != 0x04a9 || d != want) return GP_ERROR_IO_USB_FIND;
+    if (brand() ? !brandUSB(v, d) : v != 0x04a9 || d != want) return GP_ERROR_IO_USB_FIND;
     p->settings.usb.config = 1;
     p->settings.usb.interface = 0;
     p->settings.usb.altsetting = 0;

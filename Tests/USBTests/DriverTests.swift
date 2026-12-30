@@ -18,10 +18,13 @@ struct DriverTests {
             setenv(name, value, 1)
         }
         try? FileManager.default.removeItem(atPath: bench + "/log.txt")
-        let session = GPhotoSession(), reply = session.handle(.open(HelperCamera(model: model, port: "usb:001,001"))).reply
+        try? FileManager.default.removeItem(at: waitingRoom)
+        let session = GPhotoSession(waitingRoom: waitingRoom), reply = session.handle(.open(HelperCamera(model: model, port: "usb:001,001"))).reply
         #expect(reply == .done, "\(scenario): \(reply)")
         return session
     }
+
+    private var waitingRoom: URL { URL(filePath: bench + "/waiting", directoryHint: .isDirectory) }
 
     /// How often the shutter of the camera has opened.
     private var photos: Int { ((try? String(contentsOfFile: bench + "/log.txt", encoding: .utf8)) ?? "").split(separator: "\n").count { $0.contains("PHOTO") } }
@@ -52,6 +55,113 @@ struct DriverTests {
         #expect(photos == 1 && found == ["IMG_0001.CR3"], "\(found)")
         // The next one works as if nothing had happened.
         #expect(names(session.handle(.capture(.usual)).reply) == ["IMG_0002.CR3"] && photos == 2)
+        session.close()
+    }
+
+    // MARK: - Other brands
+
+    /// The scenario, the name in the driver, and what the photos are called.
+    static let brands: [(scenario: String, model: String, first: String, second: String)] = [
+        ("nikon", "Nikon Z6", "DSC_0001.NEF", "DSC_0001.JPG"), ("sony", "Sony Alpha-A7 IV (PC Control)", "DSC00001.ARW", "DSC00001.JPG"), ("fuji", "Fuji Fujifilm X-T3", "DSCF0001.RAF", "DSCF0001.JPG"),
+    ]
+    private var journal: String { (try? String(contentsOfFile: bench + "/log.txt", encoding: .utf8)) ?? "" }
+
+    private func captured(_ session: GPhotoSession, _ focus: HelperFocus = .usual) -> [CapturedFile] { if case .files(let files, _) = session.handle(.capture(focus)).reply { files } else { [] } }
+
+    /// From the release to the finished file, and not a single command to delete anything.
+    @Test(arguments: brands.indices) func otherBrandsTakeAndCopyAPhoto(_ index: Int) throws {
+        let brand = Self.brands[index], session = session(brand.scenario, model: brand.model, size: 3_000_000), files = captured(session)
+        #expect(files.map(\.name) == [brand.first] && photos == 1)
+        let file = try #require(files.first), target = URL(filePath: bench + "/brand.part")
+        try? FileManager.default.removeItem(at: target)
+        // What the camera does not keep is on this Mac before anybody asks for it.
+        #expect((file.localPath != nil) == (brand.scenario != "nikon"))
+        if let path = file.localPath { try WaitingRoom.move(path, to: target) } else { #expect(session.handle(.download(file, path: target.path)).reply == .done) }
+        let data = try Data(contentsOf: target)
+        #expect(data.count == 3_000_000 && data.first == 1 && WaitingRoom.files(in: waitingRoom).isEmpty)
+        #expect(!journal.contains("DELETE"))
+        session.close()
+    }
+
+    @Test(arguments: brands.indices) func bothFilesOfAPhotoStayTogether(_ index: Int) {
+        let brand = Self.brands[index], session = session(brand.scenario + " pair", model: brand.model)
+        for number in 1...3 {
+            let files = captured(session)
+            #expect(files.count == 2 && Set(files.map(\.stem)).count == 1 && photos == number, "\(files.map(\.name))")
+        }
+        session.close()
+    }
+
+    /// A picture, the next one, a photo in the middle of it, and the picture again.
+    @Test(arguments: brands.indices) func otherBrandsShowTheLiveView(_ index: Int) {
+        let brand = Self.brands[index], session = session(brand.scenario, model: brand.model)
+        func number() -> UInt8? {
+            let (reply, data) = session.handle(.preview)
+            return reply == .picture(focus: nil) && data.starts(with: [0xff, 0xd8]) && data.suffix(2) == Data([0xff, 0xd9]) ? data[data.startIndex + 2] : nil
+        }
+        let first = number(), second = number()
+        #expect(first != nil && second == first.map { $0 + 1 })
+        #expect(captured(session).map(\.name) == [brand.first] && photos == 1)
+        let third = number()
+        #expect(third != nil && third != second && !journal.contains("DELETE"))
+        session.close()
+    }
+
+    /// The driver only remembers the last two photos of a Sony. A fast series is copied later, so none may depend on that.
+    @Test(arguments: [1, 2]) func aFastSeriesLosesNothing(_ index: Int) throws {
+        let brand = Self.brands[index], session = session(brand.scenario, model: brand.model, size: 200_000)
+        let files = (0..<8).flatMap { _ in captured(session) }
+        #expect(files.count == 8 && photos == 8)
+        #expect(try files.map { try Data(contentsOf: URL(filePath: try #require($0.localPath))).first } == (1...8).map { UInt8($0) })
+        session.close()
+        #expect(WaitingRoom.files(in: waitingRoom).count == 8)
+    }
+
+    /// Without a name from the camera, the time makes one, and RAW and JPEG still belong together.
+    @Test func photosWithoutANameGetOne() {
+        let session = session("sony nameless pair", model: Self.brands[1].model), files = captured(session) + captured(session)
+        #expect(files.count == 4 && files.allSatisfy { $0.name.hasPrefix("Sony_20") } && Set(files.map(\.stem)).count == 2, "\(files.map(\.name))")
+        session.close()
+    }
+
+    /// One release, and a reason that helps.
+    @Test(arguments: brands.indices) func otherBrandsWithoutFocusReleaseOnce(_ index: Int) {
+        let brand = Self.brands[index], session = session(brand.scenario + " blur", model: brand.model)
+        guard case .failure(let reason) = session.handle(.capture(.usual)).reply else { return #expect(Bool(false), "no error") }
+        #expect(reason.contains("did not release a second time") && photos == 0, "\(reason)")
+        session.close()
+    }
+
+    /// The Nikon saves to its card, and the Sony to its card as well as to the computer.
+    @Test func otherBrandsKeepPhotosOnTheirCard() {
+        var session = session("nikon", model: Self.brands[0].model)
+        _ = captured(session)
+        #expect(journal.contains("to card"))
+        session.close()
+        session = self.session("sony", model: Self.brands[1].model)
+        #expect(journal.contains("set d222 to 11"))
+        session.close()
+    }
+
+    /// The names and values of the app, from what the real driver makes of each camera.
+    @Test(arguments: brands.indices) func theSettingsOfOtherBrandsAreUnderstood(_ index: Int) throws {
+        let brand = Self.brands[index], session = session(brand.scenario, model: brand.model)
+        guard case .settings(let raw, let features) = session.handle(.settings).reply else { return #expect(Bool(false), "no settings") }
+        #expect(features == [.preview])
+        var dialect = BrandDialect(brand: try #require(CameraBrand(model: brand.model)))
+        let settings = dialect.settings(raw)
+        func value(_ key: String) -> HelperSetting? { settings.first { $0.name == key } }
+        #expect(value("autoexposuremode")?.value == "Manual" && value("autoexposuremode")?.isReadOnly == true)
+        #expect(value("shutterspeed")?.value == "1/125" && value("iso")?.value == "400", "\(settings.map { "\($0.name)=\($0.value)" })")
+        #expect(Double(value("aperture")?.value ?? "").map { [4, 5.6].contains($0) } == true)
+        let speeds = try #require(value("shutterspeed")?.choices)
+        #expect(speeds.count >= 4 && speeds.allSatisfy { ShutterSpeed.seconds($0) != nil } && speeds == speeds.sorted { ShutterSpeed.seconds($0)! > ShutterSpeed.seconds($1)! }, "\(speeds)")
+        // Every value goes there and back.
+        for (key, new) in [("iso", "800"), ("aperture", "8")] + speeds.map({ ("shutterspeed", $0) }) {
+            let native = dialect.native(key, new)
+            guard case .setting(let item) = session.handle(.set(name: native.name, value: native.value)).reply else { Issue.record("\(key) \(new) was refused"); continue }
+            #expect(dialect.setting(item).value == new, "\(key): \(new) became \(dialect.setting(item).value)")
+        }
         session.close()
     }
 

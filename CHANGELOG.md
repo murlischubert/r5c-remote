@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.10.0 – not released yet
+## 1.0.0 – not released yet
 
-What should time do? All special recording modes of the R5 C. They have been tested in the simulator and with an imitated camera, not yet with a real one.
+What should time do? All special recording modes of the R5 C, and an open door for other cameras. Both have been tested in the simulator and with imitated cameras, not yet with real ones.
 
 - **Slow & Fast Motion** replaces the workflow Slow Motion and begins with six answers: slow motion, fast motion, interval, frame by frame, pre-recording and continuous recording
 - **Every speed of the manual**, from 1 to 120 frames per second, for each format, sensor mode and frame rate. Before, only the common ones for slow motion were there
@@ -13,6 +13,9 @@ What should time do? All special recording modes of the R5 C. They have been tes
 - **Camera report:** a new column names the recording mode of every clip
 - **Names as on the camera:** the menu for the speed is called Slow & Fast Frame Rate
 - **Fixed:** at slow rates, the suggested shutter angle under mains light was far too small
+- **Nikon, Sony and Fujifilm, as an experiment:** settings, release, photos on the Mac, live view, and series that need no more than that. Bursts, BULB, focus series and focusing by a click stay with Canon EOS. If you have one of these cameras, [tell us what works](https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml)
+- **The R5 C always comes first:** if several cameras are connected, the app takes the R5 C. Nothing changes for it
+- **No photo gets lost on the way:** some cameras of other brands hand a photo over only once. The app saves it at once, and brings it later if your folder is full or protected
 
 ## 0.9.0 – 2026-12-30
 

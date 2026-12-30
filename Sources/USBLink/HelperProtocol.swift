@@ -35,7 +35,7 @@ public enum HelperFocus: String, Codable, Sendable {
 public enum HelperHold: String, Codable, Sendable { case burst, bulb }
 
 /// What the camera offers besides its settings.
-public enum HelperFeature: String, Codable, Sendable { case focusDrive, release, bulb, focusFrames, touchFocus }
+public enum HelperFeature: String, Codable, Sendable { case focusDrive, release, bulb, focusFrames, touchFocus, preview }
 
 public enum HelperReply: Codable, Equatable, Sendable {
     case done

@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let missing = model.uncopied.count
         if missing > 0 {
             let alert = NSAlert()
-            Self.describe(missing, in: alert)
+            Self.describe(model.uncopied, in: alert)
             alert.addButton(withTitle: "Quit")
             alert.addButton(withTitle: "Cancel")
             if alert.runModal() == .alertSecondButtonReturn { return stay(sender) }
@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let left = model.uncopied.count
             if finishesCopies, left > missing {
                 let alert = NSAlert()
-                Self.describe(left, in: alert)
+                Self.describe(model.uncopied, in: alert)
                 alert.addButton(withTitle: "Quit")
                 alert.runModal()
             }
@@ -59,10 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateCancel
     }
 
-    private static func describe(_ missing: Int, in alert: NSAlert) {
-        alert.messageText = missing == 1 ? "One photo is only on the card" : "\(missing) photos are only on the card"
-        alert.informativeText = "\(missing == 1 ? "It" : "They") could not be copied to this Mac. The originals are on the camera's card, so do not format it before you have copied them."
-    }
+    private static func describe(_ missing: [SessionItem], in alert: NSAlert) { (alert.messageText, alert.informativeText) = AppModel.whereabouts(of: missing) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

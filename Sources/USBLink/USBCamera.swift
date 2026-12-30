@@ -12,6 +12,7 @@ public actor USBCamera: CameraBackend {
     private var transport: (any HelperTransport)?
     /// Name of the connected camera, for lists that libgphoto2 does not take from the camera.
     private var model: String?
+    private var dialect = BrandDialect(brand: .canon)
     /// While the shutter is open or the release is held down, everything else waits.
     private enum Hold { case none, burst, bulb }
     private var hold = Hold.none
@@ -36,7 +37,7 @@ public actor USBCamera: CameraBackend {
         makeTransport = transport
     }
 
-    public init(helper: URL, log: ConnectionLog? = nil) { self.init(log: log) { try HelperProcess(executable: helper) } }
+    public init(helper: URL, log: ConnectionLog? = nil, waitingRoom: URL = WaitingRoom.standard) { self.init(log: log) { try HelperProcess(executable: helper, arguments: [waitingRoom.path(percentEncoded: false)]) } }
 
     public func connect() async throws -> CameraInfo {
         await disconnect()
@@ -45,9 +46,16 @@ public actor USBCamera: CameraBackend {
         do {
             let camera = try await open()
             model = camera.model
-            sensor = EOSModel.sensor(camera.model)
+            let brand = CameraBrand(model: camera.model) ?? .canon
+            dialect = BrandDialect(brand: brand)
+            sensor = brand == .canon ? EOSModel.sensor(camera.model) : nil
             let (settings, features) = try await readSettings()
             log?.add("Offers: \(features.map(\.rawValue).sorted().joined(separator: ", "))\n" + Self.summary(settings))
+            let serial = ["eosserialnumber", "serialnumber"].lazy.compactMap { name in settings.first { $0.name == name }?.value }.first { !$0.isEmpty }, identity = serial.map { (camera.model + $0).hashValue }
+            guard brand == .canon else {
+                // Everything else needs to know the camera better than the driver does.
+                return CameraInfo(model: brand.displayName(camera.model), mode: .photo, capabilities: features.contains(.preview) ? [.settings, .stillCapture, .fileTransfer, .liveView] : [.settings, .stillCapture, .fileTransfer], identity: identity)
+            }
             var capabilities: CameraCapabilities = [.settings, .stillCapture, .liveView, .fileTransfer]
             if features.contains(.focusDrive) { capabilities.insert(.focusDrive) }
             if features.contains(.release) { capabilities.insert(.burst) }
@@ -57,8 +65,7 @@ public actor USBCamera: CameraBackend {
                 if features.contains(.focusFrames) { capabilities.insert(.focusFrames) }
                 if features.contains(.touchFocus) { capabilities.insert(.touchFocus) }
             }
-            let serial = ["eosserialnumber", "serialnumber"].lazy.compactMap { name in settings.first { $0.name == name }?.value }.first { !$0.isEmpty }
-            return CameraInfo(model: EOSModel.displayName(camera.model), mode: .photo, capabilities: capabilities, identity: serial.map { (camera.model + $0).hashValue })
+            return CameraInfo(model: EOSModel.displayName(camera.model), mode: .photo, capabilities: capabilities, identity: identity)
         } catch {
             await disconnect()
             throw error
@@ -70,7 +77,12 @@ public actor USBCamera: CameraBackend {
         var attempt = 1
         while true {
             guard case .cameras(let cameras) = try await send(.detect, timeout: .seconds(15)).reply else { throw Self.unexpected }
-            guard let camera = cameras.first(where: { $0.model.hasPrefix("Canon EOS") }) else { throw CameraError.notFound }
+            // The order of the bus says nothing. Among equals the first one stays the first, as before.
+            let known = (0...2).flatMap { rank in cameras.filter { CameraBrand(model: $0.model) != nil && CameraBrand.rank($0.model) == rank } }
+            guard let camera = known.first(where: { !CameraBrand.isStorage($0.model) }) else {
+                if let reader = known.first, let brand = CameraBrand(model: reader.model) { throw CameraError.deviceFailure("\(brand.displayName(reader.model)) is connected as a card reader. \(brand.usbHint)") }
+                throw CameraError.notFound
+            }
             do {
                 try await expectDone(.open(camera), timeout: .seconds(30))
                 return camera
@@ -92,13 +104,14 @@ public actor USBCamera: CameraBackend {
 
     public func settings() async throws -> [CameraSetting] {
         await untilReleased()
-        return SettingCatalog.settings(try await readSettings().settings, model: model)
+        return SettingCatalog.settings(dialect.settings(try await readSettings().settings), model: model)
     }
 
     public func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
         await untilReleased()
-        guard case .setting(let item) = try await send(.set(name: key.rawValue, value: value), timeout: .seconds(15)).reply else { throw Self.unexpected }
-        return SettingCatalog.setting(item)
+        let native = dialect.native(key.rawValue, value)
+        guard case .setting(let item) = try await send(.set(name: native.name, value: native.value), timeout: .seconds(15)).reply else { throw Self.unexpected }
+        return SettingCatalog.setting(dialect.setting(item))
     }
 
     public func capture(_ exposure: Exposure) async throws -> CaptureResult {
@@ -174,6 +187,7 @@ public actor USBCamera: CameraBackend {
     }
 
     public func download(_ file: CapturedFile, to destination: URL) async throws {
+        if let path = file.localPath { return try WaitingRoom.move(path, to: destination) }
         await untilReleased()
         // RAW files of the R5 C have around 50 MB, and a USB 2 cable may be in use.
         try await expectDone(.download(file, path: destination.path(percentEncoded: false)), timeout: .seconds(120))

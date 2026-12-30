@@ -322,7 +322,7 @@ struct Take: Codable, Equatable, Identifiable {
     var exposure: String
     /// The project at that time, because it may change later.
     var production = "", camera = "", frameRate = "", format = "", gamma = ""
-    /// Special mode, for example “S&F 100 fps”. Missing in takes from before version 0.10.
+    /// Special mode, for example “S&F 100 fps”. Missing in takes from before version 1.0.
     var mode: String?
     /// How often somebody has pressed in frame recording, where all frames become one clip.
     var presses: Int?

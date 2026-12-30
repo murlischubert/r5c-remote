@@ -37,7 +37,7 @@ Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cin
 - **Made for one camera, both sides.** Stills over USB-C and Cinema EOS over the WFT-R10, instead of the smallest common denominator of a thousand cameras.
 - **You can look inside.** The code that presses the release, the driver with its exact version, more than 500 tests, and every bug we found.
 - **Marked, not claimed.** Every function below says whether it was tried with a real R5 C.
-- **Bring your camera.** The open driver inside ([libgphoto2](https://github.com/gphoto/libgphoto2)) also speaks with Nikon, Sony and Fujifilm. The app does not use that yet. If you have one and can test, [tell us](https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml).
+- **Bring your camera.** New in 1.0, as an experiment: settings, release, photos and live view for Nikon, Sony and Fujifilm. Nobody here has one, so it was only tested with imitated cameras. If you have one, [tell us what works](https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml). The R5 C stays the measure of everything: nothing in the app gets smaller for another camera.
 
 ## Install
 
@@ -135,7 +135,7 @@ PHOTO and VIDEO (Cinema) are positions of a physical switch on the camera. No ap
 
 ## Cameras
 
-Made for the EOS R5 C. The camera driver inside the app knows many more Canon EOS cameras:
+Made for the EOS R5 C, and it always comes first. The camera driver inside the app knows many more Canon EOS cameras, and Nikon, Sony and Fujifilm come along with the basics, as an experiment:
 
 | Camera | What to expect over USB | Limits | State |
 |---|---|---|---|
@@ -152,17 +152,21 @@ Made for the EOS R5 C. The camera driver inside the app knows many more Canon EO
 | **EOS M, the first one** | None | The driver cannot release it ([source](https://github.com/gphoto/libgphoto2/issues/446)) | Not usable |
 | **EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II** | None | From the time before Canon's remote control over USB as the app needs it | Not usable |
 | **Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II** | None over USB | The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried | Not usable |
-| **Canon PowerShot and IXUS, cameras of other brands** | None | The app only controls Canon EOS cameras | Not usable |
+| **Nikon Z5, Z6, Z7, Z8, Z9, Zf, Zfc, Z30, Z50 and their newer versions; D series such as D500, D750, D780, D850, D5, D6** | New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M | No bursts, BULB, focus series, focus frames or focusing by a click. Photos go to the card and are copied from there. The exposure mode is set on the dial | Experimental, not tried |
+| **Sony Alpha such as A7 III, IV, V, A7R III to V, A7S III, A9 III, A1, A6400, A6700, A7C II, FX3, ZV-E10** | New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M | The same. USB connection on the camera: PC Remote, with photos saved to PC and camera. The camera hands every photo to the Mac first, and the app keeps it safe there until it is in your folder | Experimental, not tried |
+| **Fujifilm X-T2 to X-T5, X-T30, X-T50, X-H1, X-H2, X-H2S, X-S10, X-S20, X-Pro2, X-Pro3, X-M5, X100V, X100VI, GFX** | New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M | The same. Connection mode on the camera: USB tether shooting. Whether the camera also saves to its card is up to its own menu | Experimental, not tried |
+| **Canon PowerShot and IXUS, cameras of other brands** | None | The app does not control them | Not usable |
 | **Any camera with HDMI, any webcam** | Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac | No control. HDMI needs a capture card, which has not been tried yet; webcams work | Webcams work |
 
 - **Only the EOS R5 C has been tested with this app.** Everything else in the table comes from the source code of the camera driver [libgphoto2](https://github.com/gphoto/libgphoto2), in its development version of 2026-12-30 after 2.5.34, and from reports of its users.
+- If several cameras are connected, the app always takes the R5 C. Nikon, Sony and Fujifilm have only been tested with imitated cameras. Begin with a photo you can afford to lose, and look at the card of the camera as well.
 - Focus frames and focusing by a click need the size of the sensor, which the camera does not tell. The app knows it for the EOS R cameras in the table. They also need the whole sensor in the live view, so they are off with another aspect ratio.
 - The app shows what your camera offers over USB. Functions it does not offer are switched off.
 - USB control is for photos. Control in VIDEO (Cinema) over the network is made for the EOS R5 C with the WFT-R10.
 - The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.
-- The camera needs a card. Every photo is saved there first and then copied.
+- An EOS needs a card. Every photo is saved there first and then copied.
 - Focus brackets need an autofocus lens with its switch on AF.
-- Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.
+- Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all Canon cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.
 
 ## Build
 

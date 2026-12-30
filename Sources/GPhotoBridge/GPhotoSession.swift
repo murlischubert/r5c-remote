@@ -32,8 +32,14 @@ public final class GPhotoSession {
     private var isFocusOff = false
     private var hasFocusFrames = false
     private var focusFramesRead: ContinuousClock.Instant?
+    private var brand = CameraBrand.canon
+    private var hasPreview = true
+    private let waitingRoom: URL
+    /// Photos of this session that the camera gave no name.
+    private var unnamed = 0
 
-    public init() {
+    public init(waitingRoom: URL = WaitingRoom.standard) {
+        self.waitingRoom = waitingRoom
         // The number of an error does not tell whether the shutter has opened. The text does.
         gp_context_set_error_func(context, { _, text, data in
             guard let text, let data else { return }
@@ -137,6 +143,11 @@ public final class GPhotoSession {
         try check(gp_abilities_list_load(models, context))
         var abilities = CameraAbilities()
         try check(gp_abilities_list_get_abilities(models, check(gp_abilities_list_lookup_model(models, target.model)), &abilities))
+        brand = CameraBrand(model: target.model) ?? .canon
+        hasPreview = abilities.operations.rawValue & GP_OPERATION_CAPTURE_PREVIEW.rawValue != 0
+        if brand.isExperimental, abilities.operations.rawValue & GP_OPERATION_CAPTURE_IMAGE.rawValue == 0 {
+            throw CameraError.deviceFailure("The camera driver can only read files from \(brand.displayName(target.model)), and cannot release it.")
+        }
         try check(gp_port_info_list_new(&ports))
         defer { gp_port_info_list_free(ports) }
         try check(gp_port_info_list_load(ports))
@@ -152,6 +163,7 @@ public final class GPhotoSession {
             throw error
         }
         camera = new
+        if brand.isExperimental { return keepOnCard() }
         // libgphoto2 2.5.31 to 2.5.34 lock the mode dial of some bodies, and others then ignore all dials (issue 1210). Later ones do not, and this does no harm.
         try? write("disablemodedial", "Off")
         // libgphoto2 remembers this switch in a file, so an app that was ended in the middle of a photo would leave it off.
@@ -165,6 +177,7 @@ public final class GPhotoSession {
         try check(gp_camera_get_config(try opened(), &root, context))
         guard let root else { throw GPhotoError(code: GP_ERROR) }
         defer { gp_widget_free(root) }
+        if brand.isExperimental { return .settings(try Widgets.settings(in: root), features: hasPreview ? [.preview] : []) }
         let features: [(String, HelperFeature)] = [("manualfocusdrive", .focusDrive), (Self.button, .release), ("bulb", .bulb), (Self.frames, .focusFrames), (Self.touch, .touchFocus)]
         let offered = Set(features.filter { Widgets.contains($0.0, in: root) }.map(\.1))
         hasFocusFrames = offered.contains(.focusFrames)
@@ -177,6 +190,8 @@ public final class GPhotoSession {
         var current = try read(name)
         for _ in 0..<10 where current.value != value {
             usleep(100_000)
+            // For a Sony, the driver would answer with what it has remembered for up to two seconds. Looking for news makes it ask the camera again.
+            if brand == .sony { try keepAnnounced() }
             current = try read(name)
         }
         return current
@@ -191,7 +206,63 @@ public final class GPhotoSession {
         savesToCard = true
     }
 
+    // MARK: - Other brands
+
+    /// A Nikon can save to its card, and a Sony to its card and hand the photo over as well. If the camera has no such choice, its own menu decides.
+    private func keepOnCard() {
+        guard let target = try? read("capturetarget"), let card = target.choices.first(where: { $0.lowercased() == "card+sdram" }) ?? target.choices.first(where: { $0.localizedCaseInsensitiveContains("card") }) else { return }
+        if target.value != card { try? write("capturetarget", card) }
+    }
+
+    /// One release, whatever comes of it. The drivers of these brands say less about what went wrong, so nothing is ever tried again.
+    private func takeOnce() throws -> CapturedFile {
+        try keepAnnounced()
+        messages = []
+        var path = CameraFilePath()
+        let camera = try opened(), code = logging { gp_camera_capture(camera, GP_CAPTURE_IMAGE, &path, context) }
+        if code >= 0 { return try settled(Self.file(path)) }
+        if Self.reply(for: code) == .lost { throw GPhotoError(code: code) }
+        let said = (messages + log).joined(separator: " ").lowercased()
+        if said.contains("auto-focus") || said.contains("no focus") || said.contains("out of focus") {
+            throw CameraError.deviceFailure("The camera has handed over no photo, probably because it could not focus. Aim at something with more contrast, or switch the lens to manual focus. The app did not release a second time.")
+        }
+        if code == GP_ERROR_NOT_SUPPORTED { throw CameraError.deviceFailure("The camera does not let itself be released over USB at the moment. \(brand.usbHint)") }
+        throw CameraError.deviceFailure("The camera has handed over no photo: \(messages.last ?? String(cString: gp_result_as_string(code))). The app did not release a second time.")
+    }
+
+    /// Saves a photo that is only in the memory of the camera, before anything else can push it out. The driver itself only keeps the last two.
+    private func settled(_ file: CapturedFile) throws -> CapturedFile {
+        guard brand.isExperimental, brand.handsOverPhotos || file.name.hasPrefix("capt") else { return file }
+        let place = try WaitingRoom.place(for: title(of: file), in: waitingRoom), partial = place.appendingPathExtension("part").path(percentEncoded: false)
+        unlink(partial)
+        do { try download(file, to: partial) } catch {
+            // Once more, because there is no second chance later.
+            unlink(partial)
+            try download(file, to: partial)
+        }
+        try FileManager.default.moveItem(at: URL(filePath: partial), to: place)
+        return CapturedFile(folder: file.folder, name: place.lastPathComponent, localPath: place.path(percentEncoded: false))
+    }
+
+    /// The name of the camera if it has said one, and otherwise the time. “capt0001” is only a number of the driver.
+    private func title(of file: CapturedFile) -> String {
+        if file.name.hasPrefix("capt_") { return String(file.name.dropFirst(5)) }
+        guard file.name.hasPrefix("capt") else { return file.name }
+        unnamed += 1
+        let time = Date().formatted(Date.VerbatimFormatStyle(format: "\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)_\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        return "\(brand.rawValue)_\(time)_\(unnamed).\((file.name as NSString).pathExtension)"
+    }
+
+    private static func isRAW(_ file: CapturedFile) -> Bool { ["nef", "nrw", "arw", "raf"].contains((file.name as NSString).pathExtension.lowercased()) }
+
+    // MARK: - Photos
+
     private func capture(_ focus: HelperFocus) throws -> [CapturedFile] {
+        if brand.isExperimental {
+            guard focus != .lock else { throw CameraError.deviceFailure("Focus series need a Canon EOS so far.") }
+            let first = try takeOnce()
+            return try [first] + companions(of: first)
+        }
         try release()
         try saveToCard()
         try keepAnnounced()
@@ -359,7 +430,7 @@ public final class GPhotoSession {
 
     /// RAW+JPEG and recording to both cards announce their other files shortly after the first one.
     private func companions(of first: CapturedFile) throws -> [CapturedFile] {
-        let format = ["imageformat", "imageformatsd", "imageformatcf"].compactMap { try? read($0).value }.joined(separator: " / ")
+        let format = (brand.isExperimental ? ["imagequality", "imageformat"] : ["imageformat", "imageformatsd", "imageformatcf"]).compactMap { try? read($0).value }.joined(separator: " / ")
         // libgphoto2 does not know the names of all formats, so the photo before tells how many files to expect.
         let known = filesPerPhoto[format], expected = known?.count ?? (format.contains("+") ? 2 : nil)
         let deadline = ContinuousClock.now + .seconds(4)
@@ -367,7 +438,10 @@ public final class GPhotoSession {
         while files.count + 1 < expected ?? .max, let file = try nextFile(until: min(deadline, .now + (expected == nil ? .seconds(2) : .seconds(4)))) {
             guard file != first, !files.contains(file) else { continue }
             // Another name is another photo, as with continuous shooting.
-            if file.stem == first.stem { files.append(file) } else { unreported.append(file) }
+            if file.stem == first.stem { files.append(file) } else if first.localPath != nil, file.localPath != nil, files.isEmpty, Self.isRAW(file) != Self.isRAW(first) {
+                // The second half of RAW+JPEG, which the camera has handed over without saying what it belongs to.
+                files.append(CapturedFile(folder: file.folder, name: "\(first.stem).\((file.name as NSString).pathExtension)", localPath: file.localPath))
+            } else { unreported.append(file) }
         }
         // One late file is no reason to expect fewer from now on, but three in a row mean that the camera is set differently.
         let count = files.count + 1, fewer = count < known?.count ?? 0 ? (known?.fewer ?? 0) + 1 : 0
@@ -392,6 +466,7 @@ public final class GPhotoSession {
     }
 
     private func press(_ hold: HelperHold, limit: Duration) throws {
+        guard !brand.isExperimental else { throw GPhotoError(code: GP_ERROR_NOT_SUPPORTED) }
         try release()
         try saveToCard()
         try keepAnnounced()
@@ -486,7 +561,11 @@ public final class GPhotoSession {
                 usleep(20_000)
                 continue
             }
-            if type == GP_EVENT_FILE_ADDED, let data { return Self.file(data.load(as: CameraFilePath.self)) }
+            if type == GP_EVENT_FILE_ADDED, let data {
+                let file = Self.file(data.load(as: CameraFilePath.self))
+                guard brand.isExperimental else { return file }
+                do { return try settled(file) } catch { missed += 1 }
+            }
             if type == GP_EVENT_TIMEOUT, left == 0 { return nil }
         }
         return nil

@@ -35,7 +35,7 @@
       <h1>What are you shooting?</h1>
       <p>Tell R5C Remote the job, and your Mac becomes the right control room for it: the steps in order, the settings that work, and one button for the picture. For the Canon EOS R5 C, without any Canon software.</p>
       <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button glass" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
-      <p class="facts">Free and open source. Version 0.10.0 for Apple silicon, macOS 26 or later. <a href="#download">How to open it the first time</a></p>
+      <p class="facts">Free and open source. Version 1.0.0 for Apple silicon, macOS 26 or later. <a href="#download">How to open it the first time</a></p>
     </div>
     <div class="wrap finder">
       <p class="meters"><span>ISO 400</span><span>1/125</span><span>f/2</span><span data-focus>4.9 m</span></p>
@@ -279,21 +279,21 @@
   </section>
 
   <section class="part" id="open">
-    <div class="lead"><h2>One camera, inside out.</h2><p>Tethering apps like to count cameras. This one counts what it can do with yours, and lets everybody look inside.</p></div>
+    <div class="lead"><h2>One camera, inside out.</h2><p>Tethering apps like to count cameras. This one counts what it can do with your R5 C, and lets everybody look inside.</p></div>
     <div class="cards four open">
       <div><p class="stat">$0</p><h3>And it stays that way</h3><p>No trial, no activation, no account, and as many Macs as you like. The MIT license says so for every version that is out.</p></div>
       <div><p class="stat">2 in 1</p><h3>Both sides of the switch</h3><p>Stills over USB-C and Cinema EOS over the WFT-R10, with scopes for log and HDR. An R5 C is two cameras, so this app is made for both.</p></div>
       <div><p class="stat">Open</p><h3>Look who presses the release</h3><p>The line of code that fires your shutter is public. So are the camera driver with its exact version, more than 500 tests, and every bug we found.</p></div>
-      <div><p class="stat">Honest</p><h3>Marked, not claimed</h3><p>Each of the 92 functions says whether somebody has tried it with a real R5 C. What nobody has tried yet says that, too.</p></div>
+      <div><p class="stat">Honest</p><h3>Marked, not claimed</h3><p>Each of the 93 functions says whether somebody has tried it with a real R5 C. What nobody has tried yet says that, too.</p></div>
     </div>
     <div class="bring">
-      <div><h3>Bring your camera.</h3><p>The open driver inside speaks with Nikon, Sony and Fujifilm as well. The app does not use that yet, because nobody here has one to try. With open source, a new camera does not wait for a company: it takes one person who has it.</p></div>
+      <div><h3>Bring your camera.</h3><p>The R5 C has the front seat, and nothing gets smaller for another camera. But there is room: Nikon, Sony and Fujifilm can now connect as an experiment, with settings, release, photos and live view. Nobody here has one. With open source, that takes no company, only one person who does.</p></div>
       <a class="button main" href="https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml">I have one to test</a>
     </div>
   </section>
 
   <section class="part" id="functions">
-    <div class="lead"><h2>Everything it does</h2><p>92 functions, for those who want to know exactly. Every entry names the side of the camera it belongs to, and whether it has been tried with a real one.</p></div>
+    <div class="lead"><h2>Everything it does</h2><p>93 functions, for those who want to know exactly. Every entry names the side of the camera it belongs to, and whether it has been tried with a real one.</p></div>
     <p class="legend"><span class="mark ready">Tested with a real R5 C</span><span class="mark sim">Tested in the simulator</span><span class="mark built">Built, not yet tried with the hardware</span></p>
     <p class="dim">Version 0.9.0 has a new camera driver. What is marked as tested with an R5 C was tested with the driver before.</p>
     <details class="group" open><summary><h3>Workflows</h3><span>8 functions</span></summary>
@@ -311,7 +311,7 @@
         </tbody>
       </table>
     </details>
-    <details class="group"><summary><h3>Shoot</h3><span>19 functions</span></summary>
+    <details class="group"><summary><h3>Shoot</h3><span>20 functions</span></summary>
       <table>
         <thead><tr><th>Function</th><th>Switch</th><th>State</th></tr></thead>
         <tbody>
@@ -334,6 +334,7 @@
           <tr><th>Following the light<small>At sunset, the exposure moves along in steps of a third of a stop, first with the shutter, then with the ISO</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>One focus for the series<small>After the first photo without autofocus, and at night from the first one on</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Stop motion<small>Overlay of the last frame, preview at the speed of the movie, frames left out with one click</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Nikon, Sony and Fujifilm <span class="new">New</span><small>An experiment: settings, release, photos on the Mac and live view for cameras of other brands</small></th><td>PHOTO</td><td><span class="mark built">Not tried with a real one</span></td></tr>
           <tr><th>Overlay<small>A layout, a logo or an older photo over the live view, with transparency</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
         </tbody>
       </table>
@@ -464,7 +465,7 @@
   </section>
 
   <section class="part" id="cameras">
-    <div class="lead"><h2>Made for the R5 C. Open to its relatives.</h2><p>Only the EOS R5 C has been tested. The camera driver inside the app knows many more Canon EOS cameras, and this is what to expect from them, with every limit we know of.</p></div>
+    <div class="lead"><h2>Made for the R5 C. Open to its relatives.</h2><p>The EOS R5 C comes first, always, and only this camera has been tested. The driver inside the app knows many more Canon EOS cameras, and Nikon, Sony and Fujifilm come along as an experiment. This is what to expect, with every limit we know of.</p></div>
     <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
     <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10</td><td>The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">PHOTO tested with the driver before 0.9.0</span></td></tr>
     <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera</td><td>Photos only, no recording of clips. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 (<a href="https://github.com/gphoto/libgphoto2/commit/fb640957">source</a>), focusing by a click (<a href="https://github.com/gphoto/libgphoto2/pull/1299">source</a>) and focus bracketing by the camera (<a href="https://github.com/gphoto/libgphoto2/pull/1341">source</a>) with the R6 Mark II, subject detection and shutter mode with the R50 (<a href="https://github.com/gphoto/libgphoto2/pull/1512">source</a>)</td><td><span class="mark built">Expected, not tried</span></td></tr>
@@ -479,18 +480,22 @@
     <tr><th>EOS M, the first one</th><td>None</td><td>The driver cannot release it (<a href="https://github.com/gphoto/libgphoto2/issues/446">source</a>)</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II</th><td>None</td><td>From the time before Canon's remote control over USB as the app needs it</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II</th><td>None over USB</td><td>The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried</td><td><span class="mark">Not usable</span></td></tr>
-    <tr><th>Canon PowerShot and IXUS, cameras of other brands</th><td>None</td><td>The app only controls Canon EOS cameras</td><td><span class="mark">Not usable</span></td></tr>
+    <tr><th>Nikon Z5, Z6, Z7, Z8, Z9, Zf, Zfc, Z30, Z50 and their newer versions; D series such as D500, D750, D780, D850, D5, D6</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>No bursts, BULB, focus series, focus frames or focusing by a click. Photos go to the card and are copied from there. The exposure mode is set on the dial</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Sony Alpha such as A7 III, IV, V, A7R III to V, A7S III, A9 III, A1, A6400, A6700, A7C II, FX3, ZV-E10</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>The same. USB connection on the camera: PC Remote, with photos saved to PC and camera. The camera hands every photo to the Mac first, and the app keeps it safe there until it is in your folder</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Fujifilm X-T2 to X-T5, X-T30, X-T50, X-H1, X-H2, X-H2S, X-S10, X-S20, X-Pro2, X-Pro3, X-M5, X100V, X100VI, GFX</th><td>New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M</td><td>The same. Connection mode on the camera: USB tether shooting. Whether the camera also saves to its card is up to its own menu</td><td><span class="mark built">Experimental, not tried</span></td></tr>
+    <tr><th>Canon PowerShot and IXUS, cameras of other brands</th><td>None</td><td>The app does not control them</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>Any camera with HDMI, any webcam</th><td>Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac</td><td>No control. HDMI needs a capture card, which has not been tried yet; webcams work</td><td><span class="mark ready">Webcams work</span></td></tr>
   </tbody></table></div>
     <ul>
     <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a>, in its development version of 2026-12-30 after 2.5.34, and from reports of its users.</li>
+    <li>If several cameras are connected, the app always takes the R5 C. Nikon, Sony and Fujifilm have only been tested with imitated cameras. Begin with a photo you can afford to lose, and look at the card of the camera as well.</li>
     <li>Focus frames and focusing by a click need the size of the sensor, which the camera does not tell. The app knows it for the EOS R cameras in the table. They also need the whole sensor in the live view, so they are off with another aspect ratio.</li>
     <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
     <li>USB control is for photos. Control in VIDEO (Cinema) over the network is made for the EOS R5 C with the WFT-R10.</li>
     <li>The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
-    <li>The camera needs a card. Every photo is saved there first and then copied.</li>
+    <li>An EOS needs a card. Every photo is saved there first and then copied.</li>
     <li>Focus brackets need an autofocus lens with its switch on AF.</li>
-    <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>
+    <li>Merging RAW files needs a macOS version that knows the RAW format of the camera. macOS 27 knows all Canon cameras in the table that can be controlled. For the newest ones, macOS 26 may need an update, or you can merge JPEG files.</li>
   </ul>
   </section>
 
@@ -502,7 +507,7 @@
   <section class="part" id="questions">
     <div class="lead"><h2>Before you ask.</h2><p>The questions we would have, too.</p></div>
     <details class="group ask"><summary><h3>Free? What is the catch?</h3></summary><p>There is no business behind it, and that has two sides. Nobody sells you anything, collects anything or can switch the app off. But the app is not registered with Apple, so the first start takes one more click, and answers come from people who do this in their free time. The code is on GitHub, so it does not depend on one person.</p></details>
-    <details class="group ask"><summary><h3>Why does it not support a thousand cameras?</h3></summary><p>Because releasing the shutter is the easy part. Most cameras understand the same basic language over USB, so a long list is quickly written. Knowing where the focus frame sits, which speeds a format has, or what freezes the camera takes one model at a time. Canon EOS cameras other than the R5 C work with the limits in the <a href="#cameras">list of cameras</a>.</p></details>
+    <details class="group ask"><summary><h3>Why does it not support a thousand cameras?</h3></summary><p>Because releasing the shutter is the easy part. Most cameras understand the same basic language over USB, so a long list is quickly written. Knowing where the focus frame sits, which speeds a format has, or what freezes the camera takes one model at a time. So the R5 C gets everything, and always comes first. Other Canon EOS cameras get what they offer, and Nikon, Sony and Fujifilm the basics, as an experiment. The <a href="#cameras">list of cameras</a> has the limits.</p></details>
     <details class="group ask"><summary><h3>What works in VIDEO (Cinema) without a WFT-R10?</h3></summary><p>Everything that only needs the picture. With an HDMI capture card you get the scopes, false color, LUTs and frame guides, and you can record on the Mac. Changing settings and starting clips from the Mac needs the WFT-R10. We have not tried a capture card yet, so tell us which one you use.</p></details>
     <details class="group ask"><summary><h3>Can I shoot in PHOTO without a cable?</h3></summary><p>No. The app talks to the camera over a USB-C data cable. A card has to be in the camera, because every photo is saved there first.</p></details>
     <details class="group ask"><summary><h3>How good is a recording of the live view?</h3></summary><p>As good as the picture that the camera sends over USB, which is far smaller than a photo. That is fine for a making-of, for checking a scene and for a preview. For full quality, record a clip in VIDEO (Cinema).</p></details>

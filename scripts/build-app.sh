@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds dist/R5C Remote.app (release, ad-hoc signed) with everything it needs inside.
 set -euo pipefail
-version=0.10.0
+version=1.0.0
 root=${0:A:h:h}
 app="$root/dist/R5C Remote.app"
 contents="$app/Contents"
