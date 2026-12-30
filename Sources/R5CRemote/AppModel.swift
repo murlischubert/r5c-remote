@@ -2110,12 +2110,14 @@ final class AppModel {
     private func collectLate(_ camera: any CameraBackend, _ series: PhotoSeries.ID) async {
         let patience = connection.isHardware ? Duration.seconds(4) : .milliseconds(300)
         var last = ContinuousClock.now
-        while isCurrent(camera), lateSeries == series, !isBursting, ContinuousClock.now - last < patience {
+        while isCurrent(camera), lateSeries == series, !isBursting {
+            // A Mac that was busy has not listened, which is no silence. So the camera is asked once more before the burst is over.
+            let isLast = ContinuousClock.now - last >= patience
             guard let files = try? await camera.newFiles(within: .milliseconds(200)) else { break }
             if !files.isEmpty, isCurrent(camera) {
                 last = .now
                 collect(files, in: series)
-            }
+            } else if isLast { break }
         }
         guard isCurrent(camera), lateSeries == series, !isBursting else { return }
         lateSeries = nil

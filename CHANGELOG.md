@@ -30,6 +30,7 @@ From a review of the whole app before this release. All of these were there befo
 - **Movies from photos:** a photo that cannot be read no longer costs the whole movie. The one before stays in its place, and the app names the gaps. A series that ends early, for example because the card is full, still makes its movie
 - **Unplugging a microphone** no longer ends the recording of a capture card
 - **Movies recorded with other cameras** stay on the card. Copying them over USB held up everything else, and was cut off after two minutes
+- **Bursts and focus brackets by the camera** no longer lose their last photos from the series if the Mac was busy for a moment while they arrived
 - **Stars in a protected folder:** the app says that they cannot be saved
 - **Save Positive** no longer replaces a .cube file with the same name
 - **Star keys, arrows and delete** also work with Caps Lock on

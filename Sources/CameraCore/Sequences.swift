@@ -302,9 +302,14 @@ public enum SequenceRunner {
         // The number may have been changed at the camera a moment ago. Whatever it takes is kept, also if that is more than planned.
         func report(_ file: CaptureResult) async { await progress(SequenceProgress(completed: results.count, total: max(plan.frameCount, results.count), last: file)) }
         await report(results[0])
-        while ContinuousClock.now - last < (results.count >= plan.frameCount ? min(plan.silence, .milliseconds(1500)) : plan.silence) {
+        while true {
+            // A Mac that was busy or asleep has not listened, which is no silence. So the camera is asked once more before the series is over.
+            let isLast = ContinuousClock.now - last >= (results.count >= plan.frameCount ? min(plan.silence, .milliseconds(1500)) : plan.silence)
             let files = try await camera.newFiles(within: .milliseconds(250))
-            guard !files.isEmpty else { continue }
+            guard !files.isEmpty else {
+                if isLast { break }
+                continue
+            }
             last = .now
             for file in files {
                 // RAW and JPEG of one photo have the same name.

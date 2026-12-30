@@ -558,3 +558,27 @@ private actor LostAfterSeriesCamera: CameraBackend {
 @Test func halfStopsAreShownAsHalves() {
     #expect(["0.5", "-1.5", "0.3", "0.6", "1.3", "-0"].map(ValueFormat.stops.text) == ["+½ EV", "−1½ EV", "+⅓ EV", "+⅔ EV", "+1⅓ EV", "0 EV"])
 }
+
+/// Takes three photos by itself. The first question for them is answered late and with nothing, as when the Mac was busy for a moment.
+private actor StallingCamera: CameraBackend {
+    nonisolated let displayName = "Stalling"
+    private var questions = 0
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .photo, capabilities: [.stillCapture]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { [] }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { CameraSetting(key: key, label: "", group: "", value: value, choices: []) }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { CaptureResult(files: [CapturedFile(folder: "/", name: "IMG_1.CR3")], date: Date()) }
+    func newFiles(within limit: Duration) async throws -> [CapturedFile] {
+        questions += 1
+        if questions == 1 { try await Task.sleep(for: .milliseconds(400)) }
+        return questions == 2 ? [CapturedFile(folder: "/", name: "IMG_2.CR3"), CapturedFile(folder: "/", name: "IMG_3.CR3")] : []
+    }
+    func download(_ file: CapturedFile, to destination: URL) async throws {}
+    func setRecording(_ recording: Bool) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+}
+
+@Test func aStalledMacDoesNotEndTheStackOfTheCamera() async throws {
+    let photos = try await SequenceRunner.run(CameraStackPlan(frameCount: 3, increment: 4, silence: .milliseconds(200)), on: StallingCamera())
+    #expect(photos.flatMap(\.files).map(\.name) == ["IMG_1.CR3", "IMG_2.CR3", "IMG_3.CR3"])
+}

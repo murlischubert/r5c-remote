@@ -485,19 +485,21 @@ struct JobTests {
         }
         fill(4000)
         _ = model.session.groups
+        // The sanitizers make everything several times slower. Comparing all with all would still be far beyond the limit.
+        let slowness = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") == nil && dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__asan_init") == nil ? 1 : 5
         /// The middle of five attempts, so that a busy Mac does not decide.
         func time(_ body: () -> Void) -> Duration { (0..<5).map { _ in ContinuousClock().measure(body) }.sorted()[2] }
         // Everything the menu bar and the guide ask for with every change. Comparing all with all would take many seconds here.
         for marks in [false, true] {
             if marks { model.markAll() }
-            #expect(time { _ = (model.hasDeliverable, model.hasChosenFilm, model.chosen, model.rejected, model.selectedSeries) } < .milliseconds(150), "menu bar, marked \(marks)")
-            #expect(time { _ = (model.deliverable, model.deliversStars) } < .milliseconds(200), "delivering, marked \(marks)")
+            #expect(time { _ = (model.hasDeliverable, model.hasChosenFilm, model.chosen, model.rejected, model.selectedSeries) } < .milliseconds(150) * slowness, "menu bar, marked \(marks)")
+            #expect(time { _ = (model.deliverable, model.deliversStars) } < .milliseconds(200) * slowness, "delivering, marked \(marks)")
         }
         #expect(model.deliverable.count == 4000 && model.hasDeliverable && !model.hasChosenFilm)
         model.begin(.interview)
-        #expect(time { for step in Workflow.interview.steps { _ = model.state(of: step) } } < .milliseconds(150))
+        #expect(time { for step in Workflow.interview.steps { _ = model.state(of: step) } } < .milliseconds(150) * slowness)
         model.begin(.studio)
-        #expect(time { for step in Workflow.studio.steps { _ = model.state(of: step) } } < .milliseconds(150))
+        #expect(time { for step in Workflow.studio.steps { _ = model.state(of: step) } } < .milliseconds(150) * slowness)
     }
 
     /// The guide, the bar below the picture and the menus read `options`. A click on a scope must not lay them out again.
