@@ -8,7 +8,7 @@ public enum SensorFrame: String, CaseIterable, Codable, Identifiable, Sendable {
     public var id: Self { self }
 }
 
-/// Slow & Fast Motion of the EOS R5 C, after the tables of its manual.
+/// Slow & Fast Motion of the EOS R5 C, after the tables of its manual. The rates in between are there too.
 public enum SlowMotion {
     /// The fastest recording rate for each picture that a format offers. Empty if the manual lists none.
     public static func frames(for format: String) -> [(frame: SensorFrame, fastest: Int)] {
@@ -21,18 +21,22 @@ public enum SlowMotion {
         return format.contains("HEVC") ? [(.full8K, 30)] + small : small
     }
 
-    /// Rates that are faster than the clip plays, slowest first.
+    /// Every rate of the camera that is not the normal speed, slowest first. Slower ones than the clip plays make fast motion.
     public static func rates(for frameRate: String, format: String, frame: SensorFrame) -> [Int] {
         guard let fastest = frames(for: format).first(where: { $0.frame == frame })?.fastest else { return [] }
+        let isFast = ["50.00", "59.94"].contains(frameRate)
+        // RAW HQ, 8K in RAW ST and 8K in MP4 have no clips with 50 or 60 pictures per second.
+        if isFast, fastest == 30, frame != .super16At3K { return [] }
         let all: [Int] = switch frameRate {
-        // 8K in MP4 ends at 24 here, so there is no slow motion.
-        case "23.98", "24.00": format.hasPrefix("MP4") && frame == .full8K ? [] : [30, 48, 60, 72, 96, 120]
-        case "25.00": [50, 60, 75, 100, 120]
-        case "29.97": [48, 60, 90, 120]
-        case "50.00": [60, 75, 100, 120]
-        default: [90, 120]
+        case "23.98", "24.00": [1, 2, 3, 6, 12, 16, 18, 20, 22, 26, 28, 30, 32, 36, 40, 44, 48, 52, 56, 60, 72, 96, 120]
+        case "25.00": [1, 5, 15, 17, 19, 21, 23, 26, 28, 30, 34, 38, 42, 46, 50, 54, 58, 60, 75, 100, 120]
+        case "29.97": [1, 2, 3, 6, 15, 22, 24, 26, 28, 32, 36, 40, 44, 48, 52, 56, 60, 90, 120]
+        case "50.00": [1, 5, 15, 25, 34, 38, 42, 46, 54, 58, 60, 75, 100, 120]
+        default: [1, 2, 3, 6, 15, 30, 44, 48, 52, 56, 90, 120]
         }
-        return all.filter { $0 <= fastest }
+        // 8K in MP4 is never faster than the clip plays, only slower.
+        let limit = format.hasPrefix("MP4") && frame == .full8K ? min(fastest, frameRate == "29.97" ? 30 : frameRate == "25.00" ? 25 : 24) : fastest
+        return all.filter { $0 <= limit }
     }
 
     /// The camera only focuses by itself at these rates.

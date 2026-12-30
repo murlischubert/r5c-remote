@@ -94,6 +94,29 @@ func recordingFollowsTheCamera(_ dialect: FakeCamera.Dialect) async throws {
     await camera.disconnect()
 }
 
+/// The camera takes its frames faster than anybody asks. Each press is one command, and none is an error.
+@Test(arguments: FakeCamera.Dialect.allCases)
+func framesAreTakenOneAfterAnother(_ dialect: FakeCamera.Dialect) async throws {
+    let fake = FakeCamera(dialect), camera = try await connected(fake)
+    fake.state.withLock { $0.framesAtPress = 3; $0.changed.insert("rec"); $0.sequence += 1 }
+    try await eventually("in the mode") { try await camera.status()?.recordingText == "FRM STBY" }
+    for press in 1...3 {
+        try await camera.setRecording(true)
+        #expect(fake.requests.count { $0.contains("cmd=trig") } == press && fake.state.withLock { $0.framesTaken } == press * 3)
+    }
+    #expect(try await camera.status()?.recording == .standby)
+    await camera.disconnect()
+}
+
+@Test func aFrameThatIsNotTakenIsSaid() async throws {
+    let fake = FakeCamera(.flat)
+    fake.state.withLock { ($0.framesAtPress, $0.ignoresRecording) = (1, true) }
+    let camera = BrowserRemoteCamera(transport: FakeTransport(camera: fake), log: ConnectionLog(), confirmation: .milliseconds(300))
+    _ = try await camera.connect()
+    await #expect { try await camera.setRecording(true) } throws: { ($0 as? CameraError)?.errorDescription?.contains("new frame") == true }
+    await camera.disconnect()
+}
+
 @Test func reportsARecordingThatDoesNotStart() async throws {
     let fake = FakeCamera(.flat)
     fake.state.withLock { $0.ignoresRecording = true }

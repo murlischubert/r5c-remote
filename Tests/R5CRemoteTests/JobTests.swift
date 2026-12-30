@@ -191,9 +191,15 @@ struct JobTests {
 
     @Test func slowMotionFollowsTheManual() {
         func rates(_ rate: String, _ format: String, _ frame: SensorFrame) -> [Int] { SlowMotion.rates(for: rate, format: format, frame: frame) }
-        #expect(rates("25.00", "XF-AVC YCC422 10 bit", .full4K) == [50, 60, 75, 100, 120] && rates("25.00", "XF-AVC YCC422 10 bit", .super35At4K) == [50, 60])
-        #expect(rates("25.00", "RAW LT", .full8K) == [50, 60] && rates("25.00", "RAW ST", .full8K).isEmpty && rates("23.98", "RAW HQ", .super35At6K) == [30])
-        #expect(rates("25.00", "MP4(HEVC) YCC422 10 bit", .full8K).isEmpty && rates("59.94", "RAW LT", .super16At3K) == [90, 120] && SlowMotion.frames(for: "HDMI RAW").isEmpty)
+        // The tables on pages 126 and 127, without the normal speed.
+        let slow = [1, 5, 15, 17, 19, 21, 23], middle = [26, 28, 30], fast = [34, 38, 42, 46, 50, 54, 58, 60]
+        #expect(rates("25.00", "XF-AVC YCC422 10 bit", .full4K) == slow + middle + fast + [75, 100, 120] && rates("25.00", "XF-AVC YCC422 10 bit", .super35At4K) == slow + middle + fast)
+        #expect(rates("25.00", "RAW LT", .full8K) == slow + middle + fast && rates("25.00", "RAW ST", .full8K) == slow + middle && rates("23.98", "RAW HQ", .super35At6K).suffix(3) == [26, 28, 30])
+        #expect(rates("25.00", "MP4(HEVC) YCC422 10 bit", .full8K) == slow && rates("24.00", "MP4(HEVC) YCC420 10 bit", .full8K) == [1, 2, 3, 6, 12, 16, 18, 20, 22] && rates("29.97", "MP4(HEVC) YCC420 10 bit", .full8K).last == 28)
+        #expect(rates("59.94", "RAW LT", .super16At3K) == [1, 2, 3, 6, 15, 30, 44, 48, 52, 56, 90, 120] && rates("50.00", "XF-AVC YCC422 10 bit", .full4K) == [1, 5, 15, 25, 34, 38, 42, 46, 54, 58, 60, 75, 100, 120])
+        // These have no clips with 50 or 60 pictures per second at all.
+        #expect(rates("50.00", "RAW HQ", .super35At6K).isEmpty && rates("59.94", "RAW ST", .full8K).isEmpty && rates("50.00", "MP4(HEVC) YCC422 10 bit", .full8K).isEmpty && !rates("50.00", "RAW HQ", .super16At3K).isEmpty)
+        #expect(SlowMotion.frames(for: "HDMI RAW").isEmpty && rates("25.00", "HDMI RAW", .full8K).isEmpty)
         model.begin(.slowMotion)
         model.project.format = "RAW LT"
         #expect(model.project.frame == .super35At6K && model.project.captureRate == 60)

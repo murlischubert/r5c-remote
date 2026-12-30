@@ -132,7 +132,7 @@ private struct CameraReadout: View {
             .padding(.horizontal, 8).frame(height: 18).background(isRecording ? Theme.record : Theme.raised, in: .rect(cornerRadius: 3))
             // The place is measured once, and the numbers run on top of it. Otherwise every frame number would lay out the whole window again.
             if hasTimecode { Text("00:00:00:00").font(.system(size: 14, weight: .medium).monospacedDigit()).hidden().overlay { TimecodeText(model: model).fixedSize() } }
-            Text("\(project.frameRate)P\(project.captureRate.map { " · \($0) fps" } ?? "") · \(project.curve.rawValue)").font(Theme.value).foregroundStyle(Theme.dim).help("From the project: \(project.picture.name). The camera does not report these values.")
+            Text("\(project.frameRate)P\(project.modeLabel.map { " · \($0)" } ?? "") · \(project.curve.rawValue)").font(Theme.value).foregroundStyle(Theme.dim).help("From the project: \(project.picture.name). The camera does not report these values.")
             if let format = status.format { Text(format).font(Theme.value).foregroundStyle(Theme.dim) }
             ForEach(status.slots) { slot in
                 HStack(spacing: 4) {

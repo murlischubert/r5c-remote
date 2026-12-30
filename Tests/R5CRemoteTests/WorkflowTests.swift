@@ -466,7 +466,8 @@ struct SignalTests {
         for rate in ShootProject.frameRates {
             for format in ShootProject.formats {
                 for (frame, fastest) in SlowMotion.frames(for: format) {
-                    #expect(SlowMotion.rates(for: rate, format: format, frame: frame).allSatisfy { Double($0) > (Double(rate) ?? 0) && $0 <= fastest }, "\(rate) \(format) \(frame)")
+                    let rates = SlowMotion.rates(for: rate, format: format, frame: frame), normal = Int((Double(rate) ?? 0).rounded())
+                    #expect(rates == rates.sorted() && Set(rates).count == rates.count && !rates.contains(normal) && rates.allSatisfy { $0 >= 1 && $0 <= fastest }, "\(rate) \(format) \(frame)")
                 }
             }
         }

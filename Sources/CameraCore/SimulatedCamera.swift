@@ -28,6 +28,9 @@ public actor SimulatedCamera: CameraBackend {
     private var curve = SignalCurve.canonLog3
     private var space = SignalSpace.cinemaGamut
     private var frameRate = 25.0
+    private var bodyMode = RecordingMode.normal
+    /// Frames that frame recording takes before it stops by itself.
+    private var framesAtPress = 1
     /// Timecode in “Rec Run”: it only runs while recording.
     private var recordedSeconds = 0.0
     private var recordingSince: ContinuousClock.Instant?
@@ -59,7 +62,8 @@ public actor SimulatedCamera: CameraBackend {
     public func setLight(stops: Double, perPhoto: Double = 0) { light = (stops, perPhoto) }
 
     /// Plays the part of the menus on the camera body.
-    public func setOnBody(frameRate: Double, curve: SignalCurve, space: SignalSpace) {
+    public func setOnBody(frameRate: Double, curve: SignalCurve, space: SignalSpace, recordingMode: RecordingMode = .normal, frames: Int = 1) {
+        (bodyMode, framesAtPress) = (recordingMode, frames)
         guard mode == .video else { return }
         self.space = space
         if frameRate != self.frameRate {
@@ -117,7 +121,8 @@ public actor SimulatedCamera: CameraBackend {
     public func status() async throws -> CameraStatus? {
         try requireConnection()
         guard mode == .video else { return nil }
-        return CameraStatus(recording: isRecording ? .recording : .standby, recordingText: isRecording ? "REC" : "STBY", timecode: timecode, format: "XF-AVC",
+        finishFrames()
+        return CameraStatus(recording: isRecording ? .recording : .standby, recordingText: [bodyMode.mark, isRecording ? "REC" : "STBY"].compactMap(\.self).joined(separator: " "), timecode: timecode, format: "XF-AVC",
                             slots: [.init(name: "A", state: .ready, minutes: max(0, 156 - Int(seconds / 60)), isSelected: true), .init(name: "B", state: .empty, minutes: nil, isSelected: false)])
     }
 
@@ -205,6 +210,7 @@ public actor SimulatedCamera: CameraBackend {
 
     public func setRecording(_ recording: Bool) async throws {
         try require(.movieRecording, "movie recording")
+        finishFrames()
         if recording, !isRecording { recordingSince = .now }
         if !recording { stopClock() }
         isRecording = recording
@@ -257,6 +263,13 @@ public actor SimulatedCamera: CameraBackend {
     }
 
     private var seconds: Double { recordedSeconds + (recordingSince.map { (ContinuousClock.now - $0) / .seconds(1) } ?? 0) }
+
+    /// Frame recording ends by itself, and the timecode only counts the frames.
+    private func finishFrames() {
+        guard bodyMode == .frame, isRecording, let since = recordingSince, ContinuousClock.now - since > .milliseconds(max(300, framesAtPress * 40)) else { return }
+        recordedSeconds += Double(framesAtPress) / 25
+        (recordingSince, isRecording) = (nil, false)
+    }
 
     private func stopClock() {
         recordedSeconds = seconds

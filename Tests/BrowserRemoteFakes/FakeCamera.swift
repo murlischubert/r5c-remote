@@ -13,6 +13,10 @@ final class FakeCamera: Sendable {
         var sequence = 1
         var values: [String: String] = [:]
         var isRecording = false
+        /// Frame recording: a press takes this many frames and ends by itself, before anybody has asked.
+        var framesAtPress: Int?
+        var framesTaken = 0
+        var timecode: String { String(format: "02:29:%02d:%02d", 22 + (14 + framesTaken) / 25, (14 + framesTaken) % 25) }
         var session: String?
         var isLiveViewOn = false
         var changed: Set<String> = []
@@ -115,7 +119,12 @@ final class FakeCamera: Sendable {
                 }
                 return json(#"{"res":"ok"}"#)
             case "/api/cam/rec":
-                if !state.ignoresRecording { state.isRecording.toggle() }
+                if !state.ignoresRecording {
+                    if let frames = state.framesAtPress {
+                        state.framesTaken += frames
+                        state.changed.insert("tc")
+                    } else { state.isRecording.toggle() }
+                }
                 state.changed.insert("rec")
                 return json(#"{"res":"ok"}"#)
             case "/api/cam/lv":
@@ -132,13 +141,14 @@ final class FakeCamera: Sendable {
     private static func report(_ keys: Set<String>, _ state: State, _ dialect: Dialect, all: Bool) -> [String: Any] {
         var result: [String: Any] = ["res": "ok", "seq": state.sequence, "com": 1]
         let rec = state.isRecording ? "Rec" : "Stby"
-        if keys.contains("rec") { result["rec"] = dialect == .flat ? rec : rec.lowercased() }
+        if keys.contains("rec") { result["rec"] = state.framesAtPress != nil ? "frm_\(rec.lowercased())" : dialect == .flat ? rec : rec.lowercased() }
+        if keys.contains("tc") || all { result["tc"] = dialect == .flat ? state.timecode : state.timecode.replacing(":", with: "") }
         func node(_ key: String) -> [String: Any] { ["pv": state.values[key]!, "en": 1] }
         switch dialect {
         case .flat:
             for key in keys where state.values[key] != nil { result["O\(key)"] = node(key) }
             if keys.contains("mode") { result["mode"] = state.mode }
-            if all { result.merge(["tc": "02:29:22:14", "batt": 3, "camid": "SECRETNAME  ", "Ocf": ["sel": "A", "artime": 130, "brtime": -1], "mode": state.mode]) { $1 } }
+            if all { result.merge(["batt": 3, "camid": "SECRETNAME  ", "Ocf": ["sel": "A", "artime": 130, "brtime": -1], "mode": state.mode]) { $1 } }
         case .nested:
             for (info, value, mode) in [("Oisogaininfo", "gcv", "gcm"), ("Oshutterinfo", "ssv", "ssm"), ("Oirisinfo", "av", "am")] {
                 var object: [String: Any] = [:]
@@ -151,7 +161,7 @@ final class FakeCamera: Sendable {
             if keys.contains("wbv") { balance["Ovalue"] = ["kelvinvalue": state.values["wbv"]!, "ccvalue": "0"] }
             if !balance.isEmpty { result["Owbinfo"] = balance }
             if all {
-                result.merge(["tc": "02292214", "recfmt": "xf-avc", "camid": "SECRETNAME", "mode": state.mode, "Opower": ["Obatt": ["percent": "80", "rtime": 95]],
+                result.merge(["recfmt": "xf-avc", "camid": "SECRETNAME", "mode": state.mode, "Opower": ["Obatt": ["percent": "80", "rtime": 95]],
                               "Omedia": ["Osda": ["state": "normal", "select": 1, "rtime": 42], "Osdb": ["state": "n", "select": 0, "rtime": -1]],
                               "Onew": ["pv": "surprise", "en": 1]]) { $1 }
             }

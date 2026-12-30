@@ -14,10 +14,11 @@ struct CinemaPanel: View {
         }
         ToolSection(title: "Project") {
             ProjectControls(model: model)
-            SpeedChoice(model: model, title: "Speed")
+            RecordingModeRow(model: model)
+            ModeOnCamera(model: model)
         }
         ToolSection(title: "Suggested Settings") { CheckList(model: model, checks: model.info?.mode == .video ? model.checks : []) { model.applyChecks() } }
-        ToolSection(title: "On the Camera Body") { BodyChecklist(steps: BodyStep.allCases.filter { $0 != .speed || model.project.captureRate != nil }, project: $model.project) }
+        ToolSection(title: "On the Camera Body") { BodyChecklist(steps: model.bodySteps, project: $model.project) }
         ToolSection(title: "Slate") {
             SlateView(model: model, takes: model.takes)
             TakeReport(model: model, takes: model.takes)
@@ -36,29 +37,149 @@ struct PictureChoice: View {
     }
 }
 
-/// Speed of Slow & Fast Motion, as far as format and picture allow it.
-struct SpeedChoice: View {
+/// Recording Mode of the camera, for jobs that are not about it. Everything it needs follows below.
+struct RecordingModeRow: View {
     @Bindable var model: AppModel
-    let title: String
+    var choices = RecordingMode.allCases
 
     var body: some View {
-        let frames = SlowMotion.frames(for: model.project.format).map(\.frame)
-        Row(label: title, info: "Frames per second that the camera records in Slow & Fast Motion. Suggested shutter angle and light follow it. Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120.") {
-            Picker(title, selection: $model.project.captureRate) {
-                Text("Normal").tag(Int?.none)
-                ForEach(model.project.captureRates, id: \.self) { rate in Text("\(rate) fps" + (SlowMotion.ratesWithAutofocus.contains(rate) ? "" : ", manual focus")).tag(Int?.some(rate)) }
+        let mode = model.project.recordingMode
+        Row(label: "Recording mode", info: "Recording Mode in the menu Recording/Media Setup. Only one of them can be on at a time.") {
+            Picker("Recording mode", selection: Binding(get: { mode }, set: { model.project.choose($0) })) {
+                ForEach(choices.contains(mode) ? choices : choices + [mode]) { Text($0.rawValue).tag($0) }
             }
-            .labelsHidden().controlSize(.small).fixedSize()
+            .labelsHidden().controlSize(.small).frame(maxWidth: 170, alignment: .trailing)
         }
-        if model.project.captureRate != nil || model.workflow == .slowMotion {
-            if frames.isEmpty { WarningNote("The manual lists no Slow & Fast Motion for \(model.project.format). Choose another format.") } else {
-                Row(label: "Sensor and size", info: "Sensor Mode and Resolution in the menu Recording/Media Setup. They decide about the fastest speed: 8K ends at 60 frames per second, and 4K in Super 35 as well.") {
-                    Picker("Sensor and size", selection: $model.project.frame) { ForEach(frames) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
+        if let pace = model.project.pace { PaceControls(model: model, pace: pace) }
+        if let problem = model.project.modeProblem { WarningNote(problem) }
+    }
+}
+
+/// What a special mode needs, and what comes out of it.
+struct PaceControls: View {
+    @Bindable var model: AppModel
+    let pace: ShootProject.Pace
+
+    private static func number(_ value: Double, _ digits: Int = 1) -> String { value.formatted(.number.precision(.fractionLength(0...digits)).locale(Locale(identifier: "en_US"))) }
+
+    var body: some View {
+        switch pace {
+        case .slow, .fast: speed
+        case .interval: interval
+        case .frame: frames
+        case .pre: Note("The camera always keeps the last 3 seconds in its memory. When you press, they become the beginning of the clip, with sound. For animals, sports and children, who never wait.")
+        case .continuous: continuous
+        }
+    }
+
+    // MARK: Slow & Fast Motion
+
+    @ViewBuilder private var speed: some View {
+        let project = model.project, frames = SlowMotion.frames(for: project.format).map(\.frame), rates = pace == .fast ? project.fastRates : project.slowRates
+        if pace == .fast {
+            NumberField(label: "The event takes (min)", value: $model.project.fastMinutes, info: "How long you want to film, in minutes: a minute of traffic, five minutes of clouds.").onChange(of: project.fastMinutes) { model.project.followLapse() }
+            clipLength
+        }
+        if frames.isEmpty { WarningNote("The manual lists no Slow & Fast Motion for \(project.format). Choose another format.") } else {
+            if !rates.isEmpty {
+                Row(label: "Recorded at", info: "Slow & Fast Frame Rate, in frames per second. Shutter angle and light follow it. Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120.") {
+                    Picker("Recorded at", selection: $model.project.captureRate) {
+                        ForEach(rates, id: \.self) { rate in Text("\(rate) fps" + (SlowMotion.ratesWithAutofocus.contains(rate) ? "" : ", manual focus")).tag(Int?.some(rate)) }
+                    }
+                    .labelsHidden().controlSize(.small).fixedSize()
                 }
-                if model.project.captureRates.isEmpty { WarningNote("There is no slow motion with \(model.project.frame.rawValue) at \(model.project.frameRate)P. Choose a smaller picture.") }
             }
+            Row(label: "Sensor and size", info: "Sensor Mode and Resolution in the menu Recording/Media Setup. They decide about the fastest speed: 8K ends at 60 frames per second, and 4K in Super 35 as well.") {
+                Picker("Sensor and size", selection: $model.project.frame) { ForEach(frames) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
+            }
+            if rates.isEmpty { WarningNote("There is no \(pace.rawValue.lowercased()) with \(project.frame.rawValue) at \(project.frameRate)P. Choose another picture or format.") }
         }
-        if let rate = model.project.captureRate, !SlowMotion.ratesWithAutofocus.contains(rate) { WarningNote("No autofocus at \(rate) frames per second. Focus by hand, or choose 60, 100 or 120.") }
+        if let rate = project.captureRate, !rates.isEmpty {
+            let slower = project.slowdown, stops = Self.number(abs(log2(slower)))
+            if slower > 1 {
+                result("\(Self.number(slower))× slower", "One second becomes \(Self.number(slower)) seconds. With the same shutter angle it needs \(stops) stops more light than normal speed.")
+            } else {
+                result("\(Self.number(1 / slower))× faster", "\(AppModel.length(project.fastMinutes * 60)) become \(AppModel.length(project.fastMinutes * 60 * slower)). With the same shutter angle it needs \(stops) stops less light, so a dark filter (ND) helps by day.")
+                if project.lapse(for: .fast).needsInterval {
+                    WarningNote("Even 1 frame per second is too fast for a clip of \(AppModel.length(project.clipSeconds)). An interval gets there.")
+                    Button("Use an Interval") {
+                        model.project.eventMinutes = model.project.fastMinutes
+                        model.project.choose(.interval)
+                    }.buttonStyle(FlatButtonStyle())
+                }
+            }
+            if !SlowMotion.ratesWithAutofocus.contains(rate) { WarningNote("No autofocus at \(rate) frames per second. Focus by hand" + (slower > 1 ? ", or choose 60, 100 or 120." : " before you begin.")) }
+        }
+    }
+
+    // MARK: Interval
+
+    @ViewBuilder private var interval: some View {
+        let project = model.project, length = project.eventMinutes * 60 * (project.clipPace ?? 0)
+        NumberField(label: "The event takes (min)", value: $model.project.eventMinutes, info: "How long you want to film, in minutes: a sunset takes about 45, a flower that opens several hundred.").onChange(of: project.eventMinutes) { model.project.followLapse() }
+        clipLength
+        Row(label: "Every", info: "Interval Rec: Time Interval. From one second to ten minutes.") {
+            Picker("Every", selection: $model.project.interval) { ForEach(ClipLapse.intervals, id: \.self) { Text(ShootProject.text($0)).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
+        }
+        countRow("Frames each time", "Interval Rec: Frame Rate, which is the number of frames the camera takes each time. One runs smoothly, more look like an old film.").onChange(of: project.frameCount) { model.project.followLapse() }
+        result("The clip gets \(AppModel.length(length))", "\(AppModel.length(project.eventMinutes * 60)) at \(project.frameRate)P, \(Self.number(1 / max(1e-9, project.clipPace ?? 1), 0))× faster. Without sound.")
+        Note("For smooth motion, Shutter Mode Slow exposes for up to a quarter or a third of a second. Mains power, a tripod, and a fixed white balance and iris.")
+    }
+
+    // MARK: Frame by frame
+
+    @ViewBuilder private var frames: some View {
+        let project = model.project
+        countRow("Frames at a press", "Frame Rec: Frame Rate, which is the number of frames the camera takes each time you press. 1 is the smoothest, 3 is three times less work.")
+        clipLength
+        result("\(project.presses) presses", "The figure moves \(Self.number(project.framesPerSecond / Double(max(1, project.frameCount)))) times per second. The red button here presses for you, so nobody touches the camera.")
+        if let growing = model.takes.animation {
+            let frames = (growing.presses ?? 0) * project.frameCount
+            Note("So far: \(growing.presses ?? 0) presses, \(Self.number(Double(frames) / project.framesPerSecond)) seconds of the clip.")
+        }
+        Note("The camera joins the frames to one clip when you choose Normal Recording in its menu, so do that only at the end. In PHOTO, the workflow Stop Motion shows the last frame through the live view.")
+    }
+
+    // MARK: Continuous
+
+    @ViewBuilder private var continuous: some View {
+        Note("Card 2 records everything from the first to the last minute, and the red button records the takes on card 1. For events where nobody knows when it gets interesting.")
+        if let empty = model.cameraStatus?.slots.first(where: { $0.state == .empty }) { WarningNote("There is no card in slot \(empty.name). Without a second card, the camera records nothing at all in this mode.") }
+        Note("Begin with Continuous Recording: REC in the menu of the camera. The red button alone starts both cards. STBY at the same place ends both.")
+    }
+
+    // MARK: Parts
+
+    private var clipLength: some View {
+        NumberField(label: "The clip should take (s)", value: $model.project.clipSeconds, info: "Length of the finished clip, in seconds. 5 to 10 seconds are a usual shot.").onChange(of: model.project.clipSeconds) { model.project.followLapse() }
+    }
+
+    private func countRow(_ title: String, _ info: String) -> some View {
+        Row(label: title, info: info) {
+            Picker(title, selection: $model.project.frameCount) { ForEach(ClipLapse.counts, id: \.self) { Text("\($0)").tag($0) } }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        }
+    }
+
+    private func result(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+            Note(text)
+        }
+        .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.window, in: .rect(cornerRadius: 5))
+    }
+}
+
+/// The camera itself says which mode it is in, so a wrong one is noticed before the clip and not afterwards.
+struct ModeOnCamera: View {
+    let model: AppModel
+
+    var body: some View {
+        if let problem = model.modeMismatch {
+            WarningNote(problem)
+            Button("Use the Mode of the Camera") { model.useModeOfCamera() }.buttonStyle(FlatButtonStyle())
+        } else if let real = model.modeOnCamera, real != .normal {
+            Label("The camera is in \(real.rawValue)", systemImage: "checkmark.circle.fill").font(Theme.label).foregroundStyle(Theme.good)
+        }
     }
 }
 
@@ -230,7 +351,7 @@ struct SlateView: View {
                 Spacer(minLength: 2)
                 if let length = take.duration { Text(Duration.seconds(length.rounded()), format: .time(pattern: .minuteSecond)).font(Theme.value).foregroundStyle(Theme.dim) } else if !model.isRecording || take.id != takes.takes.first?.id { Text("end not seen").font(Theme.label).foregroundStyle(Theme.dim) } else { Text("REC").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.record) }
             }
-            .help(take.exposure)
+            .help([take.exposure, take.mode ?? "", take.presses.map { "\($0) presses" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
         }
         if takes.takes.isEmpty { Note("No takes yet.") }
     }

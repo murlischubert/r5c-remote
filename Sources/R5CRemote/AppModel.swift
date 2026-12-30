@@ -177,11 +177,13 @@ final class AppModel {
     var project = ShootProject() {
         didSet {
             // Choosing another format can end a speed that only the old one had.
+            var fitting = project
             if project.format != oldValue.format || project.frameRate != oldValue.frameRate || project.frame != oldValue.frame {
-                var fitting = project
-                fitting.fitCaptureRate()
-                if fitting != project { project = fitting }
+                fitting.fitCaptureRate(isFast: oldValue.captureRate == project.captureRate ? oldValue.slowdown < 1 : nil)
             }
+            // What was ticked off belongs to the mode before.
+            if fitting.modeLabel != oldValue.modeLabel, project.done == oldValue.done { fitting.done.remove(.speed) }
+            if fitting != project { project = fitting }
             store(project, "project")
             if project != oldValue { configureSimulator() }
             if project.picture != oldValue.picture { followCurve() }
@@ -546,7 +548,8 @@ final class AppModel {
     private func configureSimulator() {
         guard let simulator = camera as? SimulatedCamera else { return }
         let rate = project.sensorRate, picture = project.picture
-        Task { await simulator.setOnBody(frameRate: rate, curve: picture.curve, space: picture.space) }
+        let mode = project.recordingMode, frames = project.frameCount
+        Task { await simulator.setOnBody(frameRate: rate, curve: picture.curve, space: picture.space, recordingMode: mode, frames: frames) }
     }
 
     /// What cannot be written never takes the place of what is saved.
@@ -561,6 +564,8 @@ final class AppModel {
     /// Nothing that must not be disturbed. While a list of settings is being sent, a photo or a series would get half of the old and half of the new values.
     var isIdle: Bool { !isCapturing && !isBursting && !isSequenceRunning && !isApplying }
     var isRecording: Bool { recordingStart != nil }
+    /// The last press in frame recording that came from this app.
+    @ObservationIgnored private var lastPress: ContinuousClock.Instant?
     var isRecordingOnMac: Bool { macRecordingStart != nil }
     /// PHOTO or VIDEO, as needed by the current connection.
     var mode: CameraMode? { info?.mode ?? connection.mode }
@@ -694,12 +699,23 @@ final class AppModel {
         var rest = status
         rest.timecode = nil
         guard rest != cameraStatus else { return }
+        let previous = cameraStatus
         cameraStatus = rest
         switch status.recording {
         case .recording where recordingStart == nil:
-            takes.begin(project, timecode: status.timecode, exposure: exposureSummary())
-            recordingStart = takes.takes.first?.start ?? Date()
-            self.status = "Recording a clip in the camera"
+            let isFrame = RecordingMode.reported(status.recordingText) == .frame
+            if !isFrame || lastPress.map({ .now - $0 > .seconds(2) }) ?? true { takes.begin(project, timecode: status.timecode, exposure: exposureSummary(), isFrame: isFrame) }
+            recordingStart = isFrame ? Date() : takes.takes.first?.start ?? Date()
+            self.status = isFrame ? "Taking \(project.frameCount == 1 ? "a frame" : "\(project.frameCount) frames")" : "Recording a clip in the camera"
+        case .standby where RecordingMode.reported(status.recordingText) == .frame && takes.animation != nil:
+            // The camera stops by itself after its frames, and the clip goes on with the next press.
+            if recordingStart != nil { self.status = "\(takes.animation?.presses ?? 0) presses so far" }
+            recordingStart = nil
+        case .standby where takes.animation != nil && previous.flatMap({ RecordingMode.reported($0.recordingText) }) == .frame:
+            // Leaving the mode joins the frames to one clip.
+            takes.end(timecode: status.timecode)
+            recordingStart = nil
+            self.status = "The camera joins the frames to one clip"
         case .standby:
             takes.end(timecode: recordingStart == nil ? nil : status.timecode, isSeen: recordingStart != nil)
             guard recordingStart != nil else { break }
@@ -2192,10 +2208,15 @@ final class AppModel {
     func toggleRecording() {
         guard canToggleClip, camera != nil else { return }
         isSwitchingRecording = true
-        let target = !isRecording
+        let target = !isRecording, isFrame = target && modeOnCamera == .frame
         perform { camera in
             defer { if self.isCurrent(camera) { self.isSwitchingRecording = false } }
             try await camera.setRecording(target)
+            // The camera may be ready again before it is asked, so the press counts and not what it shows.
+            if isFrame, self.isCurrent(camera) {
+                self.takes.begin(self.project, timecode: self.timecode, exposure: self.exposureSummary(), isFrame: true)
+                self.lastPress = .now
+            }
             // The take starts when the camera reports it, see `update(_ status:)`.
             let status = try await camera.status() ?? CameraStatus(recording: target ? .recording : .standby, recordingText: target ? "REC" : "STBY")
             if self.isCurrent(camera) { self.update(status) }

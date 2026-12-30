@@ -124,7 +124,7 @@ extension AppModel {
             openWindow("help")
         }
         var items = Workflow.allCases.map { workflow in
-            PaletteItem(title: workflow.title, place: workflow.mode.map { "Workflow, \($0.title)" } ?? "Workflow", symbol: workflow.symbol, words: workflow.promise + " " + workflow.needs.joined(separator: " ")) { [weak self] in self?.begin(workflow) }
+            PaletteItem(title: workflow.title, place: workflow.mode.map { "Workflow, \($0.title)" } ?? "Workflow", symbol: workflow.symbol, words: workflow.promise + " " + workflow.needs.joined(separator: " ") + " " + workflow.otherWords) { [weak self] in self?.begin(workflow) }
         }
         items.append(PaletteItem(title: "All Workflows", place: "Home", symbol: "house", shortcut: "⇧⌘H", words: "start home choose job") { [weak self] in self?.goHome() })
         let toolWords: [Tool: String] = [

@@ -352,7 +352,16 @@ public actor BrowserRemoteCamera: CameraBackend {
         let now = state.status.recording
         guard now != target else { return }
         guard now != .unknown else { throw CameraError.deviceFailure("The camera reports an unknown recording state, so nothing was sent. Use the button on the camera.") }
+        let before = state.status
         try await command("cam/rec?cmd=trig")
+        if recording, RecordingMode.reported(before.recordingText) == .frame {
+            // The camera takes a few frames and stops by itself, often before anybody has asked. The timecode has moved on then.
+            guard before.timecode != nil else { return }
+            guard await waits(for: { $0.status.recording == .recording || $0.status.timecode != before.timecode }) else {
+                throw CameraError.deviceFailure("The camera did not report a new frame. Check the card, the key lock and the messages on its screen.")
+            }
+            return
+        }
         guard await waits(for: { $0.status.recording == target }) else {
             throw CameraError.deviceFailure(recording ? "The camera did not start the clip. Check the card, the key lock and the messages on its screen." : "The camera did not report that recording has stopped. Check it on the camera.")
         }

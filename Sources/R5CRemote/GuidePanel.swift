@@ -129,7 +129,9 @@ private struct StepContent: View {
         case .picture: PictureStep(model: model)
         case .folder: FolderStep(model: model)
         case .plan: plan
-        case .body: BodyChecklist(steps: model.bodySteps, project: $model.project)
+        case .body:
+            BodyChecklist(steps: model.bodySteps, project: $model.project)
+            ModeOnCamera(model: model)
         case .settings: SettingsStep(model: model, workflow: workflow)
         case .frame: frame
         case .focus:
@@ -159,7 +161,9 @@ private struct StepContent: View {
         case .timeLapse: TimeLapseStep(model: model)
         case .film: FilmChoice(model: model)
         case .slowMotion: SlowMotionStep(model: model)
-        default: ProjectControls(model: model)
+        default:
+            ProjectControls(model: model)
+            RecordingModeRow(model: model, choices: [.normal, .preRecording, .continuous])
         }
     }
 
@@ -430,21 +434,32 @@ private struct SlowMotionStep: View {
     @Bindable var model: AppModel
 
     var body: some View {
+        VStack(spacing: 2) {
+            ForEach(ShootProject.Pace.allCases) { pace in
+                let isChosen = model.project.pace == pace
+                Button { model.project.choose(pace) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: pace.symbol).font(.system(size: 12)).frame(width: 18).foregroundStyle(isChosen ? Theme.accent : Theme.dim)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(pace.rawValue).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(isChosen ? Theme.text : Theme.dim)
+                            Text(pace.promise).font(.system(size: 10)).foregroundStyle(Theme.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5).background(isChosen ? Theme.raised : .clear, in: .rect(cornerRadius: 5)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .disabled(model.isRecording)
         Row(label: "Plays at", info: "The frame rate of the project, in frames per second.") {
             Picker("Frame rate", selection: $model.project.frameRate) { ForEach(ShootProject.frameRates, id: \.self) { Text("\($0)P").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
         }
         Row(label: "Format", info: "Main Rec Format in the menu Recording/Media Setup.") {
             Picker("Format", selection: $model.project.format) { ForEach(ShootProject.formats, id: \.self) { Text($0).tag($0) } }.labelsHidden().controlSize(.small).frame(maxWidth: 170, alignment: .trailing)
         }
-        SpeedChoice(model: model, title: "Recorded at")
-        let slower = model.project.slowdown
-        if slower > 1.05 {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("\(slower.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US"))))× slower").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
-                Note("One second becomes \(AppModel.length(slower)). Needs \(log2(slower).formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "en_US")))) stops more light than normal speed.")
-            }
-            .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.window, in: .rect(cornerRadius: 5))
-        }
+        if let problem = model.project.modeProblem { WarningNote(problem) }
+        if let pace = model.project.pace { PaceControls(model: model, pace: pace) }
         PictureChoice(model: model)
         Row(label: "Light", info: "Lamps on the mains flicker, and slow motion shows every flash. The suggested shutter angle takes care of it.") {
             Picker("Light", selection: $model.project.light) { ForEach(ShootProject.Light.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
@@ -452,6 +467,25 @@ private struct SlowMotionStep: View {
         BaseISOChoice(model: model)
         KelvinChoice(model: model)
         if model.project.flickersAtAnyAngle { WarningNote("At this speed, no shutter angle hides lamps on \(model.project.light.rawValue). Record at 100 frames per second or slower, or use daylight or flicker-free lamps.") }
+    }
+}
+
+/// How long the clip already is, because in these modes it grows faster or slower than the clock.
+private struct ClipLength: View {
+    let model: AppModel
+
+    var body: some View {
+        if let pace = model.project.clipPace, pace != 1 {
+            if let start = model.recordingStart {
+                Ticker(from: start, every: 1) { now in
+                    HStack {
+                        Text("Length of the clip").font(Theme.label).foregroundStyle(Theme.dim)
+                        Spacer()
+                        Text(AppModel.length(max(0, now.timeIntervalSince(start)) * pace)).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.record)
+                    }
+                }
+            } else { Note("A minute of recording becomes \(AppModel.length(60 * pace)) of the clip.") }
+        }
     }
 }
 
@@ -842,9 +876,16 @@ private struct ShootStep: View {
             SwitchRow("Show new photos in the viewer", info: "Opens every photo in the viewer as soon as it has arrived. Back to the live picture with ⌘L.", isOn: Binding(get: { model.session.showsNewPhotos }, set: { model.session.showsNewPhotos = $0 }))
         case .liveMovie: RecordingFormat(session: model.session)
         case .scene:
+            ModeOnCamera(model: model)
             CardTime(model: model)
             SlateView(model: model, takes: model.takes)
-        case .interview, .slowMotion, .event: CardTime(model: model)
+        case .slowMotion:
+            ModeOnCamera(model: model)
+            if model.project.pace == .frame { PaceControls(model: model, pace: .frame) } else { ClipLength(model: model) }
+            CardTime(model: model)
+        case .interview, .event:
+            ModeOnCamera(model: model)
+            CardTime(model: model)
         default: EmptyView()
         }
     }

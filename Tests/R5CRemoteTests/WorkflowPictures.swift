@@ -165,7 +165,18 @@ func workflowPictures() async throws {
     try await begin(.slowMotion, .video)
     model.openStep = .plan
     try await save("w-slowmotion")
-    model.project.captureRate = nil
+    for pace in ShootProject.Pace.allCases.dropFirst() {
+        model.project.choose(pace)
+        try await save("w-pace-\(pace.rawValue.lowercased().replacing(" ", with: "-"))")
+    }
+    model.project.choose(.slow)
+    model.openStep = .body
+    try await save("w-slowmotion-body")
+    // The camera is in another mode than the plan.
+    await (model.camera as? SimulatedCamera)?.setOnBody(frameRate: 25, curve: .canonLog3, space: .cinemaGamut)
+    model.openStep = .shoot
+    try await save("w-slowmotion-mismatch", wait: 1200)
+    model.project.choose(ShootProject.Pace?.none)
 
     try await begin(.event, .video)
     model.openStep = .body

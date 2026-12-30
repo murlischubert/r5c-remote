@@ -34,13 +34,16 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .liveMovie: "Record the Live View"
         case .scene: "Scenes & Takes"
         case .interview: "Interview"
-        case .slowMotion: "Slow Motion"
+        case .slowMotion: "Slow & Fast Motion"
         case .event: "Events & Streams"
         case .monitor: "Monitor"
         case .review: "Review & Deliver"
         case .everything: "All Tools"
         }
     }
+
+    /// Words people search for that are not in the title or the promise.
+    var otherWords: String { self == .slowMotion ? "s&f slow motion 120 fps overcrank undercrank high speed time-lapse interval frame recording pre-recording continuous relay" : "" }
 
     /// What you go home with.
     var promise: String {
@@ -56,7 +59,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .liveMovie: "A recording on this Mac while you take photos"
         case .scene: "Slate, take list and settings that match from take to take"
         case .interview: "Steady skin tones, sound and card time in view"
-        case .slowMotion: "Up to 120 frames per second, set up correctly"
+        case .slowMotion: "Up to 120 frames per second, or hours in seconds"
         case .event: "A clean picture for the audience, and no gap in the recording"
         case .monitor: "Scopes, false color, LUT and framing for any picture"
         case .review: "Choose, rate, merge and deliver, also without a camera"
@@ -206,7 +209,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
             case .night: "Choose the subject"
             case .timeLapse: "Plan the movie"
             case .film: "Choose the film"
-            case .slowMotion: "Choose the speed"
+            case .slowMotion: "What should time do?"
             default: "The project"
             }
         case .body: "Camera menus"
@@ -272,7 +275,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
             case .night: "Stars, trails or water: each needs another exposure."
             case .timeLapse: "Say how long it lasts and how long the movie should be. The app works out the rest."
             case .film: "Its name is usually printed along the edge."
-            case .slowMotion: "The camera records faster than the clip plays. The R5 C goes up to 120 frames per second, without sound."
+            case .slowMotion: "The special recording modes of the R5 C. Say what you want, and the app works out the values for the menus of the camera."
             case .event: "The camera does not tell the app these values, so enter here what is set there. Live without grading: BT.709. HLG only for an HDR broadcast."
             default: "The camera does not tell the app these values, so enter here what is set there."
             }
@@ -290,14 +293,14 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
             case .timeLapse: "Click where it matters, and check it at 1:1. The first photo may still focus, the others keep it."
             case .stopMotion: "Click the figure, and check it at 1:1. After a click, all frames keep this focus."
             case .film: "Click a detailed part of the film. Then check the grain at 1:1, at the aperture you shoot with."
-            case .slowMotion: "Slow motion shows every mistake, so check the focus at 1:1."
+            case .slowMotion: "Slow motion shows every mistake, so check the focus at 1:1. Above 60 frames per second, the magnification of the camera itself does not work."
             default: "Click in the picture to focus there. Zoom in to 1:1 to check it. Peaking colors the edges that are sharp."
             }
         case .measure:
             switch self {
             case .film: "Expose once, and keep it for the whole roll."
             case .interview: "Click the cheek on the side of the main light, not a shiny spot. The light zebra shows everything as bright as this skin should be."
-            case .slowMotion: "Short exposures need a lot of light: at 100 frames per second two stops more than at 25."
+            case .slowMotion: "Slow motion needs more light than normal speed, fast motion less. At 100 frames per second it is two stops more than at 25."
             default: "The spot meter reads any place in percent and in stops from middle gray."
             }
         case .look: "A LUT shows log the way it will be graded. It never changes the recording."
@@ -417,6 +420,8 @@ struct WorkflowSettings: Codable, Equatable {
     var kept: [String: String] = [:]
     /// Speed of Slow & Fast Motion in each job that films, 0 for normal speed.
     var captureRates: [String: Int] = [:]
+    /// The other special recording modes of the camera, in the same way.
+    var specials: [String: RecordingMode] = [:]
     /// What a capture card delivers, for the jobs that work on both sides: color space and gamma.
     var signals: [String: String] = [:]
     /// What the app has worked out last. If the plan still says the same, it may be worked out again.
@@ -433,7 +438,7 @@ struct WorkflowSettings: Codable, Equatable {
         (skin, bareSeconds, filter) = (read(.skin, skin), read(.bareSeconds, bareSeconds), read(.filter, filter))
         (trailMinutes, keepsFocus) = (read(.trailMinutes, trailMinutes), read(.keepsFocus, keepsFocus))
         (plans, kept) = (read(.plans, plans), read(.kept, kept))
-        (captureRates, signals) = (read(.captureRates, captureRates), read(.signals, signals))
+        (captureRates, specials, signals) = (read(.captureRates, captureRates), read(.specials, specials), read(.signals, signals))
         // Version 0.8.0 only remembered the one of Slow Motion.
         if captureRates.isEmpty, let old = try? decoder.container(keyedBy: Old.self), let rate = try? old.decodeIfPresent(Int.self, forKey: .captureRate) { captureRates[Workflow.slowMotion.rawValue] = rate }
         plannedSeconds = try? values.decodeIfPresent(Double.self, forKey: .plannedSeconds)

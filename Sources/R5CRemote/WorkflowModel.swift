@@ -64,14 +64,17 @@ extension AppModel {
     /// Every job has its own speed. That of slow motion would give all other clips a wrong shutter angle.
     private func keepSpeed(of last: Workflow?, for new: Workflow) {
         guard new != last else { return }
-        if let last, last.mode != .photo { workflowSettings.captureRates[last.rawValue] = project.captureRate ?? 0 }
+        if let last, last.mode != .photo { (workflowSettings.captureRates[last.rawValue], workflowSettings.specials[last.rawValue]) = (project.captureRate ?? 0, project.special ?? .normal) }
         guard new.mode != .photo else { return }
+        let special = workflowSettings.specials[new.rawValue].flatMap { $0 == .normal ? nil : $0 }
         // Version 0.8.0 left the speed of Slow Motion in the project, if a job for photos came after it.
         let rate = workflowSettings.captureRates[new.rawValue] ?? (new == .slowMotion && last?.mode == .photo ? project.captureRate : nil)
-        project.captureRate = rate.flatMap { $0 == 0 ? nil : $0 }
-        guard new == .slowMotion else { return project.fitCaptureRate() }
-        project.fitCaptureRate()
-        if rate == nil { project.captureRate = project.captureRates.last { $0 <= 100 } }
+        var next = project
+        (next.captureRate, next.special) = (special == nil ? rate.flatMap { $0 == 0 ? nil : $0 } : nil, special)
+        next.fitCaptureRate()
+        // This job is about the special modes, so it never begins with the normal one.
+        if new == .slowMotion, next.pace == nil { next.choose(.slow) }
+        project = next
     }
 
     /// Everything that belongs to the job but is not saved with it.
@@ -177,7 +180,7 @@ extension AppModel {
 
     /// Something was taken for this job.
     private var hasWorked: Bool {
-        if workflow?.mode == .video { return takes.takes.first.map { $0.start >= jobStart && $0.end != nil } ?? false }
+        if workflow?.mode == .video { return takes.takes.first.map { $0.start >= jobStart && ($0.end != nil || $0.presses != nil) } ?? false }
         return workflow?.mode == .photo && workflow != .liveMovie && session.items.contains { !$0.isFromDisk && $0.kind == .photo && $0.date >= jobStart }
     }
 
@@ -199,14 +202,27 @@ extension AppModel {
 
     /// What has to be set in the menus of the camera for this job.
     var bodySteps: [BodyStep] {
-        switch workflow {
-        case .scene: [.format, .picture, .power, .timecode, .metadata, .audio]
-        case .interview: [.format, .picture, .power, .relay, .audio, .timecode]
-        case .slowMotion: [.format, .speed, .picture, .power]
-        case .event: [.format, .picture, .power, .relay, .hdmi, .audio, .timecode]
-        default: BodyStep.allCases.filter { $0 != .speed || project.captureRate != nil }
+        let speed: [BodyStep] = project.recordingMode == .normal && modeOnCamera.map { $0 == .normal } ?? true ? [] : [.speed]
+        return switch workflow {
+        case .scene: [.format] + speed + [.picture, .power, .timecode, .metadata, .audio]
+        case .interview: [.format] + speed + [.picture, .power, .relay, .audio, .timecode]
+        case .slowMotion: [.format, .speed, .picture, .power] + ([.pre, .continuous].contains(project.pace) ? [.relay, .audio, .timecode] : [.relay, .timecode])
+        case .event: [.format] + speed + [.picture, .power, .relay, .hdmi, .audio, .timecode]
+        default: BodyStep.allCases.filter { $0 != .speed || !speed.isEmpty }
         }
     }
+
+    /// The recording mode as the camera reports it, `nil` if it says nothing.
+    var modeOnCamera: RecordingMode? { info?.mode == .video ? cameraStatus.flatMap { RecordingMode.reported($0.recordingText) } : nil }
+
+    /// The camera is in another recording mode than the project, so the next clip would not be what somebody expects.
+    var modeMismatch: String? {
+        guard let real = modeOnCamera, !project.recordingMode.fits(real), !isRecording else { return nil }
+        return "The camera is set to \(real.rawValue). For \(project.recordingMode.rawValue), change Recording Mode in its menu Recording/Media Setup."
+    }
+
+    /// Takes over what is set on the camera.
+    func useModeOfCamera() { if let real = modeOnCamera { project.choose(real) } }
 
     /// Suggestions for the settings of the camera.
     var checks: [StudioCheck] { checks(for: workflow) }
@@ -314,7 +330,7 @@ extension AppModel {
         case .photo where workflow == .stopMotion: ("Take frame \(animationFrames + 1)", "")
         case .photo where workflow == .film: ("Scan frame", "")
         // Both buttons are red, so they say where the recording goes.
-        case .clip: ("Clip in the camera", cameraStatus?.slots.first(where: \.isSelected).map { slot in "Card \(slot.name)" + (slot.minutes.map { ", \(Self.duration(Double($0) * 60)) left" } ?? "") } ?? "")
+        case .clip: (project.pace == .frame ? (project.frameCount == 1 ? "Take a frame" : "Take \(project.frameCount) frames") : project.pace.map { "Clip in the camera: \($0.rawValue.lowercased())" } ?? "Clip in the camera", cameraStatus?.slots.first(where: \.isSelected).map { slot in "Card \(slot.name)" + (slot.minutes.map { ", \(Self.duration(Double($0) * 60)) left" } ?? "") } ?? "")
         case .macRecording: ("Recording on this Mac", session.codec.rawValue)
         default: nil
         }
