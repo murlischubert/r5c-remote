@@ -95,6 +95,14 @@ struct WindowTests {
         #expect(model.project.kelvin == 5600 && (window.firstResponder as? NSTextView)?.string == "4300")
         window.makeFirstResponder(nil)
         try await eventually("taken over") { model.project.kelvin == 4300 }
+        // A busy app sees somebody come, type and leave all at once.
+        #expect(window.makeFirstResponder(kelvin))
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("3200", replacementRange: editor.selectedRange())
+        window.makeFirstResponder(nil)
+        try await eventually("taken over at once", within: .seconds(5)) { model.project.kelvin == 3200 }
+        #expect(kelvin.stringValue == "3200")
     }
 
     @Test func anOpenedPhotoTakesTheKeys() async throws {

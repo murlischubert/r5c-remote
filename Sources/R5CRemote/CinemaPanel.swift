@@ -82,7 +82,7 @@ struct KelvinChoice: View {
     @Bindable var model: AppModel
     /// What is being typed. The limits only count when it is finished, because every number begins with a small one.
     @State private var draft = ""
-    @FocusState private var isTyping: Bool
+    @State private var isTyping = false
     private static let common = [(5600, "Daylight, flash"), (4300, "Mixed light"), (4000, "Neutral LED"), (3200, "Tungsten lamps"), (2800, "Warm LED")]
 
     /// The number in a text within what the camera has, `nil` if there is none.
@@ -91,10 +91,13 @@ struct KelvinChoice: View {
     var body: some View {
         Row(label: "White balance", info: "Color temperature of the light in kelvin (K), from 2000 to 15000: 5600 K for daylight, 3200 K for tungsten lamps. LED lamps have it printed on them.") {
             HStack(spacing: 4) {
-                TextField("Kelvin", text: $draft).labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).focused($isTyping)
+                // The field itself says when typing ends. A focus that comes and goes while the app is busy never reaches SwiftUI, and the number would be lost.
+                TextField("Kelvin", text: $draft) { isTyping in
+                    self.isTyping = isTyping
+                    if !isTyping { finish() }
+                }.labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing)
                     .font(Theme.value).padding(.horizontal, 6).frame(width: 52, height: 20).background(Theme.window, in: .rect(cornerRadius: 3))
                     .onSubmit(finish)
-                    .onChange(of: isTyping) { _, isTyping in if !isTyping { finish() } }
                     .onChange(of: model.project.kelvin, initial: true) { _, new in if !isTyping { draft = String(new) } }
                     .onDisappear(perform: finish)
                 Text("K").font(Theme.label).foregroundStyle(Theme.dim)
