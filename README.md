@@ -4,7 +4,7 @@
 
 # R5C Remote
 
-What are you shooting? A free Mac app for the Canon EOS R5 C that knows the way to 15 kinds of pictures.<br>For Apple silicon, macOS 26 or later.
+What are you shooting? A free, open-source Mac app for the Canon EOS R5 C that guides you through 15 kinds of jobs, on both sides of its switch.<br>For Apple silicon, macOS 26 or later.
 
 [![Download for Mac](https://img.shields.io/badge/Download-for_Mac-f5a02e?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg)
 [![Project page with live demo](https://img.shields.io/badge/Try_it-in_your_browser-2a2a2d?style=for-the-badge)](https://murlischubert.github.io/r5c-remote/#try)
@@ -23,13 +23,21 @@ Tell the app the job, and it shows the steps in order, the camera settings that 
 
 | PHOTO, over USB-C | VIDEO (Cinema), over the WFT-R10 | Both, or without a camera |
 |---|---|---|
-| Studio & Portrait · Action · Macro & Product · Rooms & Landscapes · Night & Long Exposure · Time-Lapse · Stop Motion · Scan Film · Record the Live View | Scenes & Takes · Interview · Slow Motion · Events & Streams | Monitor · Review & Deliver · All Tools |
+| Studio & Portrait · Action · Macro & Product · Rooms & Landscapes · Night & Long Exposure · Time-Lapse · Stop Motion · Scan Film · Record the Live View | Scenes & Takes · Interview · Slow & Fast Motion · Events & Streams | Monitor · Review & Deliver · All Tools |
 
 > **Early version.** Version 0.9.0 has a new camera driver, which has not been tried with a real R5 C yet, and neither have its new functions: focusing by a click, focus frames, subject detection, shutter mode and focus bracketing by the camera. The workflows with their guides, stop motion, following the light at sunset, presets, delivering photos and the scales for HDR have been tested with the built-in simulator. Scanning film has not been tried with real film yet. The other functions in PHOTO over USB-C worked with a real R5 C and the driver before: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
 
 **No Canon software needed.** The camera driver is inside the app. It is best to quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
 Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.
+
+## Why open source
+
+- **Free, without a catch.** No trial, no activation, no account, as many Macs as you like. MIT licensed.
+- **Made for one camera, both sides.** Stills over USB-C and Cinema EOS over the WFT-R10, instead of the smallest common denominator of a thousand cameras.
+- **You can look inside.** The code that presses the release, the driver with its exact version, more than 500 tests, and every bug we found.
+- **Marked, not claimed.** Every function below says whether it was tried with a real R5 C.
+- **Bring your camera.** The open driver inside ([libgphoto2](https://github.com/gphoto/libgphoto2)) also speaks with Nikon, Sony and Fujifilm. The app does not use that yet. If you have one and can test, [tell us](https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml).
 
 ## Install
 
@@ -116,6 +124,7 @@ Connect over USB only while the switch of the camera is on **PHOTO**. In VIDEO (
 | Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
 | Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
 | Suggested settings, checklist, slate and camera report | Works in the simulator |
+| Slow & Fast Motion from 1 to 120 fps, interval, frame by frame, pre-recording, continuous recording: planned in the app, compared with the mode the camera reports | New, tested in the simulator |
 | **Around it** | |
 | Actions for Apple's Shortcuts app, and with it for Siri and Stream Deck | New, tested in the simulator |
 | No Canon software needed | Tested with an R5 C |
@@ -211,7 +220,7 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 13. Set the camera to Av in the app. The shutter speed should show a lock, and the (i) next to it should say why. If the camera ever does not take a value, the app should say so.
 14. Pull the cable. The app should notice within a few seconds and reconnect without a battery pull.
 15. Open EOS Utility, then choose “USB: PHOTO”. The question about the switch should name EOS Utility. Quit it and connect.
-16. Choose R5C Remote › Check for Updates…. It should say that 0.9.0 is the latest version, or name a newer one and load it with one click.
+16. Choose R5C Remote › Check for Updates…. It should say that your version is the latest one, or name a newer one and load it with one click.
 17. Use a card without photos you still need, because formatting deletes everything on it. Take a photo, and format the card in the camera while the app stays connected. More than ten minutes after the first photo, take another one. It should arrive on the Mac, also if the camera starts its numbers again.
 18. Put a negative on a light table and choose the workflow Scan Film. The live view should turn into a positive. Take a RAW photo, click Pick Film Base on a clear place, and compare the colors with a print or your memory of the scene. Save a positive, and note the film, the light and what looks wrong.
 19. Choose the workflow Studio & Portrait. Do the suggestions fit your camera? Click Apply All, and check on the camera that every value has arrived. Save a preset, change something, and bring it back.
@@ -223,7 +232,8 @@ Connecting, settings, release, RAW files, bursts, brackets, merging and BULB alr
 25. Change the shutter mode in the Camera tool to each of its three values, and compare with the menu of the camera. Does “Mechanical” mean mechanical?
 26. In Macro & Product, choose Focus moved by: Camera, 10 photos, increment 4. Focus on the nearest part with a click and start. All ten photos should arrive as one series, and focus bracketing should be off in the camera afterwards.
 27. In Stop Motion, click to focus and take three frames. None of them should focus again, and with the lens on AF the photos should not fail.
-28. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
+28. With the switch on VIDEO (Cinema) and the WFT-R10, choose Slow & Fast Motion. Set Recording Mode on the camera to each special mode, one after the other. Does the app name the right one, and warn about a wrong one? In Frame Recording, press the red button in the app five times: each press should take its frames, and the list should show one take with five presses.
+29. Choose Camera › Save Connection Report, whether it worked or not. It contains the commands, replies and settings, but no names or serial numbers.
 
 If the camera keeps shooting or does not react any more, switch it off. Every photo is on the card.
 

@@ -1,0 +1,37 @@
+name: Bring your camera
+description: You have a camera that the app does not support yet, or only with limits, and could test it.
+labels: [new camera]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you! The open camera driver inside the app (libgphoto2) already knows many cameras of other brands. What is missing is somebody who has one.
+        Please do not post serial numbers or names. A Canon R5 C must be switched to PHOTO before any USB control.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera and firmware
+      placeholder: Nikon Z8, firmware 3.00
+    validations: { required: true }
+  - type: dropdown
+    id: known
+    attributes:
+      label: Does the driver see it?
+      description: "Optional, with Homebrew: brew install gphoto2, then gphoto2 --auto-detect. It only looks and changes nothing."
+      options:
+        - I have not tried
+        - "Yes, it is in the list"
+        - "No"
+    validations: { required: true }
+  - type: checkboxes
+    id: help
+    attributes:
+      label: What could you do?
+      options:
+        - label: Try a test version and report what happens
+        - label: Send the list of settings of the camera
+        - label: Write code
+  - type: textarea
+    id: notes
+    attributes:
+      label: What matters most to you with this camera?

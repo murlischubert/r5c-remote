@@ -143,7 +143,8 @@ struct NetworkTests {
         model.connectNetwork(try #require(RemoteAccess(address: "127.0.0.1:\(silent.port)", user: "Full", password: "12345678")))
         try await eventually("first attempt waits") { !silent.received.withLock { $0.isEmpty } }
         model.connectNetwork(try #require(RemoteAccess(address: "127.0.0.1:\(good.port)", user: "Full", password: "12345678")))
-        try await eventually("second attempt wins") { model.info?.mode == .video }
+        try await eventually("second attempt wins") { model.info?.mode == .video && model.cameraStatus != nil }
+        // Time for a late error of the first attempt.
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.connection == .networkVideo && model.errorText == nil && model.cameraStatus != nil)
         model.select(connection: .none)

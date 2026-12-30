@@ -229,3 +229,8 @@ footer { margin-top: clamp(80px, 10vw, 130px); border-top: 1px solid var(--line)
 @media (max-width: 420px) { .power { padding-inline: 14px; } .power label { font-size: 0.82rem; } }
 @media (prefers-reduced-motion: reduce) { .af, .hero::before, .hero.is-shot .strip li:last-child, .field::after { animation: none !important; } .release { transition: none; } }
 .group.ask summary h3 { font-size: 1.16rem; } .group.ask p { margin: 0 0 24px; color: var(--dim); max-width: 74ch; }
+
+/* Why it is open. */
+.open .stat { margin: 0 0 14px; font-size: clamp(2.4rem, 4.4vw, 3.5rem); line-height: 1; font-weight: 800; letter-spacing: -0.035em; font-variation-settings: "wdth" 118; color: var(--accent); white-space: nowrap; }
+.bring { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px 48px; margin-top: 44px; padding: 28px 32px; border-radius: 12px; background: var(--panel); } .bring h3 { font-size: 1.5rem; letter-spacing: -0.02em; } .bring p { margin: 8px 0 0; color: var(--dim); max-width: 68ch; }
+@media (max-width: 760px) { .bring { grid-template-columns: minmax(0, 1fr); padding: 24px 22px; } .bring .button { justify-self: start; } }

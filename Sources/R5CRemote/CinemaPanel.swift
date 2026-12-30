@@ -108,7 +108,7 @@ struct PaceControls: View {
                     }.buttonStyle(FlatButtonStyle())
                 }
             }
-            if !SlowMotion.ratesWithAutofocus.contains(rate) { WarningNote("No autofocus at \(rate) frames per second. Focus by hand" + (slower > 1 ? ", or choose 60, 100 or 120." : " before you begin.")) }
+            if !SlowMotion.ratesWithAutofocus.contains(rate) { WarningNote("No autofocus at \(rate) frame\(rate == 1 ? "" : "s") per second. Focus by hand" + (slower > 1 ? ", or choose 60, 100 or 120." : " before you begin.")) }
         }
     }
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 – not released yet
+
+What should time do? All special recording modes of the R5 C. They have been tested in the simulator and with an imitated camera, not yet with a real one.
+
+- **Slow & Fast Motion** replaces the workflow Slow Motion and begins with six answers: slow motion, fast motion, interval, frame by frame, pre-recording and continuous recording
+- **Every speed of the manual**, from 1 to 120 frames per second, for each format, sensor mode and frame rate. Before, only the common ones for slow motion were there
+- **A planner for fast motion and intervals:** say how long the event lasts and how long the clip should be, and the app works out the rest
+- **Frame by frame:** the red button presses for you, and all frames count as one take
+- **The app notices a wrong mode:** the camera reports which recording mode it is in, and the app warns before the clip
+- **Every workflow keeps its own mode**, and pre-recording and continuous recording can also be chosen for scenes, interviews and events
+- **Camera report:** a new column names the recording mode of every clip
+- **Names as on the camera:** the menu for the speed is called Slow & Fast Frame Rate
+- **Fixed:** at slow rates, the suggested shutter angle under mains light was far too small
+
 ## 0.9.0 – 2026-12-30
 
 Focus. A new camera driver, and with it a live view that works like the screen of the camera. The driver and everything that needs it have been tested in the simulator and with imitated cameras, not yet with a real one.

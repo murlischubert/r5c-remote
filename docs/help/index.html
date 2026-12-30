@@ -16,7 +16,7 @@
 <div class="wrap help">
 <nav aria-label="Contents">
   <strong>Start</strong><a href="#start">First steps</a><a href="#workflows">Workflows</a><a href="#guide">The guide</a><a href="#jobs">Which job does what</a><a href="#find">Finding a function</a><a href="#install">Install and update</a><a href="#canon-software">No Canon software needed</a><a href="#modes">PHOTO and VIDEO (Cinema)</a><a href="#cameras">Which cameras work</a><a href="#window">The window</a><a href="#setup">Set up the camera</a>
-  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#focus">Focusing</a><a href="#presets">Camera presets</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a>
+  <strong>Connect</strong><a href="#picture">HDMI and webcam</a><a href="#usb">Control over USB</a><a href="#camera-settings">Camera settings</a><a href="#focus">Focusing</a><a href="#presets">Camera presets</a><a href="#live-view">Live view and exposure</a><a href="#flash">Flash</a><a href="#video">Control in VIDEO (Cinema)</a><a href="#cinema">Cinema Setup</a><a href="#special-modes">Special recording modes</a>
   <strong>Monitor</strong><a href="#signal">Rec.709, log and HDR</a><a href="#aids">Exposure and focus aids</a><a href="#spot">Spot meter</a><a href="#scopes">Reading the scopes</a><a href="#luts">LUTs</a><a href="#framing">Framing and zoom</a><a href="#stills">Freeze and compare</a><a href="#overlay">Overlay</a><a href="#output">Clean output</a>
   <strong>Capture</strong><a href="#photos">Photos and RAW</a><a href="#filmstrip">Filmstrip and views</a><a href="#folders">Days and folders</a><a href="#delete">Deleting photos</a><a href="#deliver">Delivering photos</a><a href="#names">File names</a><a href="#second-copy">Second copy</a><a href="#recording">Recording on this Mac</a>
   <strong>Series</strong><a href="#shooting">Bracketing and series</a><a href="#modes-series">Series and camera modes</a><a href="#burst">Continuous shooting</a><a href="#bracket">Exposure bracket, HDR</a><a href="#stack">Focus bracket</a><a href="#long">Long exposure</a><a href="#interval">Interval, astro, time-lapse</a><a href="#light">Following the light</a><a href="#stopmotion">Stop motion</a><a href="#movies">Movies from series</a><a href="#merge">Merging</a>
@@ -68,7 +68,7 @@
   <tr><th colspan="2" scope="colgroup">VIDEO (Cinema)</th></tr>
     <tr><th>Scenes &amp; Takes</th><td>Project, checklist for the menus of the camera, suggested settings, LUT, slate and camera report.</td></tr>
     <tr><th>Interview</th><td>Spot meter, second zebra and vectorscope for light, medium or dark skin. Sound meters with a capture card, card time, two cards.</td></tr>
-    <tr><th>Slow Motion</th><td>The speeds that your format and sensor mode have, how much slower the clip plays, how much more light it needs, and the shutter angle. Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120 frames per second. At 120, no angle hides lamps on 50 Hz mains.</td></tr>
+    <tr><th>Slow &amp; Fast Motion</th><td>Slow motion, fast motion, interval, frame by frame, pre-recording and continuous recording. See <a href="#special-modes">Special recording modes</a>.</td></tr>
     <tr><th>Events &amp; Streams</th><td>Clean output for the audience, two cards, mains power, timecode.</td></tr>
   <tr><th colspan="2" scope="colgroup">Both</th></tr>
     <tr><th>Monitor</th><td>Scopes, false color, LUT and framing for a capture card or a webcam.</td></tr>
@@ -328,6 +328,32 @@
   <p>A checklist for everything the network cannot reach, with the names of the menus. Changing between 23.98P and 24.00P means a new system frequency, and the camera restarts.</p>
   <h3>Slate and camera report</h3>
   <p>Every clip in the camera becomes a take with scene, number, timecode and exposure, also if somebody presses the button on the camera. Mark good takes with a star, add a note, and export the list as a CSV file for the edit. The app does not see the names of the clips, so match them by timecode. If the connection is gone when a clip ends, the take stays without an end.</p>
+</section>
+
+<section id="special-modes">
+  <h2>Special recording modes</h2>
+  <p>The workflow <strong>Slow &amp; Fast Motion</strong> begins with a question: what should time do? For each answer, the app works out the values, and the step Camera menus says where they belong. These modes can only be switched on in the menu Recording/Media Setup of the camera, and only one at a time. All of this has been tested with the simulator, not yet with a real R5 C.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>What you want</th><th>Mode of the camera</th><th>Good to know</th></tr></thead>
+    <tbody>
+      <tr><th>Slow motion</th><td>Slow &amp; Fast Motion, faster than the clip plays, up to 120 frames per second</td><td>Autofocus works at 24, 25, 30, 48, 50, 60, 100 and 120. 8K and 4K in Super 35 end at 60. Every doubling of the speed needs a stop more light. At 120, no shutter angle hides lamps on 50 Hz mains.</td></tr>
+      <tr><th>Fast motion</th><td>Slow &amp; Fast Motion, slower than the clip plays, from 1 frame per second</td><td>For minutes in seconds, such as clouds and traffic. Enter how long the event lasts and how long the clip should be. Less light is needed, so a dark filter helps by day.</td></tr>
+      <tr><th>Interval</th><td>Interval Recording: 1, 3, 6 or 9 frames every 1 second to 10 minutes</td><td>For hours in seconds. The app finds the interval that comes closest to the length you want. Use mains power and a tripod.</td></tr>
+      <tr><th>Frame by frame</th><td>Frame Recording: 1, 3, 6 or 9 frames each time you press</td><td>For animation. The red button in the app presses for you and counts. The camera joins all frames to one clip when you choose Normal Recording, so do that only at the end.</td></tr>
+      <tr><th>Pre-recording</th><td>Pre-Recording: the last 3 seconds before you press</td><td>For moments that nobody can foresee, with sound. Not with RAW.</td></tr>
+      <tr><th>Continuous</th><td>Main / Continuous Rec: takes on card 1, everything on card 2</td><td>Only with MP4 and with a card in both slots. Without the second card, the camera records nothing at all.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Sound, timecode and the second card</h3>
+  <ul>
+    <li>Slow &amp; Fast Motion, Interval and Frame Recording have no sound. For slow and fast motion, <strong>S&amp;F Clip/Audio (WAV)</strong> records it as a separate file for up to 60 minutes, on an SD card in the slot without video.</li>
+    <li>In these three modes, the timecode only counts what is recorded, and the camera sends none over HDMI.</li>
+    <li>Relay and Double Slot Recording do not work with Slow &amp; Fast Motion or with continuous recording.</li>
+  </ul>
+  <h3>The camera has the last word</h3>
+  <p>The camera reports whether it is in S&amp;F, INT, FRM or PRE. If that is not what you have planned, the app says so before the clip, and <strong>Use the Mode of the Camera</strong> takes over what is set there. It does not report the speed, the interval or continuous recording, so please check those on its screen.</p>
+  <p>In the other workflows for VIDEO (Cinema), pre-recording and continuous recording are in the step for the project. The Cinema tool in All Tools has all modes. The list of takes and the camera report name the mode of every clip. All frames of an animation count as one take, with the number of presses.</p>
+  <p>To make movies from photos in full resolution instead, use <a href="#jobs">Time-Lapse or Stop Motion</a> with the switch on PHOTO.</p>
 </section>
 <section id="signal">
   <h2>Rec.709, log and HDR</h2>
