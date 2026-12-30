@@ -74,7 +74,7 @@ struct MoviePlayerView: NSViewRepresentable {
 /// What a series needs in each mode of the camera, and what works best. Behind the (i) of each section.
 enum SeriesTips {
     static let burst = """
-        Shoots while the burst button or the release is held: up to 12 photos per second in High speed +, about 6 to 8 in High speed and 3 in Low speed, and up to 20 with the electronic shutter. With the WFT-R10 on the camera, 12 are not possible.
+        Shoots while the burst button or the release is held: up to 12 photos per second in High speed +, about 8 in High speed and 3 in Low speed, and up to 20 with the electronic shutter. With the WFT-R10 on the camera, 12 are not possible.
 
         Modes: every mode works. In BULB, holding the release makes one long exposure instead of a burst.
 
@@ -116,6 +116,6 @@ enum SeriesTips {
 
         Every photo is one frame. The movie is saved next to the photos, as HEVC or ProRes. The app checks the free space first.
 
-        These movies are made from photos. They are no clips of the camera and no recordings on this Mac.
+        These movies are made from photos. They are not clips from the camera and not recordings on this Mac.
         """
 }

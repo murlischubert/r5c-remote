@@ -172,7 +172,7 @@ struct FocusRangeControls: View {
 
     var body: some View {
         let marks = model.focusMarks
-        Row(label: "Step", info: "Size of one focus move, in the three sizes the camera knows. How far a move goes is not given in millimetres, because it depends on the lens and the distance. Fine is best for macro.") {
+        Row(label: "Step", info: "Size of one focus move, in the three sizes the camera knows. How far a move goes is not given in millimeters, because it depends on the lens and the distance. Fine is best for macro.") {
             Picker("Step size", selection: $model.plan.focusStep) {
                 Text("Fine").tag("small")
                 Text("Medium").tag("medium")
@@ -180,7 +180,7 @@ struct FocusRangeControls: View {
             }
             .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
         }
-        Row(label: "Focus", info: "Moves the focus of the lens over USB. The number counts the moves of the chosen size since the count began; it is no distance, because the camera does not report one.") {
+        Row(label: "Focus", info: "Moves the focus of the lens over USB. The number counts the moves of the chosen size since the count began; it is not a distance, because the camera does not report one.") {
             HStack(spacing: 2) {
                 move("chevron.left", "Nearer", .near)
                 Text("\(marks.position)").font(Theme.value).foregroundStyle(Theme.text).frame(width: 40)

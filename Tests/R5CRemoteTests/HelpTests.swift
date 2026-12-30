@@ -4,6 +4,23 @@ import Testing
 import WebKit
 @testable import R5CRemote
 
+/// The pieces of the app on the project page can be tried there, so they have to say what the app says.
+@MainActor
+@Test func theProjectPageShowsWhatTheAppDoes() throws {
+    let docs = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../docs").standardizedFileURL
+    let script = try String(contentsOf: docs.appending(path: "page.js"), encoding: .utf8), page = try String(contentsOf: docs.appending(path: "index.html"), encoding: .utf8)
+    let model = try AppModel(defaults: temporaryDefaults()), items = model.paletteItems(openWindow: { _ in })
+    let answers = script.matches(of: /'?(?<word>[a-z ]+)'?: \[(?<found>\[.+?\])\](?=[, ])/)
+    #expect(answers.count == 4)
+    for answer in answers {
+        let shown = answer.found.matches(of: /'([^']+)', '([^']+)'/).map { [String($0.1), String($0.2)] }
+        let found = PaletteItem.matches(String(answer.word).trimmingCharacters(in: .whitespaces), in: items).map { [$0.title, $0.shortcut.isEmpty ? "Workflow" : $0.shortcut] }
+        #expect(shown == found, "\(answer.word): \(found)")
+        #expect(page.contains(">\(answer.word.trimmingCharacters(in: .whitespaces))</button>"))
+    }
+    #expect(page.contains("<h2>Fifteen answers.</h2>") && Workflow.allCases.count { $0 != .everything } == 15)
+}
+
 /// Loads the real help pages and jumps to the topic of an error message.
 @MainActor
 @Test(arguments: HelpTopic.allCases)

@@ -331,6 +331,25 @@ struct JobTests {
         #expect(third.session.groups.compactMap(\.series).count { $0.kind == .animation } == 1)
     }
 
+    /// Studio & Portrait promises every photo large on the Mac. In other jobs the live view stays, and a choice counts everywhere.
+    @Test func newPhotosOpenInTheStudio() async throws {
+        let defaults = try temporaryDefaults(), model = try AppModel(defaults: defaults)
+        #expect(!model.session.showsNewPhotos)
+        try await connect(.studio, model)
+        #expect(model.session.showsNewPhotos)
+        try await photos(1, model)
+        try await eventually("in the viewer") { model.viewing != .live }
+        model.begin(.macro)
+        #expect(!model.session.showsNewPhotos)
+        model.begin(.studio)
+        model.session.showsNewPhotos = false
+        await model.shutdown()
+        let next = try AppModel(defaults: defaults)
+        next.begin(.studio)
+        #expect(!next.session.showsNewPhotos)
+        await next.shutdown()
+    }
+
     @Test func framesFromTheBodyBelongToTheAnimation() async throws {
         let camera = LateCamera(), model = try AppModel(defaults: temporaryDefaults(), makeBackend: { $0 == .none ? nil : camera })
         model.begin(.stopMotion)

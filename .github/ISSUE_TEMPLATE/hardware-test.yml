@@ -25,9 +25,16 @@ body:
         - Live view over USB
         - Continuous shooting
         - Exposure bracket, HDR
+        - Focusing by a click, focus frames
+        - Subject and eye detection, shutter mode
         - Focus moves or focus bracket
+        - Focus bracket by the camera
         - Long exposure (BULB), interval series
         - Photo browser, deleting, turned photos
+        - Scanning film
+        - Sound with the live view
+        - Second copy, file names
+        - Shortcuts or Stream Deck
         - N3 wired remote with the switch on VIDEO (Cinema)
         - Control over the WFT-R10 (please attach the connection report)
     validations: { required: true }

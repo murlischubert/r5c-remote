@@ -193,7 +193,7 @@ private struct MeasureStep: View {
         } else {
             SpotControls(model: model)
             if workflow == .interview {
-                Row(label: "Skin", info: "Skin has no level that suits everybody. Light skin sits 1 to 1½ stops above middle grey, medium skin ⅓ to 1 stop above it, and dark skin at middle grey or up to a stop below. The zebra follows this choice and the gamma.") {
+                Row(label: "Skin", info: "Skin has no level that suits everybody. Light skin sits 1 to 1½ stops above middle gray, medium skin ⅓ to 1 stop above it, and dark skin at middle gray or up to a stop below. The zebra follows this choice and the gamma.") {
                     Picker("Skin", selection: Binding(get: { model.workflowSettings.skin }, set: { model.workflowSettings.skin = $0; model.options.zebraBandLevel = model.skinLevel })) { ForEach(WorkflowSettings.Skin.allCases) { Text($0.rawValue).tag($0) } }
                         .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
                 }
@@ -202,7 +202,7 @@ private struct MeasureStep: View {
             }
             SwitchRow("False color", info: "Replaces the picture with colors for brightness levels, so exposure can be judged by numbers.", isOn: $model.options.falseColor)
             if model.options.falseColor {
-                if model.shownOptions.curve.isKnown { SwitchRow("In stops", info: "One color for each stop from middle grey, instead of a few important levels.", isOn: $model.options.falseColorInStops) }
+                if model.shownOptions.curve.isKnown { SwitchRow("In stops", info: "One color for each stop from middle gray, instead of a few important levels.", isOn: $model.options.falseColorInStops) }
                 FalseColorLegend(options: model.shownOptions)
             }
             SwitchRow("Highlight zebra", info: "Dark stripes over everything above \(Int(model.options.zebraThreshold))% of the signal.", isOn: $model.options.zebra)
@@ -639,7 +639,7 @@ struct StackChoice: View {
 
     var body: some View {
         if model.canStackInCamera {
-            Row(label: "Focus moved by", info: "The app: moves the focus over USB between two ends that you mark, with a pause for vibrations. The camera: takes the whole series after one release, much faster. It focuses first, at its focus point, and goes from there towards infinity. It cannot be stopped from the Mac, and flash does not fire.") {
+            Row(label: "Focus moved by", info: "The app: moves the focus over USB between two ends that you mark, with a pause for vibrations. The camera: takes the whole series after one release, much faster. It focuses first, at its focus point, and goes from there toward infinity. It cannot be stopped from the Mac, and flash does not fire.") {
                 Picker("Focus moved by", selection: $model.plan.stacksInCamera) {
                     Text("App").tag(false)
                     Text("Camera").tag(true)
@@ -665,7 +665,7 @@ struct CameraStackControls: View {
         SwitchRow("Merge for full sharpness", info: "Merges the photos on the Mac to one picture that is sharp everywhere.", isOn: $model.plan.mergesFocus)
         MovieSwitch(isOn: $model.plan.focusMovie, kind: .focus)
         if let problem = model.cameraStackProblem { WarningNote(problem) }
-        TipNote("Put the focus point on the nearest part, for example with a click in the picture. The camera focuses there and goes on towards infinity. Canon recommends f/5.6 to f/11 and a tripod.")
+        TipNote("Put the focus point on the nearest part, for example with a click in the picture. The camera focuses there and goes on toward infinity. Canon recommends f/5.6 to f/11 and a tripod.")
     }
 }
 
@@ -698,7 +698,7 @@ struct SpotControls: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        SwitchRow("Spot meter", info: "Reads one place of the picture: percent of the signal, stops from middle grey, and for HDR the brightness in cd/m² (nits). Click in the picture to move it. For skin it also says how far the color is from the skin line of the vectorscope.",
+        SwitchRow("Spot meter", info: "Reads one place of the picture: percent of the signal, stops from middle gray, and for HDR the brightness in cd/m² (nits). Click in the picture to move it. For skin it also says how far the color is from the skin line of the vectorscope.",
                   isOn: Binding(get: { model.spot != nil }, set: { model.spot = $0 ? CGPoint(x: 0.5, y: 0.5) : nil }))
         if let reading = model.spotReading {
             VStack(alignment: .leading, spacing: 3) {

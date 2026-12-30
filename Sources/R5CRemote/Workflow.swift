@@ -298,7 +298,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
             case .film: "Expose once, and keep it for the whole roll."
             case .interview: "Click the cheek on the side of the main light, not a shiny spot. The light zebra shows everything as bright as this skin should be."
             case .slowMotion: "Short exposures need a lot of light: at 100 frames per second two stops more than at 25."
-            default: "The spot meter reads any place in percent and in stops from middle grey."
+            default: "The spot meter reads any place in percent and in stops from middle gray."
             }
         case .look: "A LUT shows log the way it will be graded. It never changes the recording."
         case .sound:

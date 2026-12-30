@@ -29,7 +29,7 @@ public struct SeriesAdvice: Equatable, Sendable {
             if mode == .shutterPriority { tips.append("In Tv the camera changes the aperture between the photos, so the depth of field changes too. Av or M keep it.") }
             if mode == .program { tips.append("In P the camera may change the aperture between the photos. Av or M keep the depth of field.") }
         case .focusBracket:
-            guard capabilities.contains(.focusDrive) else { return SeriesAdvice(blocker: "The camera does not offer focus moves over USB. If it lists Focus Bracketing in the Camera tool, it can take the series by itself.", tips: []) }
+            guard capabilities.contains(.focusDrive) else { return SeriesAdvice(blocker: "The camera does not offer focus moves over USB. If Focus moved by is shown above, choose Camera, and it takes the series by itself.", tips: []) }
             if isBulb { tips.append("In BULB each photo would only be exposed for a moment. Choose M for a focus bracket.") } else if mode != .manual || isAutoISO {
                 tips.append("The camera measures every photo again, so the brightness can change slightly from photo to photo. M with a fixed ISO keeps it the same.")
             }

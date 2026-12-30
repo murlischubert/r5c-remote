@@ -47,7 +47,7 @@ final class SecondCopies {
         var errorDescription: String? {
             switch self {
             case .card: "This is the card of a camera, and the app never writes to one. Choose another disk."
-            case .inside: "This is the folder where the photos are saved, or it is inside of it. Choose another one for the second copies, best on another disk."
+            case .inside: "This is the folder where the photos are saved, or it is inside of it. Choose another one for the second copies, preferably on another disk."
             case .protected: "Nothing can be saved in this folder, because it is protected. Choose another one."
             }
         }

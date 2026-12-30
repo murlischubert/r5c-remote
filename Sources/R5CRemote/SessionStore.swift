@@ -138,7 +138,14 @@ final class SessionStore {
     }
     var copiesPhotos: Bool { didSet { defaults.set(copiesPhotos, forKey: "copiesPhotos") } }
     /// Shows every new photo in the viewer as soon as it has been copied.
-    var showsNewPhotos: Bool { didSet { defaults.set(showsNewPhotos, forKey: "showsNewPhotos") } }
+    var showsNewPhotos: Bool {
+        get { newPhotosChoice ?? opensPhotosForJob }
+        set { newPhotosChoice = newValue }
+    }
+    /// What somebody has chosen, for every job. Until then, the job decides.
+    private var newPhotosChoice: Bool? { didSet { defaults.set(newPhotosChoice, forKey: "showsNewPhotos") } }
+    /// The job is about seeing every photo large, seconds after the release.
+    var opensPhotosForJob = false
     var codec: MovieRecorder.Codec { didSet { defaults.set(codec.rawValue, forKey: "codec") } }
     /// What new photos are called.
     var naming = FileNaming() { didSet { if naming != oldValue { defaults.set(try? JSONEncoder().encode(naming), forKey: "naming") } } }
@@ -180,7 +187,7 @@ final class SessionStore {
         folder = defaults.string(forKey: "folder").map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? URL.picturesDirectory.appending(path: "R5C Remote", directoryHint: .isDirectory)
         copiesPhotos = defaults.object(forKey: "copiesPhotos") as? Bool ?? true
-        showsNewPhotos = defaults.bool(forKey: "showsNewPhotos")
+        newPhotosChoice = defaults.object(forKey: "showsNewPhotos") as? Bool
         codec = defaults.string(forKey: "codec").flatMap(MovieRecorder.Codec.init) ?? .hevc
         mergesToJPEG = defaults.bool(forKey: "mergesToJPEG")
         naming = defaults.data(forKey: "naming").flatMap { try? JSONDecoder().decode(FileNaming.self, from: $0) } ?? FileNaming()

@@ -37,6 +37,7 @@ extension AppModel {
         }
         workflow = new
         store(new, "workflow")
+        session.opensPhotosForJob = new == .studio
         showsHome = false
         // The same job again goes on where it was left.
         if new != old {

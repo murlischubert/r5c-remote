@@ -105,7 +105,7 @@ struct SpotReading: Equatable {
     var skin: String? {
         guard let deviation = skinDeviation, abs(deviation) < 14 else { return nil }
         let degrees = Int(deviation.rounded())
-        return abs(degrees) <= 3 ? "On the skin line" : "\(abs(degrees))° from the skin line, towards \(degrees > 0 ? "yellow" : "red")"
+        return abs(degrees) <= 3 ? "On the skin line" : "\(abs(degrees))° from the skin line, toward \(degrees > 0 ? "yellow" : "red")"
     }
 }
 
@@ -174,7 +174,7 @@ private struct ScopesHeader: View {
             }
             Picker("Scale", selection: Binding(get: { scale }, set: { model.scopeSettings.scale = $0 })) { ForEach(ScopeScale.allCases.filter { $0.fits(model.waveformCurve) }) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
-                .help("Scale of the waveform: percent of the signal, code values of 10 bits, cd/m² for HDR signals, or stops from middle grey")
+                .help("Scale of the waveform: percent of the signal, code values of 10 bits, cd/m² for HDR signals, or stops from middle gray")
             Picker("Waveform", selection: $model.waveformMode) { ForEach(WaveformMode.allCases) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
         }
@@ -190,7 +190,7 @@ private struct PeakText: View {
         if let peak = model.scopes?.peakLevel {
             let curve = model.waveformCurve
             let text = curve.nits(ofLevel: peak).map { "Peak \(Int($0.rounded())) nits" } ?? (peak > 0.985 ? "Peak clipped" : curve.stops(ofLevel: peak).map { String(format: "Peak %+.1f stops", $0) })
-            if let text { Text(text).font(Theme.value).foregroundStyle(peak > 0.985 ? Theme.accent : Theme.dim).help("The brightest part of the picture, without single pixels, measured from middle grey") }
+            if let text { Text(text).font(Theme.value).foregroundStyle(peak > 0.985 ? Theme.accent : Theme.dim).help("The brightest part of the picture, without single pixels, measured from middle gray") }
         }
     }
 }
@@ -321,7 +321,7 @@ private struct WaveformScope: View {
             }
             // The levels that matter for the exposure get their own lines, because log and HDR put them where nobody expects them.
             if curve.needsViewingLUT {
-                for (name, light) in [("18% grey", 0.18), (curve.isHDR ? "White 203 nits" : "90% white", curve.isHDR ? 1 : 0.9)] {
+                for (name, light) in [("18% gray", 0.18), (curve.isHDR ? "White 203 nits" : "90% white", curve.isHDR ? 1 : 0.9)] {
                     let y = y(curve.level(ofLight: light))
                     context.stroke(line(y), with: .color(Theme.accent.opacity(0.75)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     context.draw(Text(name).font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.accent), at: CGPoint(x: area.maxX - 3, y: y - 6), anchor: .trailing)
@@ -457,6 +457,6 @@ private struct HistogramScope: View {
             }
             context.stroke(outline(channels[0]), with: .color(.white.opacity(0.75)), lineWidth: 1)
         }
-        .accessibilityElement().accessibilityLabel("Histogram, in stops from middle grey")
+        .accessibilityElement().accessibilityLabel("Histogram, in stops from middle gray")
     }
 }

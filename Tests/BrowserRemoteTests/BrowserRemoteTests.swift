@@ -311,8 +311,8 @@ private final class DyingTransport: RemoteTransport {
 
 @Test func reportKeepsWhatMatters() {
     let log = ConnectionLog()
-    log.begin("First attempt", hiding: ["Nora Müller"])
-    log.add(path: "/", status: 401, headers: ["WWW-Authenticate": "Digest realm=\"Canon\"", "X-Other": "1"], duration: .zero, body: Data("<html>Login for Nora%20M%C3%BCller</html>".utf8))
+    log.begin("First attempt", hiding: ["Anna Müller"])
+    log.add(path: "/", status: 401, headers: ["WWW-Authenticate": "Digest realm=\"Canon\"", "X-Other": "1"], duration: .zero, body: Data("<html>Login for Anna%20M%C3%BCller</html>".utf8))
     for number in 0..<1000 { log.add(path: "/api/cam/getcurprop?seq=\(number + 1)", status: 200, headers: [:], duration: .zero, body: Data(#"{"res":"ok"}"#.utf8)) }
     log.add(path: "/api/cam/setprop?gcv=800", status: 200, headers: [:], duration: .zero, body: Data())
     log.begin("Second attempt", hiding: [])

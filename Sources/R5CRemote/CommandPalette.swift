@@ -14,6 +14,12 @@ struct PaletteItem: Identifiable {
     let run: @MainActor () -> Void
     var id: String { place + title }
 
+    /// What fits best comes first, and the order of the list decides between equals.
+    static func matches(_ query: String, in items: [PaletteItem]) -> [PaletteItem] {
+        let ranked = items.enumerated().compactMap { index, item in item.rank(query).map { (item, $0, index) } }
+        return ranked.sorted { ($0.1, $0.2) < ($1.1, $1.2) }.map(\.0)
+    }
+
     /// How well it fits what was typed, `nil` if it does not. Lower is better.
     func rank(_ query: String) -> Int? {
         let query = query.lowercased().trimmingCharacters(in: .whitespaces), name = title.lowercased()
@@ -36,8 +42,7 @@ struct CommandPalette: View {
     @FocusState private var isTyping: Bool
 
     private var items: [PaletteItem] {
-        let ranked = model.paletteItems(openWindow: { openWindow(id: $0) }).enumerated().compactMap { index, item in item.rank(query).map { (item, $0, index) } }
-        return Array(ranked.sorted { ($0.1, $0.2) < ($1.1, $1.2) }.map(\.0).prefix(query.isEmpty ? 12 : 40))
+        Array(PaletteItem.matches(query, in: model.paletteItems(openWindow: { openWindow(id: $0) })).prefix(query.isEmpty ? 12 : 40))
     }
 
     var body: some View {
@@ -133,7 +138,7 @@ extension AppModel {
             PaletteItem(title: isRecording ? "Stop Clip in Camera" : "Record Clip in Camera", place: "Camera", symbol: "record.circle", shortcut: "⌘R", words: "rec video movie", isEnabled: has(.movieRecording) && canToggleClip) { [weak self] in self?.toggleRecording() },
             PaletteItem(title: isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac", place: "Camera", symbol: "macbook", shortcut: "⌥⌘R", words: "movie live view hdmi prores", isEnabled: isLive) { [weak self] in self?.toggleMacRecording() },
             PaletteItem(title: "Start Exposure Bracket", place: "Series", symbol: "plusminus", shortcut: "⇧⌘E", words: "hdr", isEnabled: canShoot) { [weak self] in self?.startBracket() },
-            PaletteItem(title: "Start Focus Bracket", place: "Series", symbol: "square.stack.3d.down.right", shortcut: "⇧⌘F", words: "stack macro", isEnabled: canShoot && has(.focusDrive)) { [weak self] in self?.startFocusStack() },
+            PaletteItem(title: "Start Focus Bracket", place: "Series", symbol: "square.stack.3d.down.right", shortcut: "⇧⌘F", words: "stack macro", isEnabled: canShoot && (has(.focusDrive) || stacksInCamera)) { [weak self] in self?.startFocusStack() },
             PaletteItem(title: "Start Interval Series", place: "Series", symbol: "timelapse", shortcut: "⌥⌘I", words: "time-lapse star trails", isEnabled: canShoot) { [weak self] in self?.startInterval() },
             PaletteItem(title: "Start Long Exposure", place: "Series", symbol: "moon.stars", words: "bulb night", isEnabled: canShoot && longExposure != nil) { [weak self] in self?.startLongExposure() },
             PaletteItem(title: "Zebra", place: "Monitor", symbol: Aid.zebra.symbol, shortcut: "⌥⌘Z", words: "clipping highlights overexposed") { [weak self] in self?.options.zebra.toggle() },

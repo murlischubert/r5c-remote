@@ -82,11 +82,11 @@ struct FilmPanel: View {
             slider("Soft shadows", \.softShadows, in: 0...100, "Lets dark places run out gently, from 0 to 100. This also hides grain in thin shadows.")
         }
         if recipe.kind != .blackAndWhite {
-            ToolSection(title: "Color", info: "The film's data sheet already makes a neutral grey neutral in daylight. These settings are for the light of the scene and your taste.") {
-                Row(label: "Balance", info: "Film: only the data sheet, so a sunset stays warm. Auto: the average of the picture becomes grey. Mixed: half way between them.") {
+            ToolSection(title: "Color", info: "The film's data sheet already makes a neutral gray neutral in daylight. These settings are for the light of the scene and your taste.") {
+                Row(label: "Balance", info: "Film: only the data sheet, so a sunset stays warm. Auto: the average of the picture becomes gray. Mixed: halfway between them.") {
                     Picker("Balance", selection: choice(\.balance)) { ForEach(FilmBalance.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().controlSize(.mini).fixedSize()
                 }
-                Button(film.pick == .neutral ? "Click a Grey Place…" : "Pick Neutral Grey") { film.pick = film.pick == .neutral ? nil : .neutral }.buttonStyle(FlatButtonStyle(prominent: film.pick == .neutral)).disabled(!canPick)
+                Button(film.pick == .neutral ? "Click a Gray Place…" : "Pick Neutral Gray") { film.pick = film.pick == .neutral ? nil : .neutral }.buttonStyle(FlatButtonStyle(prominent: film.pick == .neutral)).disabled(!canPick)
                 slider("Temperature", \.temperature, "Blue to the left, yellow to the right.")
                 slider("Tint", \.tint, "Green to the left, magenta to the right.")
                 slider("Saturation", \.saturation, "Minus 100 is without color.")

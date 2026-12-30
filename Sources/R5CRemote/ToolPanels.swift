@@ -201,7 +201,7 @@ private struct ExposurePanel: View {
             SwitchRow("Show zebra", info: "Stripes over everything brighter than the threshold, measured on the signal before any LUT.", isOn: $model.options.zebra)
             SliderRow(label: "Threshold", value: $model.options.zebraThreshold, range: 50...100, standard: 95, info: "Signal level from which the zebra shows, in percent of the signal from black (0%) to white (100%). 95% warns just before white clips; around 70% marks bright skin.") { "\(Int($0))%" }
             SwitchRow("Second zebra for skin", info: "Light stripes over everything within 5% of a level, leaning to the other side. The R5 C has the same second zebra.", isOn: $model.options.zebraBand)
-            SliderRow(label: "Level", value: $model.options.zebraBandLevel, range: 20...95, standard: model.skinLevel, info: "In percent of the signal. Bright skin is about one stop above middle grey: near 60% in Rec.709 and 43% in Canon Log 3. Double-click the label for the level that fits your gamma.") { "\(Int($0))%" }
+            SliderRow(label: "Level", value: $model.options.zebraBandLevel, range: 20...95, standard: model.skinLevel, info: "In percent of the signal. Bright skin is about one stop above middle gray: near 60% in Rec.709 and 43% in Canon Log 3. Double-click the label for the level that fits your gamma.") { "\(Int($0))%" }
                 .disabled(!model.options.zebraBand)
         }
         ToolSection(title: "Focus Peaking") {
@@ -216,7 +216,7 @@ private struct ExposurePanel: View {
                 Text("Levels").tag(false)
                 Text("Stops").tag(true)
             }
-            .pickerStyle(.segmented).labelsHidden().controlSize(.small).help("Levels: a few important ones. Stops: one color for each stop from middle grey.")
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).help("Levels: a few important ones. Stops: one color for each stop from middle gray.")
             FalseColorLegend(options: model.shownOptions)
         }
     }
@@ -242,11 +242,11 @@ struct SignalControls: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        Row(label: "Signal", info: "Gamma and color space of the incoming picture. Log and HDR put middle grey at other levels: 33% in Canon Log 3, 38% in PQ and HLG, 41% in Rec.709. False color, zebra, spot meter and scopes follow this.") {
+        Row(label: "Signal", info: "Gamma and color space of the incoming picture. Log and HDR put middle gray at other levels: 33% in Canon Log 3, 38% in PQ and HLG, 41% in Rec.709. False color, zebra, spot meter and scopes follow this.") {
             Picker("Signal", selection: Binding(get: { ShootProject.Picture(curve: model.options.curve, space: model.options.space) }, set: { model.choose(signal: $0) })) { ForEach(ShootProject.pictures) { Text($0.signalName).tag($0) } }
                 .labelsHidden().controlSize(.small).frame(maxWidth: 190, alignment: .trailing)
         }
-        Row(label: "Levels", info: "Video signals often use 16 for black and 235 for white. If black looks grey and the waveform never gets below about 6%, choose 16–235, and the app stretches the levels before it measures.") {
+        Row(label: "Levels", info: "Video signals often use 16 for black and 235 for white. If black looks gray and the waveform never gets below about 6%, choose 16–235, and the app stretches the levels before it measures.") {
             Picker("Levels", selection: $model.options.expandsRange) {
                 Text("0–255").tag(false)
                 Text("16–235").tag(true)
@@ -267,7 +267,7 @@ private struct LookPanel: View {
             LUTList(model: model)
             SliderRow(label: "Strength", value: $model.options.lutStrength, range: 0...1, standard: 1, info: "Mixes the picture with and without the LUT, in percent: 100% is the full LUT.") { "\(Int(($0 * 100).rounded()))%" }
                 .disabled(model.activeLUT == nil)
-            Note("The LUT only changes the picture on this screen, never a recording. Zebra, false color and waveform measure the signal without it. The vectorscope shows the colors with it; its menu can change that.")
+            Note("The LUT only changes the picture on your screens, never a recording. Zebra, false color and waveform measure the signal without it. The vectorscope shows the colors with it; its menu can change that.")
         }
         ToolSection(title: "Reference Still") { ReferenceControls(model: model) }
         ToolSection(title: "Overlay") { OverlayControls(model: model) }
@@ -399,11 +399,11 @@ private struct SessionPanel: View {
         ToolSection(title: "Photos") {
             SwitchRow("Copy new photos to this Mac", info: "Copies every new photo unchanged into the folder of the day, RAW files included. The original always stays on the card.", isOn: $session.copiesPhotos)
             FileNamingControls(session: session).disabled(!session.copiesPhotos)
-            SwitchRow("Show new photos in the viewer", info: "Opens every photo in the viewer as soon as it has arrived, with all aids and scopes. Back to the live picture with ⌘L.", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)
+            SwitchRow("Show new photos in the viewer", info: "Opens every photo in the viewer as soon as it has arrived, with all aids and scopes. In Studio & Portrait it is on from the start. Back to the live picture with ⌘L.", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)
             SwitchRow("Ask before deleting a single photo", info: "For several photos the app always asks. Everything goes to the Trash and comes back with ⌘Z.", isOn: Binding(get: { !model.deletesWithoutAsking }, set: { model.deletesWithoutAsking = !$0 }))
             Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
-        ToolSection(title: "Second Copy", info: "A backup while you shoot: every photo that arrives, every still and every recording is copied to a second folder too, into the same folders of the day. Merged pictures and movies are not, because they can be made again. The app never changes or deletes these copies, also when you delete the photo here. If the drive is missing, the photos wait for it, also over a restart.") { SecondCopyControls(model: model) }
+        ToolSection(title: "Second Copy", info: "A backup while you shoot: every photo that arrives, every still and every recording is copied to a second folder too, into the same folders of the day. Merged pictures, movies and positives are not, and neither are stars, turns, series and film recipes. The app never changes or deletes these copies, also when you delete the photo here. If the drive is missing, the photos wait for it, also over a restart.") { SecondCopyControls(model: model) }
         ToolSection(title: "Recording on This Mac") {
             Row(label: "Format", info: "Format of recordings on this Mac. HEVC makes small files. ProRes 422 LT is easier to edit, but takes about ten times the space.") {
                 Picker("Format", selection: $session.codec) { ForEach(MovieRecorder.Codec.allCases) { Text($0.rawValue).tag($0) } }

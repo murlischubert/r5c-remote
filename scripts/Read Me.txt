@@ -6,7 +6,8 @@ INSTALL
 2. macOS says that it cannot check the app, because it is not
    registered with Apple. Close the message.
 3. Open System Settings > Privacy & Security, scroll down and click
-   "Open Anyway" next to R5C Remote. You only need to do this once.
+   "Open Anyway" next to R5C Remote. You only need to do this once
+   per version.
 
 If macOS says that the app is damaged, or there is no "Open Anyway",
 open Terminal and type this line, with the quotes:
@@ -16,7 +17,8 @@ open Terminal and type this line, with the quotes:
 It removes the mark that macOS puts on every download, so macOS no
 longer checks the app. Only do this with the app from the release page.
 
-No camera at hand? Choose the simulator on the start screen.
+No camera at hand? Choose a workflow for PHOTO or VIDEO (Cinema), and
+then Simulator.
 
 BEFORE YOU CONNECT A CAMERA
 Use USB control only while the camera's switch is on PHOTO. In VIDEO (Cinema)
@@ -25,9 +27,10 @@ mode it can freeze the R5 C until you remove the battery.
 No Canon software is needed. Quit EOS Utility and EOS Webcam Utility
 before you connect: the camera talks to one program at a time.
 
-This is an early version. The functions in PHOTO over USB work with a
-real EOS R5 C. Control in VIDEO (Cinema), the HDMI picture and capture
-cards have only been tested with the built-in simulator so far.
+This is an early version. The functions in PHOTO over USB worked with a
+real EOS R5 C and the camera driver before version 0.9.0. The new driver,
+its focus functions, control in VIDEO (Cinema), the HDMI picture and
+capture cards have only been tested without a camera so far.
 
 To hear about new versions, choose R5C Remote > Check for Updates
 Automatically. The app asks GitHub only then, once a day, or when you

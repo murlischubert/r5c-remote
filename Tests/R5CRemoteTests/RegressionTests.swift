@@ -150,8 +150,9 @@ struct RegressionTests {
         model.set(try #require(model.setting(.iso)), to: "800")
         try await Task.sleep(for: .milliseconds(400))
         model.set(try #require(model.setting(.iso)), to: "1600")
-        try await Task.sleep(for: .milliseconds(3500))
-        #expect(model.errorText == nil && model.refused.isEmpty && model.setting(.iso)?.value == "1600" && model.status == "ISO: 1600")
+        // The first change is looked at before the second one, so its verdict would be here by then.
+        try await eventually("confirmed", within: .seconds(20)) { model.status == "ISO: 1600" }
+        #expect(model.errorText == nil && model.refused.isEmpty && model.setting(.iso)?.value == "1600")
     }
 
     /// The Mac may sleep again when the last merge is done.

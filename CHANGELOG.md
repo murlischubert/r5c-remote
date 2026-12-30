@@ -9,7 +9,7 @@ Focus. A new camera driver, and with it a live view that works like the screen o
 - **Subject to detect and eye detection** can be set on the Mac, next to the picture
 - **Shutter mode:** the app shows and sets mechanical, first curtain or electronic, and suggests what suits flash, macro, film and night
 - **Focus bracket by the camera:** one release, and the camera takes the whole series by itself, much faster than over USB. The app keeps the photos together and merges them. If focus bracketing is switched on in the menus of the camera, the photos of each release stay together too
-- **New camera driver:** the development version of libgphoto2 of 2026-12-30, with more than 500 changes since the last release. Photos of the EOS R5 Mark II now reach the Mac, photos without autofocus are taken by the driver itself, and the screen of the camera comes back after live view
+- **New camera driver:** the development version of libgphoto2 of 2026-12-30, with more than 500 changes since the last release. Photos of the EOS R5 Mark II should now reach the Mac, photos without autofocus are taken by the driver itself, and the screen of the camera comes back after live view
 - **Cameras:** the list says for every model what to expect from the new driver. EOS R5 Mark II, R6 Mark II, M50 Mark II and others now have the names on their bodies
 - **Second copy:** every new photo, still and recording also goes to a folder on another disk, is read back and compared. If the drive is missing, the photos wait, also over a restart
 - **File names:** client, date and running number, the same for RAW and JPEG of one photo

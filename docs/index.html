@@ -19,21 +19,37 @@
 <link rel="icon" href="img/icon.png">
 <link rel="stylesheet" href="style.css">
 <script src="jobs.js" defer></script>
+<script src="studio.js" defer></script>
+<script src="hero.js" defer></script>
 <script src="demo.js" defer></script>
+<script src="page.js" defer></script>
 <script src="copy.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap"><a class="name" href="index.html"><img src="img/icon.png" alt="">R5C Remote</a><a class="wide" href="#jobs">Workflows</a><a class="wide" href="#try">Scopes</a><a class="wide" href="#functions">All functions</a><a class="wide" href="#cameras">Cameras</a><a class="wide" href="movies.html">Movies</a><a class="wide" href="film.html">Scan film</a><a href="help/index.html">Help</a><a class="wide" href="https://github.com/murlischubert/r5c-remote">GitHub</a><a class="button main small" href="#download">Download</a></div></header>
-<main class="wrap" id="main">
-  <div class="intro">
-    <h1>What are you shooting?</h1>
-    <div class="answer">
-      <p>Tell R5C Remote the job, and your Mac becomes the right control room for it: the steps in order, the settings that work, and one button for the picture. Made for the Canon EOS R5 C, for photographers and filmmakers. Free, and without any Canon software.</p>
-      <div><div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
-      <p class="facts">Version 0.9.0 for Apple silicon, macOS 26 or later. Also as a <a href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.zip">ZIP file</a>. <a href="#download">How to open it the first time</a></p></div>
+<header class="top"><div class="wrap"><a class="name" href="index.html"><img src="img/icon.png" alt="">R5C Remote</a><a class="wide" href="#jobs">Workflows</a><a class="wide" href="#focus">Focus</a><a class="wide" href="#try">Scopes</a><a class="wide" href="#functions">All functions</a><a class="wide" href="#cameras">Cameras</a><a href="help/index.html">Help</a><a class="wide" href="https://github.com/murlischubert/r5c-remote">GitHub</a><a class="button main small" href="#download">Download</a></div></header>
+<main id="main">
+  <section class="hero" id="stage" aria-label="R5C Remote">
+    <div class="view" aria-hidden="true"><img class="still" src="img/stage.webp" width="1600" height="840" alt=""><canvas></canvas><span class="af"></span></div>
+    <div class="wrap say">
+      <h1>What are you shooting?</h1>
+      <p>Tell R5C Remote the job, and your Mac becomes the right control room for it: the steps in order, the settings that work, and one button for the picture. For the Canon EOS R5 C, without any Canon software.</p>
+      <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/releases/latest/download/R5C-Remote.dmg">Download for Mac</a><a class="button glass" href="https://github.com/murlischubert/r5c-remote">View on GitHub</a></div>
+      <p class="facts">Free. Version 0.9.0 for Apple silicon, macOS 26 or later. <a href="#download">How to open it the first time</a></p>
     </div>
-  </div>
+    <div class="wrap finder">
+      <p class="meters"><span>ISO 400</span><span>1/125</span><span>f/2</span><span data-focus>4.9 m</span></p>
+      <p class="hint" role="status">Click the picture to focus</p>
+      <ul class="strip" aria-label="Photos you have taken"></ul>
+      <button class="release" type="button" aria-label="Take a photo"></button>
+      <div class="places" role="group" aria-label="Focus on"><button type="button" data-place="skin">Large ball</button><button type="button" data-place="red">Red ball</button><button type="button" data-place="blue">Blue ball</button><button type="button" data-place="chart">Color chart</button></div>
+    </div>
+  </section>
+
+  <div class="wrap">
+  <section class="part first" id="workflows">
+    <div class="lead"><h2>Fifteen answers.</h2><p>Nine for PHOTO, four for VIDEO (Cinema), two for both. Each has its own steps, its own settings and one button. Everything else stays out of the way.</p></div>
+  </section>
 
   <section class="bench" id="jobs" aria-label="Workflows">
     <nav class="list" aria-label="Choose a workflow">
@@ -62,45 +78,45 @@
     </nav>
     <div class="panels">
       <article class="job photo" id="studio">
-        <img class="shot" src="img/wf-studio.webp" width="2400" height="1500" alt="The guide with suggestions for flash next to the live view, and one value that could be better.">
+        <img class="shot" src="img/wf-studio.webp" width="2400" height="1500" alt="The step Frame of the guide: a 4:5 frame over the live view, and the spot meter on a skin tone.">
         <div class="about">
           <div><p class="kicker">Studio &amp; Portrait <span class="dial">M</span></p><h3>Every photo large on the Mac</h3><p>Say whether you light with flash, lamps or a window, and the suggestions follow: sync speed, ISO, white balance, each with its reason. Click the eye in the live view, and the camera focuses there. Lay the layout of the art director over the picture, shoot, give stars, and deliver the best as originals or JPEG.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Frame</li><li>Focus</li><li>Shoot</li><li>Choose</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable</p><span class="mark ready">Tested with an R5 C, except the guide and what is new for the focus</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Frame</li><li>Focus</li><li>Shoot</li><li>Choose</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable</p><span class="mark ready">Photos, settings and live view tested with an R5 C. Guide, overlay, focus by a click and delivery: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="action">
         <img class="shot" src="img/wf-action.webp" width="2400" height="1500" loading="lazy" alt="A burst running, with the number of photos in the button and the series in the filmstrip.">
         <div class="about">
           <div><p class="kicker">Action <span class="dial">Tv</span></p><h3>Hold. Let go. Pick.</h3><p>Tell the camera to look for people, animals or vehicles. Then up to 12 photos per second while you hold the release. The burst arrives as one series, so choosing the best one is a matter of arrow keys and stars.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Shoot</li><li>Choose</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, fast card</p><span class="mark ready">Tested with an R5 C, except the guide and what is new for the focus</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Shoot</li><li>Choose</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, fast card</p><span class="mark ready">Bursts tested with an R5 C. Guide, subject detection and delivery: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="macro">
         <img class="shot" src="img/wf-macro.webp" width="2400" height="1500" loading="lazy" alt="Both ends of the focus range marked, with the number of photos the app suggests.">
         <div class="about">
           <div><p class="kicker">Macro &amp; Product <span class="dial">M</span></p><h3>Sharp from front to back</h3><p>Mark the nearest and the farthest point. From scale, depth and aperture the app works out how many photos the stack needs, moves the focus, shoots and merges. Or let the camera take the whole stack by itself, after one release. The best aperture follows the scale, because close up a lens blurs sooner.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Plan the stack</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod, AF lens</p><span class="mark ready">Tested with an R5 C, except the guide and what is new for the focus</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Plan the stack</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod, AF lens</p><span class="mark ready">Focus brackets and merging tested with an R5 C. Guide, planner, delivery and the stack by the camera: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="hdr">
         <img class="shot" src="img/wf-hdr.webp" width="2400" height="1500" loading="lazy" alt="An exposure bracket on its scale of stops, with zebra on the parts that are too bright.">
         <div class="about">
           <div><p class="kicker">Rooms &amp; Landscapes <span class="dial">M</span></p><h3>The window and the darkest corner</h3><p>Three to fifteen exposures, taken and merged without touching the tripod. The app reads the live view and says when something is clipped, and which shutter speed fits better. Natural, without halos, and as 32-bit light for those who grade it themselves.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Focus</li><li>Choose the bracket</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod</p><span class="mark ready">Its functions are tested with an R5 C, the guide is new</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Focus</li><li>Choose the bracket</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod</p><span class="mark ready">Brackets and HDR tested with an R5 C. Guide, exposure advice and delivery: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="night">
         <img class="shot" src="img/wf-night.webp" width="2400" height="1500" loading="lazy" alt="Stars, star trails or water and light, with the exposure the app has worked out.">
         <div class="about">
           <div><p class="kicker">Night &amp; Long Exposure <span class="dial">M or BULB</span></p><h3>The sky, worked out</h3><p>Stars as points: enter the focal length, and the app finds the longest exposure for the pixels of the R5 C. Star trails: say how long, and it counts the photos and draws the lines. Water: choose your dark filter, and the exposure follows.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Choose the subject</li><li>Camera settings</li><li>Focus</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod</p><span class="mark ready">Its functions are tested with an R5 C, the guide is new</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Choose the subject</li><li>Camera settings</li><li>Focus</li><li>Shoot</li><li>Deliver</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod</p><span class="mark ready">Long exposures and star trails tested with an R5 C. Guide, planner and delivery: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="timelapse">
-        <img class="shot" src="img/wf-timelapse.webp" width="2400" height="1500" loading="lazy" alt="A plan for a movie of ten seconds from an event of thirty minutes: 250 photos, one every 7.2 seconds.">
+        <img class="shot" src="img/wf-timelapse.webp" width="2400" height="1500" loading="lazy" alt="A plan for a movie of ten seconds from an event of 45 minutes: 250 photos, one every 10.5 seconds.">
         <div class="about">
           <div><p class="kicker">Time-Lapse <span class="dial">M</span></p><h3>From the event to the movie</h3><p>Say how long the event lasts and how long the movie should be. Photos, interval and speed follow by themselves. At sunset the app follows the light, a third of a stop at a time, and the movie evens out the steps.</p></div>
-          <div><ol class="walk"><li>Connect</li><li>Plan the movie</li><li>Camera settings</li><li>Focus</li><li>Shoot</li><li>Make the movie</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod, mains power</p><span class="mark ready">Its functions are tested with an R5 C, the guide is new</span></div>
+          <div><ol class="walk"><li>Connect</li><li>Plan the movie</li><li>Camera settings</li><li>Focus</li><li>Shoot</li><li>Make the movie</li></ol><p class="needs"><span>You need</span> USB-C cable, tripod, mains power</p><span class="mark ready">Interval series and movies tested with an R5 C. Guide, planner, following the light and even light: simulator only</span></div>
         </div>
       </article>
       <article class="job photo" id="stopmotion">
@@ -120,7 +136,7 @@
       <article class="job photo" id="livemovie">
         <img class="shot" src="img/wf-livemovie.webp" width="2400" height="1500" loading="lazy" alt="The live view with scopes, ready to be recorded on the Mac.">
         <div class="about">
-          <div><p class="kicker">Record the Live View <span class="dial">M</span></p><h3>Film in PHOTO, too</h3><p>The R5 C takes no movies in PHOTO. The app does: it records the live view on your Mac while you keep shooting, now with the sound of a microphone. <a href="movies.html">All about movies in PHOTO</a></p></div>
+          <div><p class="kicker">Record the Live View <span class="dial">M</span></p><h3>Film in PHOTO, too</h3><p>The R5 C records nothing in PHOTO. The app can: it records the live view on your Mac while you keep shooting, now with the sound of a microphone. <a href="movies.html">All about movies in PHOTO</a></p></div>
           <div><ol class="walk"><li>Connect</li><li>Camera settings</li><li>Sound</li><li>Record</li></ol><p class="needs"><span>You need</span> USB-C cable</p><span class="mark ready">Tested with an R5 C, sound is new</span></div>
         </div>
       </article>
@@ -163,42 +179,77 @@
         <img class="shot" src="img/wf-review.webp" width="2400" height="1500" loading="lazy" alt="The grid with stars and series, and the guide at Choose.">
         <div class="about">
           <div><p class="kicker">Review &amp; Deliver</p><h3>When the camera is packed</h3><p>Open any folder, step through with the arrow keys, give stars, merge series, and copy the best for the client: originals with their stars, or JPEG in any size.</p></div>
-          <div><ol class="walk"><li>Open your photos</li><li>Choose</li><li>Merge</li><li>Deliver</li></ol><p class="needs"><span>You need</span> Nothing</p><span class="mark ready">Its functions are tested with an R5 C, the guide is new</span></div>
+          <div><ol class="walk"><li>Open your photos</li><li>Choose</li><li>Merge</li><li>Deliver</li></ol><p class="needs"><span>You need</span> Nothing</p><span class="mark ready">Browsing, stars and merging tested with an R5 C. Guide and delivery: simulator only</span></div>
         </div>
       </article>
       <article class="job both" id="everything">
-        <img class="shot" src="img/wf-everything.webp" width="2400" height="1500" loading="lazy" alt="The search for functions over the app with all tools.">
+        <img class="shot" src="img/wf-everything.webp" width="2400" height="1500" loading="lazy" alt="The app with all tools in one bar, camera settings, filmstrip and scopes.">
         <div class="about">
           <div><p class="kicker">All Tools</p><h3>The whole app at once</h3><p>For everybody who knows what they are doing: every tool in one bar, without a guide. Any function is also one search away, with ⌘K.</p></div>
-          <div><p class="needs"><span>You need</span> Nothing</p><span class="mark ready">Its functions are tested with an R5 C, the guide is new</span></div>
+          <div><p class="needs"><span>You need</span> Nothing</p><span class="mark sim">The <a href="#functions">list of functions</a> says what is tested</span></div>
         </div>
       </article>
     </div>
   </section>
+  <p class="under dim">“Tested with an R5 C” means: with the camera driver before version 0.9.0. The new one still has to be tried with a real camera.</p>
 
   <section class="part" id="how">
-    <div class="lead"><h2>It starts with the picture you want</h2><p>Most camera apps show everything they can do. This one asks what you want to bring home, and shows the way there.</p></div>
-    <div class="cards four">
-      <div><h3>It says what comes next</h3><p>Each step has the controls it needs and nothing else. What the app can see, it ticks off by itself.</p></div>
-      <div><h3>It gives reasons</h3><p>“Better: 1/160” comes with a sentence that says why. Set it with one click, or keep yours, and the app stops asking.</p></div>
-      <div><h3>It knows both cameras</h3><p>The switch between PHOTO and VIDEO (Cinema) makes two cameras of your R5 C. Every job is on the right side, with a guide for switching safely.</p></div>
-      <div><h3>It never locks you out</h3><p>Open the steps in any order, fetch any other tool, or work with everything at once. ⌘K finds every function.</p></div>
+    <div class="lead"><h2>It thinks along.</h2><p>Most camera apps show everything they can do. This one asks what you want to bring home, and shows the way there. Try it.</p></div>
+    <div class="tiles">
+      <div class="tile">
+        <div class="ui suggestion" data-state="open">
+          <p class="line"><span>Shutter</span><output>1/500</output></p>
+          <p class="better"><span>Better: 1/60 to 1/200</span><span><button type="button" class="quiet" data-do="keep">Keep</button><button type="button" data-do="set">Set</button></span></p>
+          <p class="reason">With flash, the mechanical shutter of the R5 C reaches 1/200 s. Shorter times leave a dark stripe, longer ones let in the light of the room.</p>
+          <p class="kept"><span class="is-set">Fits the job</span><span class="is-kept">Kept on purpose</span> <button type="button" class="quiet" data-do="again">Again</button></p>
+        </div>
+        <h3>It gives reasons</h3><p>Every suggestion says why. Take it with one click, or keep yours, and the app leaves you alone.</p>
+      </div>
+      <div class="tile">
+        <div class="ui steps-ui"><ol><li>Connect</li><li>Camera settings</li><li>Focus</li><li>Shoot</li><li>Deliver</li></ol><button type="button">Next: Shoot</button></div>
+        <h3>It says what comes next</h3><p>Each step has the controls it needs and nothing else. What the app can see, it ticks off by itself.</p>
+      </div>
+      <div class="tile">
+        <fieldset class="ui power" data-side="photo"><legend>Power switch of the camera</legend>
+          <label><input type="radio" name="side" value="photo" checked><span>PHOTO</span></label><label><input type="radio" name="side" value="off"><span>OFF</span></label><label><input type="radio" name="side" value="video"><span>VIDEO (Cinema)</span></label>
+          <p class="on-photo">Stills over a USB-C cable. Nine workflows, from the studio to the night sky.</p><p class="on-off">Review &amp; Deliver works without a camera, on the train home.</p><p class="on-video">Cinema EOS over the WFT-R10. Four workflows, with clips, timecode and cards in view.</p>
+        </fieldset>
+        <h3>It knows both cameras</h3><p>The switch makes two cameras of your R5 C. The app keeps them apart, with a guide for switching safely.</p>
+      </div>
+      <div class="tile">
+        <div class="ui search"><p class="box"><span class="field">onion skin</span></p><ul><li><span>Stop Motion</span><kbd>Workflow</kbd></li><li><span>Overlay</span><kbd>⌥⌘G</kbd></li></ul>
+          <p class="chips"><button type="button">onion skin</button><button type="button">nits</button><button type="button">export</button><button type="button">tap to focus</button></p></div>
+        <h3>It speaks your language</h3><p>⌘K finds every function, also in your own words. And with ⌘T, only the picture remains.</p>
+      </div>
     </div>
   </section>
 
   <section class="part" id="focus">
-    <div class="lead"><h2>Click where it has to be sharp</h2><p>The live view on your Mac now works like the screen of the camera: click an eye, and the camera focuses there. You see the same frames as on the camera, white, green when it is sharp, blue while it follows.</p></div>
-    <img class="shot" src="img/wf-focus.webp" width="2400" height="1500" loading="lazy" alt="The step Focus of the guide next to the live view, with a green focus frame where somebody has clicked.">
-    <div class="cards four">
-      <div><h3>It finds the subject</h3><p>People, animals or vehicles, with eye detection. Set it on the Mac, next to the picture.</p></div>
-      <div><h3>The focus stays</h3><p>In stop motion and film scans, one click sets the focus, and the photos after it keep it.</p></div>
-      <div><h3>The camera stacks</h3><p>One release, and the camera takes the whole focus series by itself. The app merges it.</p></div>
-      <div><h3>Honest about it</h3><p>All of this is new and works in the simulator. With a real R5 C, it still has to be tried. <a href="help/#focus">How it works</a></p></div>
+    <div class="split wide-shot">
+      <div><h2>Click. Sharp.</h2><p class="big">The live view on your Mac now works like the screen of the camera: click an eye, and the camera focuses there.</p>
+        <ul class="points">
+          <li><strong>Its frames, on your Mac.</strong> White where it looks, green when it is sharp, blue while it follows.</li>
+          <li><strong>People, animals, vehicles.</strong> Tell the camera what to look for, with eye detection.</li>
+          <li><strong>The camera takes the stack.</strong> One release, and it shoots the whole focus series by itself. The app merges it.</li>
+        </ul>
+        <p class="dim">New in 0.9.0, with a new camera driver. It works in the simulator and still has to be tried with a real R5 C. <a href="help/#focus">How it works</a></p></div>
+      <img class="shot" src="img/wf-focus.webp" width="2400" height="1500" loading="lazy" alt="The step Focus of the guide next to the live view, with a green focus frame where somebody has clicked.">
     </div>
   </section>
 
+  <section class="part" id="negative">
+    <div class="lead"><h2>Negative in. Picture out.</h2><p>Put film on a light table, and the live view shows it as a positive, before you press the release. 22 films have their own curves. Drag the edge.</p></div>
+    <div class="wipe">
+      <img src="img/film-positive.webp" width="1544" height="820" loading="lazy" alt="The studio set as a positive in natural colors.">
+      <img class="over" src="img/film-negative.webp" width="1544" height="820" loading="lazy" alt="The same picture as an orange color negative.">
+      <span class="edge" aria-hidden="true"></span>
+      <input type="range" min="0" max="100" value="52" aria-label="Edge between negative and positive">
+    </div>
+    <p class="under"><span class="mark built">Calculated film from the simulator, not yet tried with real film</span><a href="film.html">Scan film</a><a href="movies.html">Movies from photos</a></p>
+  </section>
+
   <section class="part" id="try">
-    <div class="lead"><h2>Pull focus. Push exposure. Watch the scopes.</h2><p>This is the studio set from the app's built-in simulator, calculated in your browser. Aperture changes depth of field, ISO brings noise, and the instruments measure what you see.</p></div>
+    <div class="lead"><h2>Push it until it clips.</h2><p>The same studio set, now with instruments. Aperture changes depth of field, ISO brings noise, and the scopes measure what you see, calculated in your browser.</p></div>
     <div id="demo">
       <img class="still" src="img/photo.webp" width="2400" height="1500" alt="The app with the simulator's studio set. The interactive version needs WebGL 2.">
       <div class="stage">
@@ -240,7 +291,7 @@
           <tr><th>Suggestions with a reason<small>Program, ISO, aperture, shutter, white balance and format for the job, compared with your camera, with the reason. Set or keep each one</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Planners<small>Time-lapse from the length of the event, exposure for stars by the NPF rule, dark filters, number of photos for a focus stack</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Exposure from the live view<small>Reads the histogram in M and names the shutter speed that uses the sensor better</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>Camera presets<small>All settings of the camera under a name, back with one click</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Camera presets<small>The settings that matter for a picture, under a name, back with one click</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Find any function<small>⌘K, and type what you want, also in your own words</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>Your layout<small>Every workflow remembers how you left it, and ⌘T leaves only the picture</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
         </tbody>
@@ -280,7 +331,7 @@
           <tr><th>HDR<small>Natural pictures without halos, 16-bit TIFF or JPEG</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>32-bit light<small>OpenEXR file for grading, compositing and lighting 3D scenes</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Focus stacking<small>Every detail from its sharpest frame, with correction of lens breathing</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Time-lapse movie<small>HEVC with 10 bits, at 24 to 60 frames per second</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Time-lapse movie<small>HEVC with 10 bits or ProRes, at 1 to 60 frames per second</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Even light<small>Takes jumps of brightness out of a movie, and leaves the sunset in</small></th><td>PHOTO</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Star trails<small>Lines of light from a whole night</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>In the background<small>On the graphics processor, with the same memory for 5 photos or 500</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
@@ -317,7 +368,7 @@
           <tr><th>Wipe against a reference<small>Drag the edge between a still and the live picture</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Safe by design<small>Originals are never changed or overwritten, and the camera's card is never touched, not even in a card reader</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
         
-          <tr><th>Deliver<small>Copies the best photos for a client: originals with their stars, or JPEG in the size you need, without place and serial numbers if you like</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Deliver<small>Copies the best photos for a client: originals with their stars, or JPEG in the size you need, on request without place and serial numbers</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
         </tbody>
       </table>
     </details>
@@ -327,7 +378,7 @@
         <tbody>
           <tr><th>Scopes<small>RGB parade, waveform, vectorscope and histogram, checked against a reference calculation</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>False color, zebra, peaking<small>Always measured on the incoming signal, never on the LUT</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Canon Log 3<small>Marks for grey card and white, and a viewing LUT built in</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Canon Log 3<small>Marks for gray card and white, and a viewing LUT built in</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>LUTs<small>3D LUTs in .cube format, with adjustable strength</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Audio meters<small>Peak levels of your capture card</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Wrong signal range<small>16–235 corrected before anything is measured</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
@@ -336,7 +387,7 @@
           <tr><th>Scales for professionals<small>Waveform in percent, 10-bit codes, nits or stops. The brightest part of the picture as a number</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Vectorscope with skin line<small>Colored trace, 2 and 4 times enlarged, shadows, middle or highlights only, with outline and marks for 75% and 100%</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Spot meter<small>Any place in percent, stops and nits, and how far skin is from its line</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>False color in stops<small>One color for each stop from middle grey, or the classic levels</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>False color in stops<small>One color for each stop from middle gray, or the classic levels</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Second zebra<small>For skin, like on the camera itself</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
         </tbody>
       </table>
@@ -346,7 +397,7 @@
         <thead><tr><th>Function</th><th>Switch</th><th>State</th></tr></thead>
         <tbody>
           <tr><th>Guides and safe areas<small>From 2.39:1 to 9:16, with thirds and center cross</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Anamorphic desqueeze<small>For all common squeeze factors</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
+          <tr><th>Anamorphic desqueeze<small>For 1.33, 1.5, 1.8 and 2×</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Mirror, turn, zoom<small>For teleprompters and cameras upside down, 1:1 for critical focus</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Clean output<small>A second window for the display of the client</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
         
@@ -360,7 +411,7 @@
           <tr><th>Record the live view in PHOTO<small>The R5 C records no movies in PHOTO. The app records its live view on this Mac, while you keep taking photos</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Movies from series<small>Time-lapse, stop motion, focus pull and exposure ramp, as HEVC or ProRes, from 1 to 60 fps</small></th><td>PHOTO</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
           <tr><th>Movies in the viewer<small>Movies open next to the photos, and a double-click plays them</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Recording on this Mac<small>HEVC or ProRes 422 LT with sound, safe against a power cut, from the live view or a capture card</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
+          <tr><th>Recording on this Mac<small>HEVC or ProRes 422 LT with sound, from the live view or a capture card. A power cut costs only the last seconds</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
           <tr><th>Clips in the camera<small>Start and stop the camera's own recording, with timecode and the state of its cards</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
           <tr><th>Cinema control<small>REC, shutter angle, ISO and base ISO, iris, Kelvin, focus and timecode over the WFT-R10</small></th><td>VIDEO (Cinema)</td><td><span class="mark built">Not yet tried</span></td></tr>
           <tr><th>Suggested settings<small>Compares the camera with common practice for the project and sets what differs</small></th><td>VIDEO (Cinema)</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
@@ -385,9 +436,9 @@
           <tr><th>Warned about Canon's tools<small>Before connecting over USB, the app names EOS Utility and EOS Webcam Utility if they are running, also the one without a window</small></th><td>PHOTO</td><td><span class="mark built">Not yet tried with Canon's programs</span></td></tr>
           <tr><th>Updates when you want them<small>Turn it on, and the app looks on GitHub once a day. A new version shows as a small note, and one click loads it, checked against GitHub's checksum. Nothing is installed by itself</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>Shortcuts and Stream Deck <span class="new">New</span><small>Seven actions for Apple's Shortcuts app: photo, main button, clip, recording, still, preset, stop</small></th><td>Both</td><td><span class="mark sim">Tested in the simulator</span></td></tr>
-          <tr><th>Private<small>No account, no analytics. The app talks to your camera, and to GitHub only when you check for updates or load one. GitHub then sees the request and your IP address, nothing about you or your camera.</small></th><td>Both</td><td></td></tr>
+          <tr><th>Private<small>No account, no analytics. The app talks to your camera, and to GitHub only when you check for updates or load one. GitHub then sees the request and your IP address, nothing else about you, and nothing about your camera.</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
           <tr><th>Explained where you need it<small>An (i) next to every setting and function says what it does, in which unit, and why it may not be available</small></th><td>Both</td><td><span class="mark ready">Tested with an R5 C</span></td></tr>
-          <tr><th>Manual built in<small>With 57 known R5 C issues and their sources</small></th><td>Both</td><td></td></tr>
+          <tr><th>Manual built in<small>With 57 known R5 C issues and their sources</small></th><td>Both</td><td><span class="mark ready">Works</span></td></tr>
         
         </tbody>
       </table>
@@ -399,16 +450,16 @@
   <section class="part" id="cameras">
     <div class="lead"><h2>Made for the R5 C. Open to its relatives.</h2><p>Only the EOS R5 C has been tested. The camera driver inside the app knows many more Canon EOS cameras, and this is what to expect from them, with every limit we know of.</p></div>
     <div class="scroll"><table class="cameras"><thead><tr><th>Camera</th><th>What to expect over USB</th><th>Limits</th><th>State</th></tr></thead><tbody>
-    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10</td><td>The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">Photo mode tested with the driver before</span></td></tr>
-    <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera</td><td>Photos only, no control of movies. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 (<a href="https://github.com/gphoto/libgphoto2/commit/fb640957">source</a>), focusing by a click (<a href="https://github.com/gphoto/libgphoto2/pull/1299">source</a>) and focus bracketing by the camera (<a href="https://github.com/gphoto/libgphoto2/pull/1341">source</a>) with the R6 Mark II, subject detection and shutter mode with the R50 (<a href="https://github.com/gphoto/libgphoto2/pull/1512">source</a>)</td><td><span class="mark built">Expected, not tried</span></td></tr>
-    <tr><th>EOS R5 Mark II</th><td>As above. New: its photos reach the Mac, so series and merging can work too</td><td>The driver now understands how this camera announces photos. Its author tried that with a real R5 Mark II (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>), but nobody has with this app</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R5 C</th><td>Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10</td><td>The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet</td><td><span class="mark ready">PHOTO tested with the driver before 0.9.0</span></td></tr>
+    <tr><th>EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera</td><td>Photos only, no recording of clips. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 (<a href="https://github.com/gphoto/libgphoto2/commit/fb640957">source</a>), focusing by a click (<a href="https://github.com/gphoto/libgphoto2/pull/1299">source</a>) and focus bracketing by the camera (<a href="https://github.com/gphoto/libgphoto2/pull/1341">source</a>) with the R6 Mark II, subject detection and shutter mode with the R50 (<a href="https://github.com/gphoto/libgphoto2/pull/1512">source</a>)</td><td><span class="mark built">Expected, not tried</span></td></tr>
+    <tr><th>EOS R5 Mark II</th><td>As above. New: its photos should reach the Mac, so series and merging can work too</td><td>The driver now understands how this camera announces photos. Its author tried that with a real R5 Mark II (<a href="https://github.com/gphoto/libgphoto2/pull/1446">source</a>), but nobody has with this app</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS R6 Mark III, R1</th><td>As above</td><td>Photos of the R6 Mark III reach a computer with the new driver when they go to its memory (<a href="https://github.com/gphoto/libgphoto2/issues/1200">report</a>). This app saves them on the card first, and whether these two cameras announce them there like the R5 Mark II is not confirmed. If not, the photo is on the card, and an error appears after 90 seconds</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS R50 V</th><td>As with the EOS R</td><td>With the driver before, the release on the camera itself was often blocked while a computer was connected (<a href="https://github.com/gphoto/libgphoto2/issues/1514">report</a>). The new driver no longer locks the dials, which may solve it</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS 5D Mark II, III, IV, 5DS, 5DS R, 6D, 6D Mark II, 7D, 7D Mark II, 1D Mark IV, 1D C, 1D X, 1D X Mark II, III</th><td>Settings, release, RAW copies, live view, exposure brackets, interval series. Bursts, BULB and focus brackets if the camera offers them over USB</td><td>No focus frames and no focusing by a click. Live view and focus moves keep the mirror up. The older the camera, the more functions can be missing</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS 40D, 50D, 60D, 70D, 77D, 80D, 90D, 100D, 200D, 250D, 450D to 850D, 1000D to 4000D, and their Rebel and Kiss versions</th><td>As with the EOS 5D</td><td>The same. Bursts and BULB can be missing on the first models with live view, such as 40D, 450D and 1000D</td><td><span class="mark built">Expected, not tried</span></td></tr>
     <tr><th>EOS-1D Mark III</th><td>Settings, release, RAW copies</td><td>No live view, so no focus brackets</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS M6 Mark II, M50 Mark II</th><td>As with the EOS 5D</td><td>According to the driver project, closer to an EOS R than to the other M models. Photos only</td><td><span class="mark built">Expected, not tried</span></td></tr>
-    <tr><th>EOS M2, M3, M5, M6, M10, M50, M100, M200</th><td>Settings, release, copies</td><td>Bursts, BULB and focus brackets can be missing. Users of the driver report errors after long series (M50: <a href="https://github.com/gphoto/libgphoto2/issues/735">1</a>, <a href="https://github.com/gphoto/libgphoto2/issues/440">2</a>) and settings that do not stick (M10: <a href="https://github.com/gphoto/libgphoto2/issues/148">3</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
+    <tr><th>EOS M2, M3, M5, M6, M10, M50, M100, M200</th><td>Settings, release, copies</td><td>Bursts, BULB and focus brackets can be missing. Users of the driver report errors after long series (M50: <a href="https://github.com/gphoto/libgphoto2/issues/735">report 735</a>, <a href="https://github.com/gphoto/libgphoto2/issues/440">report 440</a>) and settings that do not stick (M10: <a href="https://github.com/gphoto/libgphoto2/issues/148">report 148</a>)</td><td><span class="mark built">With limits, not tried</span></td></tr>
     <tr><th>EOS M, the first one</th><td>None</td><td>The driver cannot release it (<a href="https://github.com/gphoto/libgphoto2/issues/446">source</a>)</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>EOS 300D, 350D, 400D, 10D, 20D, 30D, 5D (2005), 1D Mark II</th><td>None</td><td>From the time before Canon's remote control over USB as the app needs it</td><td><span class="mark">Not usable</span></td></tr>
     <tr><th>Cinema EOS such as C50, C70, C80, C300, C400, and new models such as R6 V and R8 Mark II</th><td>None over USB</td><td>The driver does not know them, so the app says that it found no Canon EOS camera. Browser Remote of Cinema EOS cameras has not been tried</td><td><span class="mark">Not usable</span></td></tr>
@@ -419,7 +470,7 @@
     <li><strong>Only the EOS R5 C has been tested with this app.</strong> Everything else in the table comes from the source code of the camera driver <a href="https://github.com/gphoto/libgphoto2">libgphoto2</a>, in its development version of 2026-12-30 after 2.5.34, and from reports of its users.</li>
     <li>Focus frames and focusing by a click need the size of the sensor, which the camera does not tell. The app knows it for the EOS R cameras in the table. They also need the whole sensor in the live view, so they are off with another aspect ratio.</li>
     <li>The app shows what your camera offers over USB. Functions it does not offer are switched off.</li>
-    <li>USB control is for photos. Control of movies over the network is made for the EOS R5 C with the WFT-R10.</li>
+    <li>USB control is for photos. Control in VIDEO (Cinema) over the network is made for the EOS R5 C with the WFT-R10.</li>
     <li>The bar for PHOTO and VIDEO (Cinema), the guide for the switch, Cinema Setup and the marks for Canon Log 3 describe the EOS R5 C. On other cameras, choose a photo mode before you connect.</li>
     <li>The camera needs a card. Every photo is saved there first and then copied.</li>
     <li>Focus brackets need an autofocus lens with its switch on AF.</li>
@@ -432,15 +483,26 @@
     <a class="button" href="help/r5c.html">Known R5 C issues</a>
   </section>
 
+  <section class="part" id="questions">
+    <div class="lead"><h2>Before you ask.</h2><p>The questions we would have, too.</p></div>
+    <details class="group ask"><summary><h3>What works in VIDEO (Cinema) without a WFT-R10?</h3></summary><p>Everything that only needs the picture. With an HDMI capture card you get the scopes, false color, LUTs and frame guides, and you can record on the Mac. Changing settings and starting clips from the Mac needs the WFT-R10. We have not tried a capture card yet, so tell us which one you use.</p></details>
+    <details class="group ask"><summary><h3>Can I shoot in PHOTO without a cable?</h3></summary><p>No. The app talks to the camera over a USB-C data cable. A card has to be in the camera, because every photo is saved there first.</p></details>
+    <details class="group ask"><summary><h3>How good is a recording of the live view?</h3></summary><p>As good as the picture that the camera sends over USB, which is far smaller than a photo. That is fine for a making-of, for checking a scene and for a preview. For full quality, record a clip in VIDEO (Cinema).</p></details>
+    <details class="group ask"><summary><h3>Can I keep using Lightroom or Capture One?</h3></summary><p>Yes, for the photos on your Mac. They are ordinary files in ordinary folders, and stars for RAW files are written as XMP files next to them. Only the camera itself can talk to one program at a time, so quit the tethering of the other one.</p></details>
+    <details class="group ask"><summary><h3>Can the app harm my photos or my camera?</h3></summary><p>The originals stay on the card, and the app never writes to a card or deletes anything on it. On your Mac it never overwrites a photo, and deleted ones go to the Trash. The one real danger is USB control with the switch on VIDEO (Cinema), and the app asks for the switch before every connection.</p></details>
+    <details class="group ask"><summary><h3>Is there a version for Windows, iPad or Macs with Intel?</h3></summary><p>No. It needs a Mac with Apple silicon and macOS 26 or later. The app and the manual are in English, and it controls one camera at a time.</p></details>
+  </section>
+
   <section class="part" id="download">
-    <div class="lead"><h2>Get R5C Remote</h2><p>Everything is inside the app, nothing else to install, no Canon software either. Better quit EOS Utility and EOS Webcam Utility, because the camera talks to one program at a time. You need a Mac with Apple silicon and macOS 26 or later.</p></div>
+    <div class="lead"><h2>Get R5C Remote</h2><p>Everything is inside the app, nothing else to install, no Canon software either. It is best to quit EOS Utility and EOS Webcam Utility, because the camera talks to one program at a time. You need a Mac with Apple silicon and macOS 26 or later.</p></div>
     <div class="get">
       <div>
         <ol class="steps">
           <li>Open the disk image and drag R5C Remote into the Applications folder.</li>
           <li>Open the app. macOS says that it cannot check it, because the app is not registered with Apple. Close the message.</li>
           <li>Open System Settings › Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>. You only need to do this once per version.</li>
-          <li>No camera at hand? Choose any workflow and then <strong>Simulator</strong>.</li>
+          <li>No camera at hand? Choose a workflow for PHOTO or VIDEO (Cinema), and then <strong>Simulator</strong>.</li>
+          <li>Connect over USB only while the switch is on <strong>PHOTO</strong>. In VIDEO (Cinema), USB control can freeze the R5 C.</li>
         </ol>
         <p>Does macOS call the app damaged, or is there no <strong>Open Anyway</strong>? Then type this in Terminal, but only for the app from the release page. It removes the download mark, so macOS no longer checks the app. <a href="help/#damaged">More in the help</a>.</p>
 <pre><code>xattr -dr com.apple.quarantine &quot;/Applications/R5C Remote.app&quot;</code></pre>
@@ -459,11 +521,13 @@ open "dist/R5C Remote.app"</code></pre>
   </section>
 
   <section class="part" id="join">
-    <div class="lead"><h2>You have an R5 C, or another EOS?</h2><p>Photo control over USB-C works with a real camera, with bursts, brackets and merging. The new camera driver with focusing by a click, capture cards and cinema control still need testers. What helps most is a short report of what works for you, and what does not.</p></div>
+    <div class="lead"><h2>You have an R5 C, or another EOS?</h2><p>Photo control over USB-C worked with a real camera up to version 0.8, with bursts, brackets and merging. The new camera driver with focusing by a click, capture cards and cinema control still need testers. What helps most is a short report of what works for you, and what does not.</p></div>
     <div class="actions"><a class="button main" href="https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml">Report a test</a><a class="button" href="https://github.com/murlischubert/r5c-remote">Star it on GitHub</a><a class="button" href="https://github.com/murlischubert/r5c-remote/issues">Open issues</a></div>
   </section>
+</div>
 </main>
 <footer><div class="wrap">
+  <nav aria-label="All pages"><a href="#jobs">Workflows</a><a href="#focus">Focus</a><a href="#try">Scopes</a><a href="#functions">All functions</a><a href="#cameras">Cameras</a><a href="movies.html">Movies</a><a href="film.html">Scan film</a><a href="help/index.html">Help</a></nav>
   <p>Made by <a href="https://github.com/murlischubert">murlischubert</a>. Unofficial project, not affiliated with or endorsed by Canon. Canon, EOS and Cinema EOS are trademarks of Canon Inc.</p>
   <p><a href="https://github.com/murlischubert/r5c-remote/blob/main/LICENSE">MIT License</a>. The app contains libgphoto2, libusb and libltdl under the <a href="https://github.com/murlischubert/r5c-remote/blob/main/licenses/THIRD-PARTY.md">LGPL</a>. This page sets no cookies of its own and loads nothing from other servers. It is hosted by GitHub, which logs visitors' IP addresses for security.</p>
 </div></footer>

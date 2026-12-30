@@ -73,7 +73,7 @@ extension StudioCheck {
         case .hdr: [
             program(.manual, target: "M", "Only the shutter speed changes, over the whole range of the camera. Av works too, but there the bracket ends at ±3 EV."),
             iso(100...400, best: 100, target: "100", "The most range in every photo, and the dark ones get no noise."),
-            aperture(5.6...11, best: 8, target: "f/5.6 to f/11", "Sharp from the foreground to the horizon, and still sharp in the pixels."),
+            aperture(5.6...11, best: 8, target: "f/5.6 to f/11", "Sharp from the foreground to the horizon, and still sharp at 1:1."),
             balance(["Daylight", "Color Temperature", "Cloudy"], target: "fixed", "All photos of the bracket need the same color."), raw,
         ]
         case .night: night(choices, exposure: exposure, find: find, program: { program($0, or: $1, target: $2, $3) }, iso: { iso($0, best: $1, target: $2, $3) }, aperture: { aperture($0, best: $1, target: $2, $3) }, balance: { balance($0, target: $1, $2) }, extra: [raw, shutterType, staysOn])

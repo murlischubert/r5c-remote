@@ -561,7 +561,7 @@ struct FieldTests {
         model.export(model.deliverable, ExportSettings(), to: target)
         try await eventually("export") { !model.isMerging && (model.errorText != nil || model.status.hasPrefix("Copied")) }
         let names = Set(try FileManager.default.contentsOfDirectory(atPath: target.filePath))
-        #expect(model.errorText == nil && names == ["IMG_1.CR3", "IMG_2.CR3", "IMG_3.CR3"])
+        #expect(model.errorText == nil && names == ["IMG_1.CR3", "IMG_2.CR3", "IMG_3.CR3"], "\(model.errorText ?? "") \(names)")
         await model.shutdown()
     }
 

@@ -40,7 +40,7 @@ private func solid(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> PixelFrame {
         }
         // Middle grey is where the curve puts 18% of the light, in both scales.
         let grey = curve.level(ofLight: 0.18) * 100
-        #expect(FalseColorBand.stops(for: curve).first { $0.range.contains(grey) }?.label == "Middle grey" && FalseColorBand.bands(for: curve)[2].range.contains(grey))
+        #expect(FalseColorBand.stops(for: curve).first { $0.range.contains(grey) }?.label == "Middle gray" && FalseColorBand.bands(for: curve)[2].range.contains(grey))
     }
 }
 

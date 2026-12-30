@@ -1096,13 +1096,13 @@ final class AppModel {
     }
 
     /// Marks a photo and shows it in the viewer, with all aids and scopes. Movies open in their default app.
-    /// `isExplicit` is a double-click or Play, not just stepping through the photos.
-    func show(_ item: SessionItem, isExplicit: Bool = false) {
+    /// `isExplicit` is a double-click or Play, not just stepping through the photos. `isArriving` is a new photo that opens by itself.
+    func show(_ item: SessionItem, isExplicit: Bool = false, isArriving: Bool = false) {
         selection = item.shot
         guard item.url != nil else { return }
         // Its next frame would take the place of the photo again.
         flipbook?.cancel()
-        if item.kind == .movie { play(item, isExplicit: isExplicit) } else { load(item) }
+        if item.kind == .movie { play(item, isExplicit: isExplicit) } else { load(item, isArriving: isArriving) }
     }
 
     /// Plays a movie in the viewer if macOS can. Others, such as Cinema RAW Light, only open in their own app when that is asked for.
@@ -1144,7 +1144,7 @@ final class AppModel {
         player = nil
     }
 
-    private func load(_ item: SessionItem) {
+    private func load(_ item: SessionItem, isArriving: Bool = false) {
         guard let url = item.url else { return }
         stillToken += 1
         let token = stillToken, previous = loading
@@ -1156,13 +1156,13 @@ final class AppModel {
             let turns = session.items.first { $0.id == item.id }?.turns ?? item.turns
             if session.items.first(where: { $0.id == item.id })?.film != nil {
                 shownTurns = turns
-                if await !showFilm(item, turns: turns, token: token), token == stillToken { cannotDisplay(item) }
+                if await !showFilm(item, turns: turns, token: token), token == stillToken { cannotDisplay(item, isArriving: isArriving) }
                 return
             }
             let frame = await Self.load(url, maxPixelSize: viewer.zoom == .fit ? Self.previewSize : Self.fullSize, turns: turns)
             guard token == stillToken else { return }
             shownTurns = turns
-            if let frame { present(still: frame, as: .item(item.id)) } else { cannotDisplay(item) }
+            if let frame { present(still: frame, as: .item(item.id)) } else { cannotDisplay(item, isArriving: isArriving) }
         }
     }
 
@@ -1446,7 +1446,9 @@ final class AppModel {
         }
     }
 
-    private func cannotDisplay(_ item: SessionItem) {
+    private func cannotDisplay(_ item: SessionItem, isArriving: Bool = false) {
+        // Nobody has asked for this photo, and an alert after every release would stop the work.
+        if isArriving { return status = "Saved \(item.name). macOS cannot display it, so the picture before stays." }
         errorText = "macOS cannot display “\(item.name)”."
         errorTopic = nil
     }
@@ -2406,7 +2408,7 @@ final class AppModel {
                 // The first photo after turning the camera is corrected when the second one arrives.
                 updateShownPhoto()
                 // While somebody animates, the live view with its overlay has to stay.
-                if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item) }
+                if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item, isArriving: true) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
                 if case CameraError.connectionLost = error, isCurrent(camera) { report(error) }
@@ -2627,7 +2629,7 @@ final class AppModel {
             } catch is CancellationError {
                 guard token == sequenceToken else { return }
                 let count = progress?.completed ?? 0
-                status = "\(name) cancelled after \(count) frame\(count == 1 ? "" : "s")"
+                status = "\(name) canceled after \(count) frame\(count == 1 ? "" : "s")"
                 // Stopping is the usual way to end a time-lapse, but half a bracket is of no use.
                 merges = kind == .interval && count > 1
                 ended(false, true)
@@ -2837,7 +2839,7 @@ final class AppModel {
             let id = session.add(isMovie ? .movie : .merged, name: url.lastPathComponent, detail: detail, series: series, state: .onMac(url))
             status = "Saved \(targets.map(\.lastPathComponent).joined(separator: " and "))" + (unaligned > 0 ? ". \(unaligned) frame\(unaligned == 1 ? "" : "s") could not be aligned" : "")
             if shows, !isMovie, isIdle, let item = session.items.first(where: { $0.id == id }) { show(item) }
-        case .failure(is CancellationError): status = "\(recipe.title) cancelled"
+        case .failure(is CancellationError): status = "\(recipe.title) canceled"
         case .failure(let error): report(error)
         }
     }

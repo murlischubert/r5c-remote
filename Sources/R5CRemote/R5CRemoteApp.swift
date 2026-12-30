@@ -198,7 +198,7 @@ private struct ShootingItems: View {
     var body: some View {
         Group {
             Button("Start Exposure Bracket") { model.startBracket() }.keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("Start Focus Bracket") { model.startFocusStack() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive))
+            Button("Start Focus Bracket") { model.startFocusStack() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive) && !model.stacksInCamera)
             Button("Start Long Exposure") { model.startLongExposure() }.disabled(model.longExposure == nil)
             Button("Start Interval Series") { model.startInterval() }.keyboardShortcut("i", modifiers: [.command, .option])
         }

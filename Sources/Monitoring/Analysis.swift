@@ -150,7 +150,7 @@ public struct FalseColorBand: Identifiable, Sendable {
         return [
             FalseColorBand(label: "Crushed", range: 0..<crushed, rgb: (110, 0, 160)),
             FalseColorBand(label: "Near black", range: crushed..<dark, rgb: (0, 70, 220)),
-            FalseColorBand(label: "Middle grey", range: grey, rgb: (0, 180, 60)),
+            FalseColorBand(label: "Middle gray", range: grey, rgb: (0, 180, 60)),
             FalseColorBand(label: "One stop over", range: skin, rgb: (255, 140, 170)),
             FalseColorBand(label: curve == .pq ? "600 to 1000 nits" : "Near clip", range: near..<clipped, rgb: (255, 220, 0)),
             FalseColorBand(label: name, range: clipped..<101, rgb: (230, 0, 0)),
@@ -169,7 +169,7 @@ public struct FalseColorBand: Identifiable, Sendable {
             let range = percent(Double(stops) - 0.5)..<percent(Double(stops) + 0.5)
             // A band that nobody can see would only fill the legend.
             guard range.lowerBound < 98 else { break }
-            bands.append(FalseColorBand(label: stops == 0 ? "Middle grey" : stops > 0 ? "+\(stops)" : "−\(-stops)", range: range, rgb: rgb))
+            bands.append(FalseColorBand(label: stops == 0 ? "Middle gray" : stops > 0 ? "+\(stops)" : "−\(-stops)", range: range, rgb: rgb))
         }
         // What is at the upper end of the signal has no detail left.
         let last = bands.removeLast(), hasMore = last.range.upperBound < 98
