@@ -13,9 +13,9 @@ Fixes from a review of 0.8.0.
 - **Night:** your own number of photos, pause and delay stay when the camera reports something, for example its battery. Above 30 seconds in M, the app now says that BULB is needed
 - **Stop Motion:** a look at another workflow no longer ends the movie, the last frame shines through again after a restart, and the first frame of a new movie focuses. Frames are taken in single shooting, whatever drive mode is set
 - **Focus Again with the Next Photo:** for another roll of film, or after moving the camera
-- **Delivering:** one damaged file no longer stops the rest, and photos that were recorded on both cards are delivered once
+- **Delivering:** one damaged file no longer stops the rest, and photos that were recorded on both cards are delivered once, as the larger file. A protected folder is refused at once
 - **Plans:** the series settings of 0.7.0 are kept under All Tools, and no workflow inherits the plan of the one before. The speed of Slow Motion stays in Slow Motion, and the signal of a capture card stays in Monitor
-- **Review & Deliver:** arrows, stars and X work for a photo that is open in the viewer
+- **Keys:** arrows, stars and X work for a photo that is open in the viewer, and the arrow keys work in the filmstrip
 - **Movies in the viewer:** a double-click plays, and spot meter and Grab Still no longer measure the live picture behind the movie
 - **Clipped** is measured in the signal, also while the waveform shows the picture with its LUT
 - **Tall scopes** no longer push the picture and the status bar out of a small window
