@@ -25,7 +25,7 @@ Tell the app the job, and it shows the steps in order, the camera settings that 
 |---|---|---|
 | Studio & Portrait · Action · Macro & Product · Rooms & Landscapes · Night & Long Exposure · Time-Lapse · Stop Motion · Scan Film · Record the Live View | Scenes & Takes · Interview · Slow & Fast Motion · Events & Streams | Monitor · Review & Deliver · All Tools |
 
-> **Early version.** Version 0.9.0 has a new camera driver, which has not been tried with a real R5 C yet, and neither have its new functions: focusing by a click, focus frames, subject detection, shutter mode and focus bracketing by the camera. The workflows with their guides, stop motion, following the light at sunset, presets, delivering photos and the scales for HDR have been tested with the built-in simulator. Scanning film has not been tried with real film yet. The other functions in PHOTO over USB-C worked with a real R5 C and the driver before: settings, live view, bursts, brackets, merging, movies from series and the photo browser, tested on an M1 Pro and an M1 Max. The HDMI picture, capture cards and control in VIDEO (Cinema) have only been tested with the built-in simulator.
+> **Tested with a real EOS R5 C:** all functions up to version 0.9.0, in PHOTO and in VIDEO (Cinema), on Macs with M1 Pro and M1 Max. New in version 1.0 and so far tested with the built-in simulator: fast motion, interval, frame by frame, pre-recording, continuous recording, and the check of the recording mode. Nikon, Sony and Fujifilm are an experiment and have not been tried with real cameras.
 
 **No Canon software needed.** The camera driver is inside the app. It is best to quit EOS Utility and EOS Webcam Utility before you connect: the camera talks to one program at a time, and Canon's tools can block it. You have an R5 C? [Tell us what works.](https://github.com/murlischubert/r5c-remote/issues/new?template=hardware-test.yml)
 
@@ -68,10 +68,10 @@ Connect over USB only while the switch of the camera is on **PHOTO**. In VIDEO (
 | | Status |
 |---|---|
 | **Workflows** | |
-| 15 jobs with a guide, tools and main button of their own | Tested in the simulator |
-| Suggestions for program, ISO, aperture, shutter, white balance and format, compared with the camera, each with its reason, to set or to keep | Tested in the simulator |
-| Planners for time-lapse, stars (NPF rule), dark filters, focus stacks and slow motion | Tested in the simulator |
-| Camera presets, search for every function | Tested in the simulator |
+| 15 jobs with a guide, tools and main button of their own | Tested with an R5 C |
+| Suggestions for program, ISO, aperture, shutter, white balance and format, compared with the camera, each with its reason, to set or to keep | Tested with an R5 C |
+| Planners for time-lapse, stars (NPF rule), dark filters, focus stacks and slow motion | Tested with an R5 C |
+| Camera presets, search for every function | Tested with an R5 C |
 | **Shoot** (switch on PHOTO) | |
 | Settings, release, copying RAW and JPEG over USB-C | Tested with an R5 C |
 | Locked settings in Av, Tv, P, BULB and A+ with the reason, refused values reported | Tested with an R5 C |
@@ -82,20 +82,20 @@ Connect over USB only while the switch of the camera is on **PHOTO**. In VIDEO (
 | Focus brackets over a marked range | Tested with an R5 C |
 | Long exposures with BULB | Tested with an R5 C |
 | Interval series, start delay | Tested with an R5 C |
-| Focusing by a click in the live view, focus frames of the camera | New, tested in the simulator |
-| Subject and eye detection, shutter mode, set from the Mac | New, tested in the simulator |
-| Focus brackets that the camera takes by itself after one release | New, tested in the simulator |
-| Stop motion with overlay, preview and frames left out, also over several days | Tested in the simulator |
-| Exposure that follows a sunset, and movies without jumps of brightness | Tested in the simulator |
+| Focusing by a click in the live view, focus frames of the camera | Tested with an R5 C |
+| Subject and eye detection, shutter mode, set from the Mac | Tested with an R5 C |
+| Focus brackets that the camera takes by itself after one release | Tested with an R5 C |
+| Stop motion with overlay, preview and frames left out, also over several days | Tested with an R5 C |
+| Exposure that follows a sunset, and movies without jumps of brightness | Tested with an R5 C |
 | **Merge** | |
 | HDR pictures (16-bit TIFF, JPEG) | Tested with an R5 C |
 | 32-bit light (OpenEXR) | Tested with an R5 C |
 | Focus stacking with correction of lens breathing | Tested with an R5 C |
 | Star trails | Tested with an R5 C |
 | **Scan film** (negatives and slides on a light table, see [Scan film](https://murlischubert.github.io/r5c-remote/film.html)) | |
-| Live view of a negative as a positive, developing with the curves of 22 films, crop, tone, color, rolls and recipes | New, works in the simulator and with calculated RAW files, not tried with real film |
-| Positives as JPEG or 16-bit TIFF, recipes as .cube LUT | New, checked against the viewer |
-| Recipes as settings for Lightroom and Camera Raw (.xmp) | New, an approximation, not tried in Lightroom |
+| Live view of a negative as a positive, developing with the curves of 22 films, crop, tone, color, rolls and recipes | Tested with an R5 C |
+| Positives as JPEG or 16-bit TIFF, recipes as .cube LUT | Tested with an R5 C, checked against the viewer |
+| Recipes as settings for Lightroom and Camera Raw (.xmp) | Tested with an R5 C, an approximation |
 | **Browse and deliver** | |
 | Filmstrip, grid and series view | Tested with an R5 C |
 | Days and any other folder, with series and stars from earlier sessions | Tested with an R5 C |
@@ -103,33 +103,33 @@ Connect over USB only while the switch of the camera is on **PHOTO**. In VIDEO (
 | Correcting the position of the first photo after turning the camera | Tested with an R5 C |
 | Stars below every photo, as XMP for RAW files | Tested with an R5 C |
 | Freeze, stills, wipe comparison | Tested with an R5 C |
-| File names with client, date and running number | New, tested in the simulator |
-| Second copy of every photo on another disk, read back and compared | New, tested in the simulator |
-| Delivering the best photos: originals with their stars, or JPEG in the size you need | Tested in the simulator |
+| File names with client, date and running number | Tested with an R5 C |
+| Second copy of every photo on another disk, read back and compared | Tested with an R5 C |
+| Delivering the best photos: originals with their stars, or JPEG in the size you need | Tested with an R5 C |
 | **Measure and frame** | |
 | RGB parade, waveform, vectorscope, histogram | Tested with an R5 C, checked against a reference calculation |
-| Audio meters, signal range correction | Works in the simulator |
+| Audio meters, signal range correction | Tested with an R5 C |
 | Zebra, focus peaking, false color, LUTs | Tested with an R5 C |
-| Canon Log 3 for false color and scopes, built-in viewing LUT | Works, checked against Canon's published curve |
-| Spot meter, second zebra and skin line in the vectorscope, PQ and HLG in nits and stops | Tested in the simulator |
-| Overlay of the last photo or a layout | Tested in the simulator |
+| Canon Log 3 for false color and scopes, built-in viewing LUT | Tested with an R5 C, checked against Canon's published curve |
+| Spot meter, second zebra and skin line in the vectorscope, PQ and HLG in nits and stops | Tested with an R5 C |
+| Overlay of the last photo or a layout | Tested with an R5 C |
 | Frame guides, safe areas, desqueeze, mirroring, zoom, clean output window | Tested with an R5 C |
 | **Movies and clips** | |
 | Filming in PHOTO: the live view over USB recorded on the Mac, while you keep shooting | Tested with an R5 C |
 | Movies from series: time-lapse, stop motion, focus pull, exposure ramp, as HEVC or ProRes from 1 to 60 fps | Tested with an R5 C |
 | Movies play in the viewer | Tested with an R5 C |
 | Which camera modes each series needs, with tips, in the tool | Tested with an R5 C |
-| Recording on this Mac from a capture card (HEVC, ProRes 422 LT, with sound) | Works in the simulator |
+| Recording on this Mac from a capture card (HEVC, ProRes 422 LT, with sound) | Tested with an R5 C |
 | Picture from a webcam | Works |
-| Picture from an HDMI capture card or the webcam mode of the R5 C | Built, not tried with hardware |
-| Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Built after the interface of related cameras, not tried with an R5 C |
-| Suggested settings, checklist, slate and camera report | Works in the simulator |
-| Slow & Fast Motion from 1 to 120 fps, interval, frame by frame, pre-recording, continuous recording: planned in the app, compared with the mode the camera reports | New, tested in the simulator |
+| Picture from an HDMI capture card or the webcam mode of the R5 C | Tested with an R5 C |
+| Control in VIDEO (Cinema) over the WFT-R10: clips, shutter angle, ISO and base ISO, iris, white balance, focus, timecode | Tested with an R5 C |
+| Suggested settings, checklist, slate and camera report | Tested with an R5 C |
+| Slow & Fast Motion from 1 to 120 fps, interval, frame by frame, pre-recording, continuous recording: planned in the app, compared with the mode the camera reports | Slow motion tested with an R5 C. The rest is new in 1.0, tested in the simulator |
 | **Around it** | |
-| Actions for Apple's Shortcuts app, and with it for Siri and Stream Deck | New, tested in the simulator |
+| Actions for Apple's Shortcuts app, and with it for Siri and Stream Deck | Tested with an R5 C |
 | No Canon software needed | Tested with an R5 C |
-| EOS Utility and EOS Webcam Utility named before connecting, because they can block the camera | New, not yet tried with Canon's programs |
-| Check for updates on GitHub, by hand or once a day if you turn it on; one click loads the new version and compares its checksum, nothing is installed by itself | Check works, download new |
+| EOS Utility and EOS Webcam Utility named before connecting, because they can block the camera | Tested with an R5 C |
+| Check for updates on GitHub, by hand or once a day if you turn it on; one click loads the new version and compares its checksum, nothing is installed by itself | Works |
 
 PHOTO and VIDEO (Cinema) are positions of a physical switch on the camera. No app can change it, and recording formats can only be set on the camera.
 
@@ -139,7 +139,7 @@ Made for the EOS R5 C, and it always comes first. The camera driver inside the a
 
 | Camera | What to expect over USB | Limits | State |
 |---|---|---|---|
-| **EOS R5 C** | Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10 | The new driver and its functions, control in VIDEO (Cinema) and the HDMI picture are built, but not confirmed with the camera yet | PHOTO tested with the driver before 0.9.0 |
+| **EOS R5 C** | Everything: settings, release, RAW copies, live view and its recording on the Mac, bursts, brackets, BULB. New: focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera. Control in VIDEO (Cinema) over the WFT-R10 | No app can turn the switch between PHOTO and VIDEO (Cinema), and recording formats and special recording modes are set in the menus of the camera | Tested |
 | **EOS R, RP, R3, R5, R6, R6 Mark II, R7, R8, R10, R50, R100** | Settings, release, RAW copies, live view, exposure brackets, interval series. If the camera offers them over USB: bursts, BULB, focus brackets, focus frames, focusing by a click, subject and eye detection, shutter mode, focus bracketing by the camera | Photos only, no recording of clips. The authors of the driver used single new functions with real cameras: focus frames with the EOS R and R50 ([source](https://github.com/gphoto/libgphoto2/commit/fb640957)), focusing by a click ([source](https://github.com/gphoto/libgphoto2/pull/1299)) and focus bracketing by the camera ([source](https://github.com/gphoto/libgphoto2/pull/1341)) with the R6 Mark II, subject detection and shutter mode with the R50 ([source](https://github.com/gphoto/libgphoto2/pull/1512)) | Expected, not tried |
 | **EOS R5 Mark II** | As above. New: its photos should reach the Mac, so series and merging can work too | The driver now understands how this camera announces photos. Its author tried that with a real R5 Mark II ([source](https://github.com/gphoto/libgphoto2/pull/1446)), but nobody has with this app | Expected, not tried |
 | **EOS R6 Mark III, R1** | As above | Photos of the R6 Mark III reach a computer with the new driver when they go to its memory ([report](https://github.com/gphoto/libgphoto2/issues/1200)). This app saves them on the card first, and whether these two cameras announce them there like the R5 Mark II is not confirmed. If not, the photo is on the card, and an error appears after 90 seconds | With limits, not tried |
@@ -156,7 +156,7 @@ Made for the EOS R5 C, and it always comes first. The camera driver inside the a
 | **Sony Alpha such as A7 III, IV, V, A7R III to V, A7S III, A9 III, A1, A6400, A6700, A7C II, FX3, ZV-E10** | New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M | The same. USB connection on the camera: PC Remote, with photos saved to PC and camera. The camera hands every photo to the Mac first, and the app keeps it safe there until it is in your folder | Experimental, not tried |
 | **Fujifilm X-T2 to X-T5, X-T30, X-T50, X-H1, X-H2, X-H2S, X-S10, X-S20, X-Pro2, X-Pro3, X-M5, X100V, X100VI, GFX** | New, as an experiment: settings (ISO, aperture, shutter speed, exposure compensation, white balance), release, photos on the Mac, live view, interval series, and exposure brackets in M | The same. Connection mode on the camera: USB tether shooting. Whether the camera also saves to its card is up to its own menu | Experimental, not tried |
 | **Canon PowerShot and IXUS, cameras of other brands** | None | The app does not control them | Not usable |
-| **Any camera with HDMI, any webcam** | Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac | No control. HDMI needs a capture card, which has not been tried yet; webcams work | Webcams work |
+| **Any camera with HDMI, any webcam** | Picture with scopes, false color, LUTs, frame guides, freeze, comparison and recording on the Mac | No control. HDMI needs a capture card that the Mac sees as a camera (UVC) | Works |
 
 - **Only the EOS R5 C has been tested with this app.** Everything else in the table comes from the source code of the camera driver [libgphoto2](https://github.com/gphoto/libgphoto2), in its development version of 2026-12-30 after 2.5.34, and from reports of its users.
 - If several cameras are connected, the app always takes the R5 C. Nikon, Sony and Fujifilm have only been tested with imitated cameras. Begin with a photo you can afford to lose, and look at the card of the camera as well.
@@ -178,7 +178,7 @@ scripts/build-app.sh
 open "dist/R5C Remote.app"
 ```
 
-## First test with a real camera
+## Testing with your own camera
 
 **Never run gphoto2 or the app's USB control while the switch is on VIDEO (Cinema).** One user reports that the R5 C froze until the battery was removed ([libgphoto2 #984](https://github.com/gphoto/libgphoto2/issues/984)).
 
@@ -207,7 +207,7 @@ Connect an N3 remote such as the RS-80N3 and press it. Does a clip start? User r
 
 ### 4. Control over USB, switch on PHOTO
 
-Connecting, settings, release, RAW files, bursts, brackets, merging and BULB already work. This is the order for a first test, because the first steps are the harmless ones. New in this version are steps 23 to 27. Because the camera driver is new too, please repeat steps 1 to 11 as well:
+All of this works with the R5 C of the developer. For your own camera, lens and cards, this is a good order, because the first steps are the harmless ones. New in version 1.0 is step 28:
 
 1. Enter the camera's PIN, turn off its Wi-Fi, connect it over USB, choose “USB: PHOTO” and confirm the switch position.
 2. Choose RAW+JPEG and take a photo. Both files should appear as one entry in the filmstrip.

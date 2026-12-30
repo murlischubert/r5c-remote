@@ -2,8 +2,9 @@
 
 ## 1.0.0 – not released yet
 
-What should time do? All special recording modes of the R5 C, and an open door for other cameras. Both have been tested in the simulator and with imitated cameras, not yet with real ones.
+What should time do? All special recording modes of the R5 C, and an open door for other cameras. What is new in this version has been tested in the simulator and with imitated cameras, not yet with real ones.
 
+- **Tested with a real EOS R5 C:** all functions up to version 0.9.0, with the new camera driver, in PHOTO and in VIDEO (Cinema)
 - **Slow & Fast Motion** replaces the workflow Slow Motion and begins with six answers: slow motion, fast motion, interval, frame by frame, pre-recording and continuous recording
 - **Every speed of the manual**, from 1 to 120 frames per second, for each format, sensor mode and frame rate. Before, only the common ones for slow motion were there
 - **A planner for fast motion and intervals:** say how long the event lasts and how long the clip should be, and the app works out the rest

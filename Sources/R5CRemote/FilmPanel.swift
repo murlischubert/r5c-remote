@@ -131,7 +131,7 @@ struct FilmPanel: View {
             SliderRow(label: "Sharpening", value: $film.settings.export.sharpening, range: 0...100, standard: 0, info: "Only for the saved picture, from 0 to 100. The viewer does not show it.") { "\(Int($0.rounded()))" }
             SwitchRow("LUT for other apps (.cube)", info: "The recipe as a 3D LUT, for programs that open the photo without a tone curve in sRGB. The crop is not part of it.", isOn: $film.settings.writesLUT)
             SwitchRow("Lightroom settings (.xmp)", info: "The recipe as one tone curve per color next to the RAW file, for Lightroom and Camera Raw. This is only close to the picture here, because those programs convert colors differently. A file of another program is never replaced.", isOn: $film.settings.writesCameraRaw)
-            if film.settings.writesCameraRaw { Note("Not tried in Lightroom yet. The JPEG or TIFF is exact.") }
+            if film.settings.writesCameraRaw { Note("Lightroom comes close, but converts colors in its own way. The JPEG or TIFF is exact.") }
             Button(model.chosen.count > 1 ? "Save \(model.chosen.count) Marked Photos" : "Save Positive") { model.saveFilm(model.chosen) }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(model.chosen.isEmpty)
             if isPhoto, let shot = model.filmShot { Button("Not a Film Photo") { model.setFilm(model.chosen.contains(shot) ? model.chosen : [shot], isFilm: false) }.buttonStyle(FlatButtonStyle()) }
         }

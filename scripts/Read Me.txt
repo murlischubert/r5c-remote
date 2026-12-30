@@ -27,10 +27,10 @@ mode it can freeze the R5 C until you remove the battery.
 No Canon software is needed. Quit EOS Utility and EOS Webcam Utility
 before you connect: the camera talks to one program at a time.
 
-This is an early version. The functions in PHOTO over USB worked with a
-real EOS R5 C and the camera driver before version 0.9.0. The new driver,
-its focus functions, control in VIDEO (Cinema), the HDMI picture and
-capture cards have only been tested without a camera so far.
+All functions up to version 0.9.0 have been tested with a real EOS R5 C.
+New in version 1.0 and tested without a camera so far: the special
+recording modes other than slow motion, and Nikon, Sony and Fujifilm,
+which are an experiment.
 
 To hear about new versions, choose R5C Remote > Check for Updates
 Automatically. The app asks GitHub only then, once a day, or when you
