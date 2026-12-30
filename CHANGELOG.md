@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 – not released yet
+## 0.9.0 – 2026-12-30
 
 Focus. A new camera driver, and with it a live view that works like the screen of the camera. The driver and everything that needs it have been tested in the simulator and with imitated cameras, not yet with a real one.
 
