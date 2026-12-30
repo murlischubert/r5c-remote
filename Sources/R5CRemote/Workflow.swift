@@ -135,19 +135,22 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
     /// Switches below the picture.
     var aids: [Aid] {
         switch self {
-        case .studio: [.zebra, .peaking, .spot, .overlay, .freeze, .compare]
-        case .action: [.zebra, .peaking, .freeze]
-        case .macro, .night: [.peaking, .zebra, .freeze]
-        case .hdr: [.zebra, .peaking, .freeze]
-        case .timeLapse: [.zebra, .peaking, .freeze]
-        case .stopMotion: [.overlay, .peaking, .freeze]
-        case .film: [.peaking, .freeze]
-        case .liveMovie: [.zebra, .peaking, .spot, .freeze, .still]
+        case .studio: [.focus, .zebra, .peaking, .spot, .overlay, .freeze, .compare]
+        case .action: [.focus, .zebra, .peaking, .freeze]
+        case .macro: [.focus, .peaking, .zebra, .freeze]
+        // In the dark, a click finds nothing either.
+        case .night: [.peaking, .zebra, .freeze]
+        case .hdr: [.focus, .zebra, .peaking, .freeze]
+        case .timeLapse: [.focus, .zebra, .peaking, .freeze]
+        case .stopMotion: [.overlay, .focus, .peaking, .freeze]
+        case .film: [.focus, .peaking, .freeze]
+        case .liveMovie: [.focus, .zebra, .peaking, .spot, .freeze, .still]
         case .scene: [.falseColor, .spot, .peaking, .lut, .still, .compare]
         case .interview: [.skin, .falseColor, .spot, .peaking, .lut]
         case .slowMotion: [.falseColor, .spot, .peaking, .lut, .freeze]
         case .event: [.zebra, .skin, .peaking, .lut]
-        case .monitor, .everything: Aid.allCases
+        case .monitor: Aid.allCases.filter { $0 != .focus }
+        case .everything: Aid.allCases
         case .review: []
         }
     }
@@ -198,7 +201,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .folder: "Open your photos"
         case .plan:
             switch self {
-            case .macro: "Mark both ends"
+            case .macro: "Plan the stack"
             case .hdr: "Choose the bracket"
             case .night: "Choose the subject"
             case .timeLapse: "Plan the movie"
@@ -252,7 +255,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .settings:
             switch self {
             case .studio: "Which light do you use? The suggestions follow it."
-            case .action: "A short shutter speed freezes the motion, and focus has to follow it."
+            case .action: "A short shutter speed freezes the motion, and focus has to follow it. Tell the camera what kind of subject to look for."
             case .macro: "The stack gives you depth, so the lens can stay at its sharpest aperture."
             case .hdr: "Only the shutter speed may change between the photos."
             case .night: "Dark places need everything the lens and the sensor can give."
@@ -264,7 +267,7 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
             }
         case .plan:
             switch self {
-            case .macro: "Focus on the nearest point that has to be sharp, and mark it. Then do the same with the farthest."
+            case .macro: "Say who moves the focus: the app from one marked end to the other, or the camera by itself."
             case .hdr: "Zebra marks what is too bright. The darkest photo has to be without it, the brightest has to show the shadows."
             case .night: "Stars, trails or water: each needs another exposure."
             case .timeLapse: "Say how long it lasts and how long the movie should be. The app works out the rest."
@@ -284,11 +287,11 @@ enum Workflow: String, CaseIterable, Codable, Identifiable {
         case .focus:
             switch self {
             case .night: "Autofocus finds nothing in the dark. Aim at a bright star or a far light, zoom in and make it as small as possible. The app then takes the photos without focusing again."
-            case .timeLapse: "Zoom in to 1:1 and focus where it matters. The first photo may still focus, the others keep it."
-            case .stopMotion: "Zoom in to 1:1 and focus on the figure. The first frame may still focus, the others keep it."
-            case .film: "Focus on the grain, not on the picture: at 1:1, and at the aperture you shoot with."
+            case .timeLapse: "Click where it matters, and check it at 1:1. The first photo may still focus, the others keep it."
+            case .stopMotion: "Click the figure, and check it at 1:1. After a click, all frames keep this focus."
+            case .film: "Click a detailed part of the film. Then check the grain at 1:1, at the aperture you shoot with."
             case .slowMotion: "Slow motion shows every mistake, so check the focus at 1:1."
-            default: "Zoom in to 1:1 where it matters. Peaking colors the edges that are sharp."
+            default: "Click in the picture to focus there. Zoom in to 1:1 to check it. Peaking colors the edges that are sharp."
             }
         case .measure:
             switch self {
@@ -350,7 +353,7 @@ enum GuideStep: String, Codable, CaseIterable, Identifiable {
 
 /// Switches below the picture.
 enum Aid: String, CaseIterable, Identifiable {
-    case zebra, skin, peaking, falseColor, spot, lut, overlay, freeze, still, compare
+    case zebra, skin, peaking, focus, falseColor, spot, lut, overlay, freeze, still, compare
     var id: Self { self }
 }
 

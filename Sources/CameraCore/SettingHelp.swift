@@ -2,7 +2,7 @@
 public enum SettingHelp {
     public static func text(for key: SettingKey) -> String? { texts[key.rawValue] }
 
-    private static let bracketing = "Focus bracketing done by the camera itself. Shots is a number of photos, Increment the distance between them from 1 (small) to 10 (large). The Focus Bracket in Bracketing & Series works without it and can merge the photos on the Mac."
+    private static let bracketing = "Focus bracketing done by the camera itself: after one release, it moves the focus towards infinity from photo to photo. Shots is a number of photos from 2 to 999, Increment the distance between them from 1 (narrow) to 10 (wide). While In camera is on, every release becomes such a series, and the app keeps its photos together. The Focus Bracket in Bracketing & Series sets all of this by itself."
     private static let owner = "Written into every photo the camera takes."
 
     static let texts: [String: String] = [
@@ -17,10 +17,12 @@ public enum SettingHelp {
         "aeb": "Exposure bracketing done by the camera itself. The Exposure Bracket in Bracketing & Series works without it and can merge the photos to HDR.",
         "focusmode": "One Shot focuses once and holds the focus. AI Servo follows moving subjects. Manual focus is chosen with the switch on the lens, which the app cannot see.",
         "afmethod": "The area the camera uses for focusing.",
+        "subjectdetection": "What the camera looks for when it chooses the subject itself: people, animals or vehicles. It works with the AF areas that search for a subject, such as face and tracking, and the zones. None: the camera decides without a preference.",
+        "eyedetection": "Focuses on the eyes of people and animals when it finds a face.",
         "continuousaf": "Keeps focusing all the time, also before you press the release. Uses more battery.",
         "focusbracketing": bracketing, "focusbracketingshots": bracketing, "focusbracketingincrement": bracketing, "focusbracketingsmoothing": bracketing, "focusbracketingcomposite": bracketing,
         "drivemode": "Single takes one photo per press. The continuous modes keep shooting while the release is held: High speed + up to 12 photos per second, High speed about 8, Low speed about 3. The burst button of the app chooses one of them by itself.",
-        "shuttertype": "Mechanical, electronic first curtain, or electronic. The electronic shutter is silent and fast, but moving subjects can look bent, and flash and exposure bracketing by the camera do not work with it.",
+        "shuttertype": "Mechanical, electronic first curtain, or electronic. The first curtain avoids most vibrations. Mechanical is better for short times with the lens wide open, because soft backgrounds can look cut off otherwise. The electronic shutter is silent and fast, but it ends at 0.5 s, moving subjects can look bent, and flash and exposure bracketing by the camera do not work with it.",
         "silentshutter": "Shoots without sound, with the electronic shutter. Moving subjects can look bent, and flash does not work.",
         "whitebalance": "Adapts the colors to the light. RAW files keep all colors, so it can still be changed later.",
         "colortemperature": "Color temperature of the light in kelvin, used when the white balance is set to K. Higher values make the photo warmer.",

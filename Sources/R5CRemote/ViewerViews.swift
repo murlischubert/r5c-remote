@@ -34,6 +34,11 @@ struct ViewerPane: View {
                     GeometryReader { area in SpotOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }
                 }
             }
+            .overlay {
+                if model.viewing == .live, model.focusesByClick || model.showsFocusFrames && !model.focusFrames.isEmpty, model.film.pick == nil, !model.film.isFraming, let image = model.imageSize {
+                    GeometryReader { area in FocusOverlay(model: model, picture: model.viewer.imageRect(image: image, view: area.size, backingScale: displayScale, pan: model.pan)) }
+                }
+            }
             // Above the spot meter, or its edge could not be dragged any more.
             .overlay { if look.wipe != nil, !model.isShowingMovie, let image = model.imageSize { wipeHandle(image: image) } }
             .overlay {
@@ -211,6 +216,7 @@ extension Aid {
         case .zebra: "Zebra"
         case .skin: "Skin Zebra"
         case .peaking: "Focus Peaking"
+        case .focus: "Focus Point"
         case .falseColor: "False Color"
         case .spot: "Spot Meter"
         case .lut: "LUT"
@@ -226,6 +232,7 @@ extension Aid {
         switch self {
         case .skin: "Skin"
         case .peaking: "Peaking"
+        case .focus: "Focus"
         case .falseColor: "False"
         case .spot: "Spot"
         case .freeze: "Freeze"
@@ -240,6 +247,7 @@ extension Aid {
         case .zebra: SymbolImage.zebra
         case .skin: "face.smiling"
         case .peaking: "circle.dotted.circle"
+        case .focus: "hand.tap"
         case .falseColor: "paintpalette"
         case .spot: "plus.viewfinder"
         case .lut: "camera.filters"
@@ -255,6 +263,7 @@ extension Aid {
         case .zebra: "⌥⌘Z"
         case .skin: ""
         case .peaking: "⌥⌘P"
+        case .focus: "⌥⌘K"
         case .falseColor: "⌥⌘F"
         case .spot: "⌥⌘X"
         case .lut: "⌥⌘L"
@@ -278,6 +287,7 @@ extension AppModel {
         case .zebra: Binding(get: { self.options.zebra }, set: { self.options.zebra = $0 })
         case .skin: Binding(get: { self.options.zebraBand }, set: { self.options.zebraBand = $0 })
         case .peaking: Binding(get: { self.options.peaking }, set: { self.options.peaking = $0 })
+        case .focus: Binding(get: { self.focusesByClick }, set: { self.focusesByClick = $0 })
         case .falseColor: Binding(get: { self.options.falseColor }, set: { self.options.falseColor = $0 })
         case .spot: Binding(get: { self.spot != nil }, set: { _ in self.toggleSpot() })
         case .lut: Binding(get: { self.activeLUT != nil }, set: { _ in self.toggleLUT() })
@@ -306,6 +316,7 @@ extension AppModel {
         case .freeze: isLive
         case .still: canGrabStill
         case .spot: !isShowingMovie
+        case .focus: canFocusByClick || focusesByClick
         case .compare: referenceName != nil
         default: true
         }
@@ -658,6 +669,58 @@ private struct SequenceButton: View {
     }
 
     private var share: Double { model.progress.map { Double($0.completed) / Double(max(1, $0.total)) } ?? 0 }
+}
+
+/// The focus frames of the camera in the colors of its own screen. With the focus point switched on, a click moves it.
+private struct FocusOverlay: View {
+    let model: AppModel
+    /// The picture in the viewer, in points.
+    let picture: CGRect
+    @State private var pan: CGSize?
+
+    private var isMirrored: Bool { model.isPictureMirrored }
+
+    /// From parts of the picture to points in the viewer, and the same way back.
+    private func turned(_ place: CGPoint) -> CGPoint { CGPoint(x: isMirrored ? 1 - place.x : place.x, y: model.viewer.upsideDown ? 1 - place.y : place.y) }
+
+    var body: some View {
+        ZStack {
+            if model.focusesByClick {
+                Color.clear.contentShape(.rect).onTapGesture { click($0) }
+                    .gesture(DragGesture(minimumDistance: 3).onChanged { value in
+                        guard model.viewer.zoom != .fit else { return }
+                        let start = pan ?? model.pan
+                        pan = start
+                        model.pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
+                    }.onEnded { _ in pan = nil })
+                    .accessibilityLabel("Focus point. Click in the picture to focus there")
+            }
+            Canvas { context, _ in
+                if model.showsFocusFrames || model.focusesByClick { for frame in model.focusFrames { draw(frame, in: context) } }
+                if let target = model.focusTarget {
+                    let place = turned(target), center = CGPoint(x: picture.minX + place.x * picture.width, y: picture.minY + place.y * picture.height)
+                    let ring = Path(ellipseIn: CGRect(x: center.x - 16, y: center.y - 16, width: 32, height: 32))
+                    context.stroke(ring, with: .color(.black.opacity(0.6)), lineWidth: 3.5)
+                    context.stroke(ring, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func draw(_ frame: FocusFrame, in context: GraphicsContext) {
+        let one = turned(CGPoint(x: frame.rect.minX, y: frame.rect.minY)), two = turned(CGPoint(x: frame.rect.maxX, y: frame.rect.maxY))
+        let rect = CGRect(x: picture.minX + min(one.x, two.x) * picture.width, y: picture.minY + min(one.y, two.y) * picture.height, width: abs(one.x - two.x) * picture.width, height: abs(one.y - two.y) * picture.height)
+        let path = Path(roundedRect: rect, cornerRadius: 2), color: Color = switch frame.state { case .area: .white; case .focused: Theme.good; case .tracked: Theme.photo }
+        // Dark below light, so that it can be seen on every picture.
+        context.stroke(path, with: .color(.black.opacity(0.55)), lineWidth: 3.5)
+        context.stroke(path, with: .color(color), lineWidth: 1.5)
+    }
+
+    private func click(_ place: CGPoint) {
+        guard picture.contains(place), picture.width > 0, picture.height > 0 else { return }
+        model.focus(at: turned(CGPoint(x: (place.x - picture.minX) / picture.width, y: (place.y - picture.minY) / picture.height)))
+    }
 }
 
 /// A cross in the picture with what the spot meter reads there. A click anywhere moves it.

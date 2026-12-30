@@ -18,6 +18,8 @@ public enum HelperRequest: Codable, Equatable, Sendable {
     case download(CapturedFile, path: String)
     /// Focus move as libgphoto2 names it: “Near 1” to “Far 3”.
     case focus(String)
+    /// Focuses at a place of the sensor, in its pixels.
+    case touchFocus(x: Int, y: Int)
     case preview
 }
 
@@ -33,7 +35,7 @@ public enum HelperFocus: String, Codable, Sendable {
 public enum HelperHold: String, Codable, Sendable { case burst, bulb }
 
 /// What the camera offers besides its settings.
-public enum HelperFeature: String, Codable, Sendable { case focusDrive, release, bulb }
+public enum HelperFeature: String, Codable, Sendable { case focusDrive, release, bulb, focusFrames, touchFocus }
 
 public enum HelperReply: Codable, Equatable, Sendable {
     case done
@@ -42,8 +44,8 @@ public enum HelperReply: Codable, Equatable, Sendable {
     case setting(HelperSetting)
     /// `missed` counts announcements whose details the camera was too busy to give. Those photos are only on the card.
     case files([CapturedFile], missed: Int)
-    /// The JPEG follows as payload.
-    case picture
+    /// The JPEG follows as payload. `focus` lists the focus frames as libgphoto2 writes them, `nil` if the camera was not asked for them this time.
+    case picture(focus: String?)
     case failure(String)
     /// The camera is still working and refuses commands for the moment.
     case busy

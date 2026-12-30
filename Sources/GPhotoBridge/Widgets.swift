@@ -15,6 +15,8 @@ enum Widgets {
     /// “actions” contains one-shot commands and “other” raw property codes, so both are left out.
     static let sections: Set<String> = ["settings", "status", "imgsettings", "capturesettings"]
     private static let maxRangeSteps = 200
+    /// Numbers with too many values for a list. They are typed, and libgphoto2 refuses what the camera does not have.
+    private static let typed: Set<String> = ["focusbracketingshots"]
 
     static func settings(in root: OpaquePointer) throws -> [HelperSetting] {
         try children(of: root).filter { sections.contains(try name(of: $0)) }.flatMap { try children(of: $0).compactMap(setting) }
@@ -57,7 +59,7 @@ enum Widgets {
             try check(gp_widget_get_range(widget, &low, &high, &step))
             value = format(number)
             let steps = step > 0 ? Int(((high - low) / step).rounded()) : 0
-            if (1...maxRangeSteps).contains(steps) { choices = (0...steps).map { format(low + Float($0) * step) } } else { readOnly = 1 }
+            if (1...maxRangeSteps).contains(steps) { choices = (0...steps).map { format(low + Float($0) * step) } } else if try !typed.contains(name(of: widget)) { readOnly = 1 }
         default:
             return nil
         }

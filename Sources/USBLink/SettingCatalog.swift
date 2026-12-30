@@ -5,10 +5,10 @@ enum SettingCatalog {
     private static let groups: [(name: String, settings: [(key: String, label: String)])] = [
         ("Exposure", [("autoexposuremodedial", "Mode dial"), ("autoexposuremode", "Mode"), ("iso", "ISO"), ("shutterspeed", "Shutter"), ("aperture", "Aperture"),
                       ("exposurecompensation", "Compensation"), ("meteringmode", "Metering"), ("aeb", "Auto bracketing")]),
-        ("Focus", [("focusmode", "AF operation"), ("afmethod", "AF area"), ("continuousaf", "Continuous AF")]),
+        ("Focus", [("focusmode", "AF operation"), ("afmethod", "AF area"), ("subjectdetection", "Subject to detect"), ("eyedetection", "Eye detection"), ("continuousaf", "Continuous AF")]),
         ("Focus Bracketing", [("focusbracketing", "In camera"), ("focusbracketingshots", "Shots"), ("focusbracketingincrement", "Increment"),
                               ("focusbracketingsmoothing", "Smooth exposure"), ("focusbracketingcomposite", "Depth composite")]),
-        ("Drive", [("drivemode", "Drive mode"), ("shuttertype", "Shutter type"), ("silentshutter", "Silent shutter")]),
+        ("Drive", [("drivemode", "Drive mode"), ("shuttertype", "Shutter mode"), ("silentshutter", "Silent shutter")]),
         ("Color", [("whitebalance", "White balance"), ("colortemperature", "Temperature"), ("whitebalanceadjusta", "WB shift A/B"), ("whitebalanceadjustb", "WB shift G/M"),
                    ("picturestyle", "Picture style"), ("colorspace", "Color space"), ("alomode", "Lighting optimizer"), ("highisonr", "High ISO NR")]),
         ("Image", [("imageformat", "Format"), ("imageformatsd", "Format SD"), ("imageformatcf", "Format CF"), ("aspectratio", "Aspect ratio")]),
@@ -22,6 +22,8 @@ enum SettingCatalog {
         "capturetarget", "capture", "viewfinder", "output", "evfmode", "movierecordtarget", "datetime", "datetimeutc", "syncdatetime", "syncdatetimeutc",
         "serialnumber", "eosserialnumber", "manufacturer", "vendorextension", "model", "cameramodel", "ptpversion", "dpofversion",
         "customfuncex", "focusarea", "remotemode", "eventmode", "zoomspeed", "storageid", "depthoffield", "testolc", "oneshotrawon",
+        // Read or set by the app itself, for the focus frames, clicks in the picture and photos without focusing.
+        "eosafframe", "eosafframes", "eosviewfinderhistogram", "autofocus",
         "strobofiring", "flashcharged", "mirrorlockstatus", "mirrordownstatus", "eosmovieswitch", "whitebalancexa", "whitebalancexb", "Battery Level",
     ]
 
@@ -31,7 +33,7 @@ enum SettingCatalog {
     /// Values that are shown with their unit, because the camera gives bare numbers.
     private static let formats: [String: ValueFormat] = [
         SettingKey.driveMode.rawValue: .named(DriveMode.names), SettingKey.exposureCompensation.rawValue: .stops, SettingKey.shutterSpeed.rawValue: .shutter,
-        "autopoweroff": .duration, "colortemperature": .kelvin,
+        "autopoweroff": .duration, "colortemperature": .kelvin, ShutterType.key.rawValue: .named(ShutterType.names),
     ]
 
     /// Left out of reports.
@@ -54,7 +56,7 @@ enum SettingCatalog {
     }
 
     /// libgphoto2 writes values it has no name for as “Unknown value 0x…”.
-    private static func isUnknown(_ value: String) -> Bool { value.hasPrefix("Unknown value") }
+    private static func isUnknown(_ value: String) -> Bool { value.hasPrefix("Unknown value") && value != ShutterType.mechanical }
 
     /// libgphoto2 offers all modes it knows of, 35 for EOS cameras. The EOS R5 C has those of its manual, and the current one is kept in any case.
     private static func tailored(_ item: HelperSetting, model: String?) -> HelperSetting {

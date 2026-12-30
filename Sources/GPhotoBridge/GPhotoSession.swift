@@ -21,6 +21,12 @@ public final class GPhotoSession {
     private var filesPerPhoto: [String: (count: Int, fewer: Int)] = [:]
     /// Whether the camera takes photos without focusing, once that is known.
     private var canKeepFocus: Bool?
+    /// Whether libgphoto2 can leave out the autofocus itself when it takes a photo. Never for the EOS M, which it always lets focus.
+    private var hasFocusSwitch = false
+    /// The switch could not be turned back on after a photo, so that has to happen before the next one that should focus.
+    private var isFocusOff = false
+    private var hasFocusFrames = false
+    private var focusFramesRead: ContinuousClock.Instant?
 
     public init() {}
 
@@ -50,7 +56,10 @@ public final class GPhotoSession {
             case .newFiles(let limit): return (files(try newFiles(within: .seconds(limit))), Data())
             case .download(let file, let path): try download(file, to: path)
             case .focus(let move): try driveFocus(move)
-            case .preview: return (.picture, try preview())
+            case .touchFocus(let x, let y): try touchFocus(x: x, y: y)
+            case .preview:
+                let picture = try preview()
+                return (.picture(focus: focusFrames()), picture)
             }
             return (.done, Data())
         } catch let error as GPhotoError {
@@ -80,6 +89,7 @@ public final class GPhotoSession {
         missed = 0
         filesPerPhoto = [:]
         canKeepFocus = nil
+        (hasFocusSwitch, isFocusOff, hasFocusFrames, focusFramesRead) = (false, false, false, nil)
     }
 
     static func reply(for code: Int32) -> HelperReply {
@@ -129,8 +139,10 @@ public final class GPhotoSession {
             throw error
         }
         camera = new
-        // Since 2.5.31, libgphoto2 locks the mode dial of some bodies, and others then ignore all dials (issue 1210).
+        // libgphoto2 2.5.31 to 2.5.34 lock the mode dial of some bodies, and others then ignore all dials (issue 1210). Later ones do not, and this does no harm.
         try? write("disablemodedial", "Off")
+        // libgphoto2 remembers this switch in a file, so an app that was ended in the middle of a photo would leave it off.
+        hasFocusSwitch = !target.model.hasPrefix("Canon EOS M") && (try? read(Self.button)) != nil && (try? write(Self.focusSwitch, "On")) != nil
         // Right away, because the first photo may be taken with the button on the camera.
         try saveToCard()
     }
@@ -140,8 +152,10 @@ public final class GPhotoSession {
         try check(gp_camera_get_config(try opened(), &root, context))
         guard let root else { throw GPhotoError(code: GP_ERROR) }
         defer { gp_widget_free(root) }
-        let features: [(String, HelperFeature)] = [("manualfocusdrive", .focusDrive), (Self.button, .release), ("bulb", .bulb)]
-        return .settings(try Widgets.settings(in: root), features: Set(features.filter { Widgets.contains($0.0, in: root) }.map(\.1)))
+        let features: [(String, HelperFeature)] = [("manualfocusdrive", .focusDrive), (Self.button, .release), ("bulb", .bulb), (Self.frames, .focusFrames), (Self.touch, .touchFocus)]
+        let offered = Set(features.filter { Widgets.contains($0.0, in: root) }.map(\.1))
+        hasFocusFrames = offered.contains(.focusFrames)
+        return .settings(try Widgets.settings(in: root), features: offered)
     }
 
     private func set(_ name: String, to value: String) throws -> HelperSetting {
@@ -172,16 +186,28 @@ public final class GPhotoSession {
         // A copy, because the camera is asked many things while it is decided, and all of that belongs to this object too.
         var known = canKeepFocus
         defer { canKeepFocus = known }
-        let first = try Self.release(focus, keepsFocus: &known, button: captureWithButton) {
+        func usual() throws -> CapturedFile {
+            if isFocusOff, focus == .usual {
+                try write(Self.focusSwitch, "On")
+                isFocusOff = false
+            }
             var path = CameraFilePath()
             try whileBusy { try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)) }
             return Self.file(path)
         }
+        func withoutFocusing() throws -> CapturedFile {
+            try write(Self.focusSwitch, "Off")
+            isFocusOff = true
+            defer { if (try? write(Self.focusSwitch, "On")) != nil { isFocusOff = false } }
+            return try usual()
+        }
+        let first = try Self.release(focus, keepsFocus: &known, withoutFocusing: hasFocusSwitch ? withoutFocusing : nil, button: captureWithButton, usual: usual)
         return try [first] + companions(of: first)
     }
 
-    /// Takes one photo with one of the two ways to release, and never with both. That is all this function decides, so that a test can count.
-    static func release(_ focus: HelperFocus, keepsFocus: inout Bool?, button: () throws -> ButtonResult, usual: () throws -> CapturedFile) throws -> CapturedFile {
+    /// Takes one photo with one of the ways to release, and never with two. That is all this function decides, so that a test can count.
+    static func release(_ focus: HelperFocus, keepsFocus: inout Bool?, withoutFocusing: (() throws -> CapturedFile)?, button: () throws -> ButtonResult, usual: () throws -> CapturedFile) throws -> CapturedFile {
+        if focus != .usual, let withoutFocusing { return try withoutFocusing() }
         if focus != .usual, keepsFocus != false {
             let result = try button()
             keepsFocus = Self.keepsFocus(after: result, before: keepsFocus)
@@ -254,6 +280,7 @@ public final class GPhotoSession {
     // MARK: - Holding the release
 
     private static let button = "eosremoterelease"
+    private static let focusSwitch = "autofocus", frames = "eosafframes", touch = "eostouchafposition"
     private static let letGo = ["Release", "Release Full"]
 
     /// Names of libgphoto2 2.5.34, then those of earlier versions.
@@ -388,6 +415,23 @@ public final class GPhotoSession {
         // Canon cameras normally accept focus moves only with live view running.
         if !viewfinderIsOn { viewfinderIsOn = (try? write("viewfinder", "On")) != nil }
         try whileBusy { try write("manualfocusdrive", move) }
+    }
+
+    /// The kind of touch that moves the focus point, as other programs send it to EOS R cameras. libgphoto2 only passes it on.
+    private static let touchKind = 3
+
+    /// The camera does this only while live view is running.
+    private func touchFocus(x: Int, y: Int) throws {
+        if !viewfinderIsOn { viewfinderIsOn = (try? write("viewfinder", "On")) != nil }
+        try whileBusy { try write(Self.touch, "\(Self.touchKind),\(x),\(y)") }
+        focusFramesRead = nil
+    }
+
+    /// The frames that came with the latest live picture. Each question costs a short exchange with the camera, so not every picture brings one.
+    private func focusFrames() -> String? {
+        guard hasFocusFrames, focusFramesRead.map({ .now - $0 > .milliseconds(120) }) ?? true else { return nil }
+        focusFramesRead = .now
+        return try? read(Self.frames).value
     }
 
     private func preview() throws -> Data {

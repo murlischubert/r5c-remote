@@ -8,8 +8,11 @@ work="$root/.build/libs"
 stage="$work/root"
 # The libraries remember this path as a fallback for drivers. It does not exist and only root could create it.
 prefix=/opt/r5c-remote
+# The development version of libgphoto2 after 2.5.34, always this one commit of 2026-12-30. It has the focus frames, Touch AF,
+# subject detection, shutter mode and focus bracketing of EOS cameras, and the photos of the EOS R5 Mark II. No release has them yet.
+gphoto=72df7934301f3b169175c8857d264f2b330f99ba
 archives=(
-  "5df9e774eb4ab6087a193afff84dcafe9f666e3443fe29e73e6779f659ff7f28 https://downloads.sourceforge.net/project/gphoto/libgphoto/2.5.34/libgphoto2-2.5.34.tar.bz2"
+  "ae8e077e808ff321d647148d4d879f2b54692b7b5dc639b36f8bf1cd096d0474 https://github.com/gphoto/libgphoto2/archive/$gphoto.tar.gz libgphoto2-$gphoto.tar.gz"
   "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2"
   "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e https://ftpmirror.gnu.org/libtool/libtool-2.6.2.tar.xz"
 )
@@ -17,14 +20,20 @@ stamp=$(shasum -a 256 "$0" | cut -d' ' -f1)
 if [[ -f "$work/stamp" && $(<"$work/stamp") == "$stamp" ]]; then echo "Libraries are up to date."; exit 0; fi
 
 pkgconf=$(command -v pkgconf) || { echo "pkgconf is missing: brew install pkgconf" >&2; exit 1 }
+# A source without a release has no configure script yet. GNU's tools write it and take no part in the build itself.
+for tool in autoreconf:autoconf automake:automake autopoint:gettext glibtoolize:libtool; do
+  command -v ${tool%%:*} >/dev/null || { echo "${tool%%:*} is missing: brew install ${tool#*:}" >&2; exit 1 }
+done
 rm -rf "$stage" "$work/build" "$work/stamp"
 mkdir -p "$stage" "$work/build" "$work/sources"
 for entry in $archives; do
-  sum=${entry%% *} url=${entry#* } file="$work/sources/${entry:t}"
+  parts=(${=entry}) sum=$parts[1] url=$parts[2] file="$work/sources/${parts[3]:-${url:t}}"
   [[ -f "$file" ]] || curl --fail --silent --show-error --location --output "$file" "$url"
   echo "$sum  $file" | shasum -a 256 --check --quiet
   tar -xf "$file" -C "$work/build"
 done
+
+(cd "$work/build/libgphoto2-$gphoto" && LIBTOOLIZE=glibtoolize autoreconf --install --symlink >"$work/build/autoreconf.log" 2>&1) || { tail -20 "$work/build/autoreconf.log" >&2; exit 1 }
 
 # Only Apple's tools and the libraries built here, nothing from Homebrew.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin MACOSX_DEPLOYMENT_TARGET=26.0
@@ -46,7 +55,7 @@ build() { # folder, configure options
 build libusb-1.0.30 ac_cv_func_pipe2=no
 build libtool-2.6.2/libltdl --enable-ltdl-install
 # Canon cameras need the ptp2 driver over USB only. No translations, no optional libraries.
-build libgphoto2-2.5.34 --disable-nls --with-camlibs=ptp2 \
+build libgphoto2-$gphoto --disable-nls --with-camlibs=ptp2 \
   --with-libexif=no --with-libxml-2.0=no --with-libcurl=no --with-gdlib=no --with-libtiff-4=no --with-libusb=no \
   LTDLINCL="-I$stage$prefix/include" LIBLTDL="-L$stage$prefix/lib -lltdl"
 

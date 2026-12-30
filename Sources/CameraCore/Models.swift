@@ -26,6 +26,10 @@ public struct SettingKey: RawRepresentable, Hashable, Sendable {
     public static let baseISO = SettingKey(rawValue: "baseiso")
     public static let irisMode = SettingKey(rawValue: "irismode")
     public static let colorTemperature = SettingKey(rawValue: "colortemperature")
+    /// The camera takes a focus series by itself with one press of the release.
+    public static let focusBracketing = SettingKey(rawValue: "focusbracketing")
+    public static let focusBracketingShots = SettingKey(rawValue: "focusbracketingshots")
+    public static let focusBracketingIncrement = SettingKey(rawValue: "focusbracketingincrement")
     public static let colorCompensation = SettingKey(rawValue: "colorcompensation")
     public static let fullAuto = SettingKey(rawValue: "fullauto")
 }
@@ -169,6 +173,10 @@ public struct CameraCapabilities: OptionSet, Sendable {
     public static let burst = CameraCapabilities(rawValue: 1 << 6)
     /// The shutter can be opened and closed at will, if the camera is in BULB mode.
     public static let bulb = CameraCapabilities(rawValue: 1 << 7)
+    /// The camera tells where it focuses.
+    public static let focusFrames = CameraCapabilities(rawValue: 1 << 8)
+    /// A click in the live view moves the focus point there and focuses.
+    public static let touchFocus = CameraCapabilities(rawValue: 1 << 9)
 }
 
 public struct CameraInfo: Equatable, Sendable {

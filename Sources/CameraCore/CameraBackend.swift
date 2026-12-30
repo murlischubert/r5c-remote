@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Common interface of all control connections: simulator, USB, and Browser Remote over the WFT-R10.
@@ -28,6 +29,10 @@ public protocol CameraBackend: Actor {
     func setRecording(_ recording: Bool) async throws
     func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws
     func liveViewFrame() async throws -> PixelFrame
+    /// Where the camera focused in the latest live picture. Asks the camera nothing.
+    func focusFrames() async -> [FocusFrame]
+    /// Moves the focus point to a place in the live view, from 0 to 1 from the top left, and focuses there.
+    func focus(at place: CGPoint) async throws
 }
 
 extension CameraBackend {
@@ -40,6 +45,9 @@ extension CameraBackend {
     public func newFiles(within limit: Duration) async throws -> [CapturedFile] { [] }
 
     public func download(_ file: CapturedFile, to destination: URL) async throws { throw CameraError.unsupported("file transfer") }
+
+    public func focusFrames() async -> [FocusFrame] { [] }
+    public func focus(at place: CGPoint) async throws { throw CameraError.unsupported("focusing by a click") }
 
     /// Live view over the control connection is optional. The main source for monitoring is a `VideoSource`.
     public func liveViewFrame() async throws -> PixelFrame { throw CameraError.unsupported("live view") }

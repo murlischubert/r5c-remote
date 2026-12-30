@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds dist/R5C Remote.app (release, ad-hoc signed) with everything it needs inside.
 set -euo pipefail
-version=0.8.1
+version=0.9.0
 root=${0:A:h:h}
 app="$root/dist/R5C Remote.app"
 contents="$app/Contents"
@@ -55,7 +55,7 @@ cat > "$contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleVersion</key><string>16</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
@@ -65,10 +65,27 @@ cat > "$contents/Info.plist" <<PLIST
 <key>NSCameraUsageDescription</key><string>Shows the picture of your camera from an HDMI capture card or over USB.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Connects to the web server of your camera, to control it in VIDEO mode.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSDownloadsFolderUsageDescription</key><string>Saves a new version of the app there when you ask for it.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Opens photos on your drives and saves second copies there, if you choose a folder on one.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Opens photos on your network drives and saves second copies there, if you choose a folder on one.</string>
 <key>NSMicrophoneUsageDescription</key><string>Records the sound of your capture card together with the picture, if you choose a sound input.</string>
 </dict></plist>
 PLIST
 plutil -lint "$contents/Info.plist"
+
+# macOS only knows the actions for its Shortcuts app from a description inside the bundle, which Xcode would write in its own projects.
+intents="$root/.build/intents"
+rm -rf "$intents" && mkdir -p "$intents"
+echo '["AnyResolverProviding","AppEntity","AppEnum","AppIntent","AppIntentsPackage","AppShortcutProviding","AppShortcutsProvider","DynamicOptionsProvider","EntityQuery","TransientEntity"]' > "$intents/protocols.json"
+sdk=$(xcrun --show-sdk-path) source="$root/Sources/R5CRemote/Shortcuts.swift" target=arm64-apple-macos26.0
+xcrun swiftc -c -o "$intents/Shortcuts.o" -sdk "$sdk" -target $target -swift-version 6 -module-name R5CRemote -parse-as-library \
+  -emit-const-values-path "$intents/Shortcuts.swiftconstvalues" -Xfrontend -const-gather-protocols-file -Xfrontend "$intents/protocols.json" "$source"
+echo "$source" > "$intents/sources.txt"
+echo "$intents/Shortcuts.swiftconstvalues" > "$intents/values.txt"
+xcrun appintentsmetadataprocessor --output "$contents/Resources" --toolchain-dir "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain" --module-name R5CRemote --sdk-root "$sdk" \
+  --xcode-version "$(xcodebuild -version | awk '/Build/ { print $3 }')" --platform-family macOS --deployment-target 26.0 --target-triple $target \
+  --source-file-list "$intents/sources.txt" --swift-const-vals-list "$intents/values.txt" --no-app-shortcuts-localization --force > "$intents/log.txt" 2>&1 || { cat "$intents/log.txt" >&2; exit 1 }
+[[ -s "$contents/Resources/Metadata.appintents/extract.actionsdata" ]] || { echo "The actions for Shortcuts are missing" >&2; exit 1 }
 # From the inside out: the app's signature covers everything else.
 for file in $libraries "$contents/MacOS/r5c-usb-helper" "$app"; do codesign --force --sign - "$file"; done
 codesign --verify --deep --strict "$app"

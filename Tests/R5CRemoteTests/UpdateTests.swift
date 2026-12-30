@@ -173,7 +173,7 @@ struct UpdateTests {
         try await eventually("shown when asked") { model.updateNotice?.version.description == "0.7.0" }
         let opened = OSAllocatedUnfairLock(initialState: [URL]())
         model.openExternally = { url in opened.withLock { $0.append(url) } }
-        model.download(try #require(model.updateNotice))
+        model.showNews(of: try #require(model.updateNotice))
         #expect(opened.withLock { $0.map(\.absoluteString) } == ["https://github.com/murlischubert/r5c-remote/releases/latest"])
     }
 

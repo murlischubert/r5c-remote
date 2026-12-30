@@ -21,7 +21,8 @@ struct SessionItem: Identifiable, Equatable {
 
     let id = UUID()
     let kind: Kind
-    let name: String
+    /// On the camera, or on this Mac once the photo has got a name of its own there.
+    var name: String
     let date: Date
     let detail: String
     /// Where the photo is on the camera, `nil` for files the app made itself or found in a folder.
@@ -139,6 +140,10 @@ final class SessionStore {
     /// Shows every new photo in the viewer as soon as it has been copied.
     var showsNewPhotos: Bool { didSet { defaults.set(showsNewPhotos, forKey: "showsNewPhotos") } }
     var codec: MovieRecorder.Codec { didSet { defaults.set(codec.rawValue, forKey: "codec") } }
+    /// What new photos are called.
+    var naming = FileNaming() { didSet { if naming != oldValue { defaults.set(try? JSONEncoder().encode(naming), forKey: "naming") } } }
+    /// Running numbers that have been used, by folder and beginning of the name, so that a folder is only searched once.
+    @ObservationIgnored private var numbers: [String: Int] = [:]
     /// Format of merged photos.
     var mergesToJPEG: Bool { didSet { defaults.set(mergesToJPEG, forKey: "mergesToJPEG") } }
     @ObservationIgnored private let defaults: UserDefaults
@@ -178,6 +183,7 @@ final class SessionStore {
         showsNewPhotos = defaults.bool(forKey: "showsNewPhotos")
         codec = defaults.string(forKey: "codec").flatMap(MovieRecorder.Codec.init) ?? .hevc
         mergesToJPEG = defaults.bool(forKey: "mergesToJPEG")
+        naming = defaults.data(forKey: "naming").flatMap { try? JSONDecoder().decode(FileNaming.self, from: $0) } ?? FileNaming()
     }
 
     // MARK: - List
@@ -213,6 +219,8 @@ final class SessionStore {
     func update(_ id: SessionItem.ID, _ state: SessionItem.State, facts: PhotoFacts? = nil, print: FilePrint? = nil) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].state = state
+        // The list shows the same name as the Finder.
+        if case .onMac(let url) = state, items[index].file != nil, naming.template != .camera { items[index].name = url.lastPathComponent }
         if let facts { items[index].orientation = facts.orientation }
         if let print { items[index].print = print }
         if items[index].rating != 0 || items[index].turns != 0 { writeSidecar(items[index]) }
@@ -754,17 +762,38 @@ final class SessionStore {
 
     /// Where a photo from the camera is saved. A series stays in one folder, also if it goes on after midnight, and RAW and JPEG of one photo get the same name.
     func destination(for item: SessionItem) throws -> URL {
+        var name: String?
         if let other = items.first(where: { $0.shot == item.shot && $0.id != item.id && $0.url != nil })?.url {
             let url = other.deletingPathExtension().appendingPathExtension((item.name as NSString).pathExtension)
             if !isTaken(url) {
                 reserved.insert(url.filePath)
                 return url
             }
+            // The same photo from a second card.
+            name = naming.template == .camera ? item.name : url.lastPathComponent
         }
         // An animation may go on for days, and all its frames belong together.
         let isAnimation = item.series.flatMap { self.series[$0]?.kind } == .animation
         let start = item.series.flatMap { series in items.last { $0.series == series && (isAnimation || !$0.isFromDisk) && $0.url != nil }?.url?.deletingLastPathComponent() }
-        return try destination(for: item.name, in: start, sharing: Self.pairedTypes)
+        if name == nil, item.file != nil, naming.template != .camera { name = newName(for: item, in: folder(start)) }
+        return try destination(for: name ?? item.name, in: start, sharing: Self.pairedTypes)
+    }
+
+    /// The name after the chosen pattern. Running numbers go on after the highest one in the folder.
+    private func newName(for item: SessionItem, in target: URL) -> String {
+        let type = (item.name as NSString).pathExtension, stem = naming.stem(camera: (item.name as NSString).deletingPathExtension, date: item.date)
+        guard naming.template.usesNumber else { return "\(stem).\(type)" }
+        let key = target.filePath + "/" + stem.lowercased()
+        var number = (numbers[key] ?? FileNaming.highest(of: stem, in: (try? FileManager.default.contentsOfDirectory(atPath: target.filePath)) ?? [])) + 1
+        func isFree(_ number: Int) -> Bool { !(Self.pairedTypes + [type]).contains { isTaken(target.appending(path: "\(FileNaming.numbered(stem, number)).\($0)")) } }
+        while !isFree(number) { number += 1 }
+        numbers[key] = number
+        return "\(FileNaming.numbered(stem, number)).\(type)"
+    }
+
+    /// `place` if photos can be saved there, or else today's folder. A card is never written to, and other folders may be protected.
+    private func folder(_ place: URL?) -> URL {
+        place.flatMap { FileManager.default.isWritableFile(atPath: $0.filePath) && !cards.contains(Self.path(of: $0)) ? $0 : nil } ?? todayFolder
     }
 
     private func isTaken(_ url: URL) -> Bool { reserved.contains(url.filePath) || FileManager.default.fileExists(atPath: url.filePath) }
@@ -772,8 +801,7 @@ final class SessionStore {
     /// A free path in `place`, or else in today's folder, which is created if needed. Existing files are never overwritten,
     /// and no other file has the same name with one of the types in `sharing`, because it would be taken for a part of this one.
     func destination(for name: String, in place: URL? = nil, sharing types: [String] = []) throws -> URL {
-        // A card is never written to, and other folders may be protected.
-        let target = place.flatMap { FileManager.default.isWritableFile(atPath: $0.filePath) && !cards.contains(Self.path(of: $0)) ? $0 : nil } ?? todayFolder
+        let target = folder(place)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let base = (name as NSString).deletingPathExtension, type = (name as NSString).pathExtension
         var stem = base, number = 2

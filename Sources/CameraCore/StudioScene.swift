@@ -146,6 +146,11 @@ struct StudioScene: Sendable {
         return PixelFrame(width: width, height: height, bgra: bytes)
     }
 
+    /// The focus position at which a place of the picture is sharp, given from 0 to 1 from the top left.
+    func distance(x: Double, y: Double) -> Float {
+        distance[min(height - 1, max(0, Int(y * Double(height)))) * width + min(width - 1, max(0, Int(x * Double(width))))]
+    }
+
     func frame(_ look: Look) -> PixelFrame {
         if let film = look.film { return filmed(look, film) }
         // A wider aperture means less depth of field.

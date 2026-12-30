@@ -188,6 +188,31 @@ public struct UnfinishedCleanUp: Error, Sendable {
     public let reason: String
 }
 
+/// A focus series that the camera takes by itself with one press of the release: from where the focus is towards infinity.
+public struct CameraStackPlan: Equatable, Sendable {
+    public var frameCount: Int
+    /// Canon's focus increment, from 1 (narrow) to 10 (wide). The camera adjusts it to the aperture.
+    public var increment: Int
+    /// Without a new photo for this long, the series is over. The camera ends early at the far end of the focus.
+    public var silence: Duration
+    /// Focus bracketing was switched on in the camera already, so it stays on and as it is.
+    public var isSetOnCamera: Bool
+
+    public init(frameCount: Int, increment: Int, silence: Duration = .seconds(6), isSetOnCamera: Bool = false) {
+        self.frameCount = frameCount
+        self.increment = increment
+        self.silence = silence
+        self.isSetOnCamera = isSetOnCamera
+    }
+
+    public static let frameCounts = 2...999, increments = 1...10
+
+    public func validate() throws {
+        guard Self.frameCounts.contains(frameCount) else { throw CameraError.invalidPlan("The camera takes from 2 to 999 photos in a focus bracket.") }
+        guard Self.increments.contains(increment) else { throw CameraError.invalidPlan("The focus increment of the camera goes from 1 to 10.") }
+    }
+}
+
 public enum SequenceRunner {
     /// This many failed photos in a row end an interval sequence.
     static let toleratedFailures = 3
@@ -244,6 +269,53 @@ public enum SequenceRunner {
                 throw error
             }
         }
+    }
+
+    /// The camera does the work: it is set up, gets one release, and then only tells which photos it has saved.
+    /// Once it has begun, it cannot be stopped over USB, so a cancelled task still collects what comes.
+    public static func run(_ plan: CameraStackPlan, on camera: any CameraBackend, progress: @escaping ProgressHandler = { _ in }) async throws -> [CaptureResult] {
+        try plan.validate()
+        try Task.checkCancellation()
+        if plan.isSetOnCamera { return try await Task { try await collect(plan, camera, progress) }.value }
+        var results: [CaptureResult] = [], failure: (any Error)?
+        do {
+            for (key, value) in [(SettingKey.focusBracketingShots, "\(plan.frameCount)"), (.focusBracketingIncrement, "\(plan.increment)"), (.focusBracketing, "On")] {
+                var confirmed = try await camera.set(key, to: value).value
+                // Some cameras confirm a change only after a while.
+                for _ in 0..<6 where confirmed != value {
+                    try await Task.sleep(for: .milliseconds(500))
+                    confirmed = try await camera.settings().first { $0.key == key }?.value ?? confirmed
+                }
+                guard confirmed == value else { throw CameraError.deviceFailure("The camera did not take its focus bracketing setting (\(key.rawValue): \(value)). Check that the lens is on AF and that the shutter mode and the drive mode allow focus bracketing.") }
+            }
+            try Task.checkCancellation()
+            results = try await Task { try await collect(plan, camera, progress) }.value
+        } catch { failure = error }
+        return try await finish(results, failure: failure, task: "switch focus bracketing in the camera off again") {
+            // Otherwise the next single photo would become a series.
+            try await patiently { _ = try await camera.set(.focusBracketing, to: "Off") }
+        }
+    }
+
+    private static func collect(_ plan: CameraStackPlan, _ camera: any CameraBackend, _ progress: ProgressHandler) async throws -> [CaptureResult] {
+        var results = [try await camera.capture(.standard)], last = ContinuousClock.now
+        await progress(SequenceProgress(completed: 1, total: plan.frameCount, last: results[0]))
+        while results.count <= plan.frameCount, ContinuousClock.now - last < (results.count == plan.frameCount ? .milliseconds(300) : plan.silence) {
+            let files = try await camera.newFiles(within: .milliseconds(250))
+            guard !files.isEmpty else { continue }
+            last = .now
+            for file in files {
+                // RAW and JPEG of one photo have the same name.
+                if let index = results.firstIndex(where: { $0.files.first?.stem == file.stem }) {
+                    results[index] = CaptureResult(files: results[index].files + [file], date: results[index].date)
+                    await progress(SequenceProgress(completed: results.count, total: plan.frameCount, last: CaptureResult(files: [file], date: results[index].date)))
+                } else if results.count < plan.frameCount {
+                    results.append(CaptureResult(files: [file], date: Date()))
+                    await progress(SequenceProgress(completed: results.count, total: plan.frameCount, last: results[results.count - 1]))
+                }
+            }
+        }
+        return results
     }
 
     /// Start times follow a fixed grid, so shutter delays do not add up. Times that have passed are skipped

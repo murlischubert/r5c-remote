@@ -1,4 +1,5 @@
 import CameraCore
+import CoreGraphics
 import Foundation
 
 /// Photo control over USB. Only connect while the camera's switch is on PHOTO:
@@ -17,6 +18,8 @@ public actor USBCamera: CameraBackend {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     /// Files that arrived together with a long exposure, but belong to other photos.
     private var late: [CapturedFile] = []
+    private var sensor: CGSize?
+    private var focusList: [FocusFrame] = []
 
     /// macOS opens every new camera itself for a moment, so the first attempts may find it taken.
     private static let claimAttempts = 6
@@ -40,13 +43,19 @@ public actor USBCamera: CameraBackend {
         do {
             let camera = try await open()
             model = camera.model
+            sensor = EOSModel.sensor(camera.model)
             let (settings, features) = try await readSettings()
             log?.add("Offers: \(features.map(\.rawValue).sorted().joined(separator: ", "))\n" + Self.summary(settings))
             var capabilities: CameraCapabilities = [.settings, .stillCapture, .liveView, .fileTransfer]
             if features.contains(.focusDrive) { capabilities.insert(.focusDrive) }
             if features.contains(.release) { capabilities.insert(.burst) }
             if !features.isDisjoint(with: [.bulb, .release]) { capabilities.insert(.bulb) }
-            return CameraInfo(model: camera.model, mode: .photo, capabilities: capabilities)
+            // Without the size of the sensor, nobody knows which part of the picture a frame belongs to.
+            if sensor != nil {
+                if features.contains(.focusFrames) { capabilities.insert(.focusFrames) }
+                if features.contains(.touchFocus) { capabilities.insert(.touchFocus) }
+            }
+            return CameraInfo(model: EOSModel.displayName(camera.model), mode: .photo, capabilities: capabilities)
         } catch {
             await disconnect()
             throw error
@@ -72,6 +81,7 @@ public actor USBCamera: CameraBackend {
     public func disconnect() async {
         setHold(.none)
         late = []
+        focusList = []
         guard let transport else { return }
         self.transport = nil
         await transport.finish()
@@ -177,8 +187,23 @@ public actor USBCamera: CameraBackend {
     public func liveViewFrame() async throws -> PixelFrame {
         await untilReleased()
         let (reply, jpeg) = try await send(.preview, timeout: .seconds(10))
-        guard reply == .picture, let frame = PixelFrame(imageData: jpeg) else { throw CameraError.deviceFailure("Live view returned no picture.") }
+        guard case .picture(let focus) = reply, let frame = PixelFrame(imageData: jpeg) else { throw CameraError.deviceFailure("Live view returned no picture.") }
+        if let focus, let sensor { focusList = Self.showsWholeSensor(frame, sensor) ? FocusFrame.list(focus, sensor: sensor) : [] }
         return frame
+    }
+
+    /// With another aspect ratio, the live view shows only a part of the sensor, and nobody knows which.
+    private static func showsWholeSensor(_ frame: PixelFrame, _ sensor: CGSize) -> Bool {
+        abs(Double(frame.width) / Double(max(1, frame.height)) / (sensor.width / sensor.height) - 1) < 0.02
+    }
+
+    public func focusFrames() async -> [FocusFrame] { focusList }
+
+    public func focus(at place: CGPoint) async throws {
+        guard let sensor else { throw CameraError.unsupported("focusing by a click") }
+        await untilReleased()
+        let x = min(1, max(0, place.x)) * (sensor.width - 1), y = min(1, max(0, place.y)) * (sensor.height - 1)
+        try await expectDone(.touchFocus(x: Int(x.rounded()), y: Int(y.rounded())), timeout: .seconds(20))
     }
 
     // MARK: - Internals
@@ -259,6 +284,7 @@ public actor USBCamera: CameraBackend {
         case .newFiles: "new files"
         case .download(let file, _): "copy \(file.name)"
         case .focus(let move): "focus \(move)"
+        case .touchFocus(let x, let y): "focus at \(x), \(y)"
         case .preview: "live view"
         }
     }

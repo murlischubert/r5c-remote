@@ -270,6 +270,8 @@ private struct MonitorItems: View {
     var body: some View {
         Toggle("Zebra", isOn: $model.options.zebra).keyboardShortcut("z", modifiers: [.command, .option])
         Toggle("Focus Peaking", isOn: $model.options.peaking).keyboardShortcut("p", modifiers: [.command, .option])
+        Toggle("Focus Point", isOn: $model.focusesByClick).keyboardShortcut("k", modifiers: [.command, .option]).disabled(!model.isAvailable(.focus))
+        Toggle("Focus Frames of the Camera", isOn: $model.showsFocusFrames)
         Toggle("False Color", isOn: $model.options.falseColor).keyboardShortcut("f", modifiers: [.command, .option])
         Toggle("Skin Zebra", isOn: $model.options.zebraBand)
         Toggle("Spot Meter", isOn: model.binding(.spot)).keyboardShortcut("x", modifiers: [.command, .option])

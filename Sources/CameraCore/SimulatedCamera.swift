@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -33,6 +34,11 @@ public actor SimulatedCamera: CameraBackend {
     /// While the release is held down: when it was pressed, and how many photos have been handed over.
     private var burst: (start: ContinuousClock.Instant, taken: Int)?
     private var unseen: [CapturedFile] = []
+    /// A focus series that the camera takes by itself: when it began, how many photos it has and how many are taken.
+    private var stack: (start: ContinuousClock.Instant, count: Int, taken: Int)?
+    /// Where somebody has clicked last.
+    private var touched: CGPoint?
+    private static let stackRate = 10.0
     /// Light in front of the camera in stops, compared with the normal set, and how it changes with every photo, like at sunset.
     private var light = (stops: 0.0, perPhoto: 0.0)
 
@@ -68,7 +74,7 @@ public actor SimulatedCamera: CameraBackend {
     }
 
     private var capabilities: CameraCapabilities {
-        mode == .photo ? [.settings, .liveView, .focusDrive, .stillCapture, .fileTransfer, .burst, .bulb] : [.settings, .liveView, .focusDrive, .movieRecording]
+        mode == .photo ? [.settings, .liveView, .focusDrive, .stillCapture, .fileTransfer, .burst, .bulb, .focusFrames, .touchFocus] : [.settings, .liveView, .focusDrive, .movieRecording]
     }
 
     public func connect() async throws -> CameraInfo {
@@ -81,6 +87,8 @@ public actor SimulatedCamera: CameraBackend {
         stopClock()
         isRecording = false
         burst = nil
+        stack = nil
+        touched = nil
     }
 
     public func settings() async throws -> [CameraSetting] {
@@ -93,7 +101,7 @@ public actor SimulatedCamera: CameraBackend {
         guard let index = table.firstIndex(where: { $0.key == key }) else { throw CameraError.unsupported(key.rawValue) }
         let old = table[index]
         guard !old.isReadOnly else { throw CameraError.readOnly(key) }
-        guard old.choices.contains(value) else { throw CameraError.invalidValue(key, value) }
+        guard old.choices.contains(value) || old.choices.isEmpty && Int(value).map((2...999).contains) == true else { throw CameraError.invalidValue(key, value) }
         table[index] = old.with(value: value)
         if key == .exposureMode {
             let speed = value == "Bulb" ? table.first { $0.key == .shutterSpeed }?.with(value: "Bulb", isReadOnly: true) : Self.photoSettings.first { $0.key == .shutterSpeed }
@@ -122,7 +130,23 @@ public actor SimulatedCamera: CameraBackend {
             seconds = duration / .seconds(1)
         }
         try await Task.sleep(for: captureDuration)
+        if seconds == nil, value(.focusBracketing) == "On", let count = Int(value(.focusBracketingShots)) { stack = (.now, count, 1) }
         return CaptureResult(files: [shoot(seconds: seconds)], date: Date())
+    }
+
+    /// Takes the photos of the camera's own focus series that are due. The focus moves away from the camera with every photo, and back at the end.
+    private func shootStack() {
+        guard let stack else { return }
+        let step = Int(value(.focusBracketingIncrement)) ?? 1, due = min(stack.count, 1 + Int((ContinuousClock.now - stack.start) / .seconds(1) * Self.stackRate))
+        for _ in stack.taken..<max(stack.taken, due) {
+            focusPosition += step
+            unseen.append(shoot())
+        }
+        self.stack?.taken = max(stack.taken, due)
+        if due == stack.count {
+            focusPosition -= step * (stack.count - 1)
+            self.stack = nil
+        }
     }
 
     private func shoot(seconds: Double? = nil) -> CapturedFile {
@@ -149,9 +173,11 @@ public actor SimulatedCamera: CameraBackend {
     public func newFiles(within limit: Duration) async throws -> [CapturedFile] {
         try requireConnection()
         shootBurst()
+        shootStack()
         if unseen.isEmpty, limit > .zero {
             try await Task.sleep(for: limit)
             shootBurst()
+            shootStack()
         }
         defer { unseen = [] }
         return unseen
@@ -193,6 +219,26 @@ public actor SimulatedCamera: CameraBackend {
     public func liveViewFrame() async throws -> PixelFrame {
         try require(.liveView, "live view")
         return Self.liveScene.frame(look)
+    }
+
+    /// The large sphere plays the subject that a camera finds by itself.
+    private static let subject = CGRect(x: 0.23, y: 0.3, width: 0.235, height: 0.415)
+
+    public func focusFrames() async -> [FocusFrame] {
+        guard isConnected, mode == .photo, film == nil else { return [] }
+        let isServo = value(.focusMode) == "AI Servo"
+        if let touched {
+            let size = CGSize(width: 0.06, height: 0.09), rect = CGRect(x: touched.x - size.width / 2, y: touched.y - size.height / 2, width: size.width, height: size.height)
+            return [FocusFrame(rect: rect.intersection(CGRect(x: 0, y: 0, width: 1, height: 1)), state: isServo ? .tracked : .focused)]
+        }
+        return value(SettingKey(rawValue: "subjectdetection")) == "None" ? [FocusFrame(rect: CGRect(x: 0.47, y: 0.455, width: 0.06, height: 0.09), state: .area)] : [FocusFrame(rect: Self.subject, state: isServo ? .tracked : .area)]
+    }
+
+    public func focus(at place: CGPoint) async throws {
+        try require(.touchFocus, "focusing by a click")
+        try await Task.sleep(for: captureDuration)
+        touched = place
+        focusPosition = Int((Self.liveScene.distance(x: place.x, y: place.y) - Self.startDistance).rounded())
     }
 
     // MARK: - Internals
@@ -286,6 +332,13 @@ public actor SimulatedCamera: CameraBackend {
                                 "1/500", "1/640", "1/800", "1/1000", "1/1250", "1/1600", "1/2000", "1/2500", "1/3200", "1/4000", "1/5000", "1/6400", "1/8000"], format: .shutter),
         CameraSetting(key: .driveMode, label: "Drive mode", group: "Drive", value: "Single",
                       choices: ["Single", "Super high speed continuous shooting", "Continuous high speed", "Continuous low speed"], format: .named(DriveMode.names)),
+        CameraSetting(key: ShutterType.key, label: "Shutter mode", group: "Drive", value: ShutterType.firstCurtain, choices: [ShutterType.firstCurtain, ShutterType.mechanical, ShutterType.electronic], format: .named(ShutterType.names)),
+        CameraSetting(key: .focusMode, label: "AF operation", group: "Focus", value: "One Shot", choices: ["One Shot", "AI Servo"]),
+        CameraSetting(key: SettingKey(rawValue: "subjectdetection"), label: "Subject to detect", group: "Focus", value: "People", choices: ["None", "People", "Animals", "Vehicles"]),
+        CameraSetting(key: SettingKey(rawValue: "eyedetection"), label: "Eye detection", group: "Focus", value: "Enable", choices: ["Disable", "Enable"]),
+        CameraSetting(key: .focusBracketing, label: "In camera", group: "Focus Bracketing", value: "Off", choices: ["Off", "On"]),
+        CameraSetting(key: .focusBracketingShots, label: "Shots", group: "Focus Bracketing", value: "20", choices: []),
+        CameraSetting(key: .focusBracketingIncrement, label: "Increment", group: "Focus Bracketing", value: "4", choices: (1...10).map(String.init)),
         CameraSetting(key: .whiteBalance, label: "White balance", group: "Color", value: "Auto",
                       choices: ["Auto", "Daylight", "Shade", "Cloudy", "Tungsten", "Fluorescent", "Flash", "Manual"]),
         CameraSetting(key: .battery, label: "Battery", group: "Status", value: "100%", choices: [], isReadOnly: true),

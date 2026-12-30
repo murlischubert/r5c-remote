@@ -199,7 +199,12 @@ final class AppModel {
     /// A newer version on GitHub, shown as a small note in the top bar, so it never interrupts a photo, a series or a question.
     private(set) var availableUpdate: AvailableUpdate?
     private(set) var isCheckingForUpdates = false
+    /// How much of an update has been loaded, from 0 to 1.
+    private(set) var updateProgress: Double?
+    /// Loaded, checked and opened.
+    var readyUpdate: ReadyUpdate?
     @ObservationIgnored var fetchLatestVersion: @Sendable () async throws -> AppVersion = { try await UpdateCheck.fetchLatest() }
+    @ObservationIgnored var loadUpdate: @Sendable (AppVersion, @escaping @Sendable (Double) -> Void) async throws -> ReadyUpdate = { try await UpdateCheck.load($0, progress: $1) }
     @ObservationIgnored var runningVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
     @ObservationIgnored var now: () -> Date = { Date() }
     /// Replaced in tests.
@@ -289,7 +294,19 @@ final class AppModel {
     }
     var scopeSettings = ScopeSettings() { didSet { store(scopeSettings, "scopes") } }
     /// Place in the picture that the spot meter reads, from 0 to 1 from the top left. `nil` while it is off.
-    var spot: CGPoint? { didSet { measureSpot() } }
+    var spot: CGPoint? { didSet {
+        // One click cannot do two things.
+        if spot != nil { focusesByClick = false }
+        measureSpot()
+    } }
+    /// A click in the live view moves the focus point of the camera there.
+    var focusesByClick = false { didSet { if focusesByClick, spot != nil { spot = nil } } }
+    /// Where the camera focuses, as it draws it on its own screen.
+    private(set) var focusFrames: [FocusFrame] = []
+    /// The place of a click, until the camera answers.
+    private(set) var focusTarget: CGPoint?
+    var showsFocusFrames = true { didSet { store(showsFocusFrames, "showsFocusFrames") } }
+    @ObservationIgnored private var followingFocus: Task<Void, Never>?
     private(set) var spotReading: SpotReading?
     var waveformMode = WaveformMode.parade { didSet { store(waveformMode, "waveform"); configurePump() } }
     var viewer = ViewerSettings() {
@@ -382,6 +399,7 @@ final class AppModel {
     @ObservationIgnored private let pump: FramePump
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let freeSpace: @Sendable (URL) -> Int64?
+    let secondCopies: SecondCopies
     /// Plays a movie in the viewer.
     private(set) var player: AVPlayer?
     /// A series for which a movie is being set up.
@@ -453,6 +471,7 @@ final class AppModel {
         self.freeSpace = freeSpace ?? { SessionStore.availableBytes(at: $0) }
         self.makeBackend = makeBackend
         session = SessionStore(defaults: defaults, trash: trash)
+        secondCopies = SecondCopies(defaults: defaults, freeSpace: self.freeSpace) { [session] in session.folder }
         network = NetworkSettings(defaults: defaults)
         takes = TakeLog(defaults: defaults)
         film = FilmDesk(defaults.data(forKey: "film").flatMap { try? JSONDecoder().decode(FilmSettings.self, from: $0) } ?? FilmSettings())
@@ -476,6 +495,7 @@ final class AppModel {
         workflowSettings = load("workflowSettings") ?? workflowSettings
         workflow = load("workflow")
         skipsHome = load("skipsHome") ?? false
+        showsFocusFrames = load("showsFocusFrames") ?? showsFocusFrames
         showsHome = !skipsHome || workflow == nil
         presets = load("presets") ?? presets
         overlayStrength = load("overlayStrength") ?? overlayStrength
@@ -569,7 +589,12 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.session.refresh() }
         }
+        ShortcutActions.run = { [weak self] action in
+            guard let self else { throw ShortcutProblem.notReady }
+            return try await perform(action)
+        }
         session.refresh()
+        secondCopies.begin()
         restoreAvailableUpdate()
         background = Task { await run() }
     }
@@ -766,6 +791,7 @@ final class AppModel {
         await source?.stop()
         if finishingCopies {
             await copying?.value
+            await secondCopies.finish()
             for job in Array(preparing.values) { await job.task.value }
             await merges.finish()
         } else {
@@ -779,6 +805,8 @@ final class AppModel {
 
     /// A merge is running, or waits for its photos.
     var isMerging: Bool { merges.isBusy || !preparing.isEmpty }
+
+    func useSecondFolder(_ url: URL?) { do { try secondCopies.use(url) } catch { report(error) } }
 
     /// Photos that have not arrived on this Mac yet.
     var waitingCopies: Int { session.items.count { $0.state == .copying } }
@@ -912,6 +940,8 @@ final class AppModel {
         await stopMacRecording()
         await source?.stop()
         source = nil
+        followingFocus?.cancel()
+        (focusFrames, focusTarget) = ([], nil)
         isLive = false
         isStalled = false
         framesPerSecond = nil
@@ -939,9 +969,23 @@ final class AppModel {
                 pump.handle(chunk) { [weak self] levels in if let self, token == self.videoToken { self.audioLevels = levels } }
             }, onFailure: fail)
             source = next
+            if choice == .backend, has(.focusFrames), let camera { followFocus(of: camera, token: token) }
         } catch {
             await next.stop()
             videoFailed(error, choice: choice, token: token)
+        }
+    }
+
+    /// The frames come with the live view, so looking at them costs the camera nothing.
+    private func followFocus(of camera: any CameraBackend, token: Int) {
+        followingFocus = Task { [weak self] in
+            while !Task.isCancelled {
+                let frames = await camera.focusFrames()
+                guard let self, token == videoToken, !Task.isCancelled else { return }
+                let shown = isStalled ? [] : frames
+                if focusFrames != shown { focusFrames = shown }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
     }
 
@@ -1380,6 +1424,7 @@ final class AppModel {
                 defer { session.release(url) }
                 try await Task.detached(priority: .userInitiated) { try picture.write(to: url, as: .png) }.value
                 session.add(.still, name: url.lastPathComponent, detail: exposureSummary(), state: .onMac(url))
+                secondCopies.add(url)
                 renderer.setReference(try picture.makeTexture(device: renderer.device))
                 referenceName = url.lastPathComponent
                 status = "Saved \(url.lastPathComponent)"
@@ -1825,6 +1870,7 @@ final class AppModel {
             let length = Duration.seconds(summary.duration).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
             let drops = summary.dropped > 0 ? " · \(summary.dropped) frames dropped" : ""
             session.add(.movie, name: recorder.url.lastPathComponent, detail: length + drops, state: .onMac(recorder.url))
+            secondCopies.add(recorder.url)
             status = "Saved \(recorder.url.lastPathComponent)"
         } catch {
             report(reason ?? error)
@@ -1960,6 +2006,8 @@ final class AppModel {
 
     func capture() {
         guard isIdle, camera != nil else { return }
+        // Focus bracketing was switched on at the camera, so one release becomes a whole series.
+        if isStackSetOnCamera, !settings.isBulb { return startCameraStack(isSetOnCamera: true) }
         isCapturing = true
         if case .flipbook = viewing { showLive() }
         // Everything as it is at the click, because somebody may choose another job while the shutter is open.
@@ -2049,6 +2097,7 @@ final class AppModel {
 
     /// Single shooting would only take one photo, however long the release is held.
     private func prepareDriveMode(_ camera: any CameraBackend) async throws {
+        if isStackSetOnCamera, let bracketing = setting(.focusBracketing) { update(bracketing.with(value: try await camera.set(.focusBracketing, to: "Off").value)) }
         guard let drive = setting(.driveMode), !drive.isReadOnly else { return }
         let modes = DriveMode.burstModes(drive.choices)
         guard let wanted = modes.first(where: { $0 == plan.burstMode }) ?? (modes.contains(drive.value) ? drive.value : modes.first { $0 == "Continuous high speed" } ?? modes.first), wanted != drive.value else { return }
@@ -2056,8 +2105,9 @@ final class AppModel {
         update(drive.with(value: try await camera.set(.driveMode, to: wanted).value))
     }
 
-    /// In a continuous mode, every step of a bracket could become several photos.
+    /// In a continuous mode, or with focus bracketing by the camera, every step of a bracket could become several photos.
     private func prepareSingleShots(_ camera: any CameraBackend) async {
+        if isStackSetOnCamera, let bracketing = setting(.focusBracketing), let updated = try? await camera.set(.focusBracketing, to: "Off"), isCurrent(camera) { update(bracketing.with(value: updated.value)) }
         guard let drive = setting(.driveMode), !drive.isReadOnly, DriveMode.burstModes(drive.choices).contains(drive.value), drive.choices.contains("Single") else { return }
         if originalDriveMode == nil { originalDriveMode = drive.value }
         if let updated = try? await camera.set(.driveMode, to: "Single"), isCurrent(camera) { update(drive.with(value: updated.value)) }
@@ -2215,6 +2265,31 @@ final class AppModel {
         }
     }
 
+    var canFocusByClick: Bool { has(.touchFocus) && viewing == .live && isLive }
+
+    /// Moves the focus point of the camera to a place in the live view and focuses there.
+    func focus(at place: CGPoint) {
+        guard canFocusByClick, isIdle, focusTarget == nil else { return }
+        focusTarget = place
+        status = "Focusing"
+        perform { camera in
+            defer { self.focusTarget = nil }
+            try await camera.focus(at: place)
+            guard self.isCurrent(camera) else { return }
+            // Positions are counted in moves, and nobody knows how far the camera has moved now.
+            let hadRange = self.focusMarks.near != nil || self.focusMarks.far != nil
+            self.focusMarks = FocusMarks()
+            // The next frame of an animation or of a roll of film keeps this focus.
+            (self.hasFocused, self.focusesNext) = (true, false)
+            // The camera reports with its next live pictures whether it has found something.
+            let end = ContinuousClock.now + .seconds(2)
+            while ContinuousClock.now < end, !self.focusFrames.contains(where: { $0.state != .area }) { try await Task.sleep(for: .milliseconds(100)) }
+            guard self.isCurrent(camera) else { return }
+            let isSharp = self.focusFrames.contains { $0.state != .area }
+            self.status = (isSharp ? "In focus" : "The focus point was moved") + (hadRange ? ". The focus range was cleared, mark it again" : "")
+        }
+    }
+
     func markFocus(_ end: FocusDirection) { if end == .near { focusMarks.near = focusMarks.position } else { focusMarks.far = focusMarks.position } }
     func clearFocusMarks() { focusMarks = FocusMarks() }
 
@@ -2286,6 +2361,7 @@ final class AppModel {
                     return (facts, FilePrint(url, facts))
                 }.value
                 session.update(id, .onMac(url), facts: facts, print: print)
+                secondCopies.add(url)
                 followLastPhoto()
                 // The first photo after turning the camera is corrected when the second one arrives.
                 updateShownPhoto()
@@ -2319,7 +2395,36 @@ final class AppModel {
         return stack
     }
 
+    /// The camera lists its own focus bracketing and lets the app set it.
+    var canStackInCamera: Bool { [SettingKey.focusBracketing, .focusBracketingShots, .focusBracketingIncrement].allSatisfy { setting($0).map { !$0.isReadOnly } ?? false } }
+    var stacksInCamera: Bool { plan.stacksInCamera && canStackInCamera }
+    /// Switched on in the menus of the camera, or in the Camera tool.
+    var isStackSetOnCamera: Bool { setting(.focusBracketing)?.value == "On" }
+
+    /// Why the camera cannot take a focus series by itself now.
+    var cameraStackProblem: String? {
+        if settings.isBulb { return "Focus bracketing by the camera does not work in BULB. Choose M." }
+        do { try CameraStackPlan(frameCount: plan.focusFrames, increment: plan.focusIncrement).validate() } catch { return error.localizedDescription }
+        return nil
+    }
+
+    /// One release, and the camera takes all photos from where the focus is towards infinity.
+    func startCameraStack(isSetOnCamera: Bool = false) {
+        // A long exposure keeps the camera silent for as long as it takes, and the noise reduction doubles it.
+        let exposure = setting(.shutterSpeed).flatMap { ShutterSpeed.seconds($0.value) } ?? 1
+        let shots = isSetOnCamera ? setting(.focusBracketingShots).flatMap { Int($0.value) } : nil, increment = isSetOnCamera ? setting(.focusBracketingIncrement).flatMap { Int($0.value) } : nil
+        let stack = CameraStackPlan(frameCount: shots ?? plan.focusFrames, increment: increment ?? plan.focusIncrement, silence: isSimulated ? .seconds(1) : .seconds(5 + 2 * exposure), isSetOnCamera: isSetOnCamera)
+        let recipes: [MergeRecipe] = (plan.mergesFocus ? [.focus] : []) + (plan.focusMovie ? [.movie(plan.movie, .focus)] : [])
+        startSequence(named: "Focus bracket by the camera", kind: .focus, recipes: recipes, keepsCameraStack: isSetOnCamera) { camera, progress, _ in
+            try await SequenceRunner.run(stack, on: camera, progress: progress)
+        } ended: { _, _ in
+            // The camera leaves the focus wherever it wants.
+            self.focusMarks = FocusMarks()
+        }
+    }
+
     func startFocusStack() {
+        if stacksInCamera { return startCameraStack() }
         guard pendingMoves == 0 else { return }
         let control = SequenceControl(), stack = focusStack
         sequenceControl = control
@@ -2397,7 +2502,7 @@ final class AppModel {
     }
 
     private func startSequence(
-        named name: String, kind: PhotoSeries.Kind?, recipes: [MergeRecipe] = [], shutter: String? = nil,
+        named name: String, kind: PhotoSeries.Kind?, recipes: [MergeRecipe] = [], shutter: String? = nil, keepsCameraStack: Bool = false,
         _ body: @escaping @Sendable (any CameraBackend, @escaping SequenceRunner.ProgressHandler, @escaping SequenceRunner.PhaseHandler) async throws -> [CaptureResult],
         ended: @escaping @MainActor (_ isComplete: Bool, _ isCleanedUp: Bool) -> Void = { _, _ in }
     ) {
@@ -2419,7 +2524,7 @@ final class AppModel {
                 // A file of the last burst must not be taken for a frame of this series.
                 while lateSeries != nil, isCurrent(camera) { try await Task.sleep(for: .milliseconds(50)) }
                 await restoreDriveMode(camera)
-                await prepareSingleShots(camera)
+                if !keepsCameraStack { await prepareSingleShots(camera) }
                 await collectEarlierFiles(camera, in: lateSeries)
                 let shots: [CaptureResult]
                 var unfinished: UnfinishedCleanUp?
@@ -2438,7 +2543,7 @@ final class AppModel {
                 if let files = try? await camera.newFiles(within: .zero), token == sequenceToken { record(files, series: series, shutter: shutter) }
                 guard token == sequenceToken else { return }
                 let missed = (progress?.total ?? shots.count) - shots.count
-                status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed > 0 ? ", \(missed) failed" : "")
+                status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed <= 0 ? "" : name.hasSuffix("by the camera") ? ", the camera ended \(missed) earlier" : ", \(missed) failed")
                 merges = true
                 ended(true, unfinished == nil)
                 if let unfinished {
@@ -2840,10 +2945,31 @@ extension AppModel {
 
     /// Another question or window of the app is open.
     private var isAsking: Bool {
-        errorText != nil || notice != nil || updateNotice != nil || isConfirmingUSB || isConnectingNetwork || deletion != nil || movieRequest != nil || modeGuide != nil || exportRequest != nil || isImportingLUT
+        errorText != nil || notice != nil || updateNotice != nil || readyUpdate != nil || isConfirmingUSB || isConnectingNetwork || deletion != nil || movieRequest != nil || modeGuide != nil || exportRequest != nil || isImportingLUT
     }
 
-    func download(_ update: AvailableUpdate) { openExternally(update.page) }
+    func showNews(of update: AvailableUpdate) { openExternally(update.page) }
+
+    /// Loads the disk image of the new version into Downloads, checks it and opens it. Nobody but the user installs it.
+    func download(_ update: AvailableUpdate) {
+        guard updateProgress == nil else { return }
+        updateProgress = 0
+        status = "Downloading version \(update.version)"
+        let load = loadUpdate
+        Task {
+            defer { updateProgress = nil }
+            do {
+                let ready = try await load(update.version) { share in Task { @MainActor in if let now = self.updateProgress, share > now { self.updateProgress = share } } }
+                status = "Version \(ready.version) is in “\(ready.file.deletingLastPathComponent().lastPathComponent)”"
+                openExternally(ready.file)
+                // Never over another question: the disk image is open in any case.
+                if !isAsking { readyUpdate = ready }
+            } catch {
+                status = "The update was not downloaded"
+                answer("The update was not downloaded", error.localizedDescription)
+            }
+        }
+    }
 
     /// Removes the note. The automatic check shows only newer versions again; the menu command still shows this one.
     func skip(_ update: AvailableUpdate) {

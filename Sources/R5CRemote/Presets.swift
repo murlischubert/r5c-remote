@@ -10,7 +10,7 @@ struct CameraPreset: Codable, Equatable, Identifiable {
     var isPhoto: Bool
 
     /// In the order in which they have to be sent, because a mode decides which other values exist.
-    static let photoKeys = ["autoexposuremode", "iso", "shutterspeed", "aperture", "exposurecompensation", "meteringmode", "focusmode", "afmethod", "drivemode", "whitebalance", "colortemperature",
+    static let photoKeys = ["autoexposuremode", "iso", "shutterspeed", "aperture", "exposurecompensation", "meteringmode", "focusmode", "afmethod", "subjectdetection", "eyedetection", "drivemode", "shuttertype", "silentshutter", "whitebalance", "colortemperature",
                             "whitebalanceadjusta", "whitebalanceadjustb", "picturestyle", "colorspace", "imageformat", "aspectratio"]
     static let videoKeys = ["fullauto", "shuttermode", "shutterspeed", "isomode", "baseiso", "iso", "irismode", "aperture", "whitebalance", "colortemperature", "colorcompensation"]
 

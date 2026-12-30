@@ -16,7 +16,7 @@ struct ReleaseButtonTests {
     init() async throws {
         _ = NSApplication.shared
         model = try AppModel(defaults: temporaryDefaults())
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 52), styleMask: .borderless, backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 52), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TransportBar(model: model))
         window.orderBack(nil)
@@ -43,8 +43,8 @@ struct ReleaseButtonTests {
                                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
     }
 
-    /// Where the two buttons are in a bar of 1000 points: in the middle, left of the one for the Mac.
-    private func position(burst: Bool) -> Double { burst ? 490 : 448 }
+    /// Where the two buttons are in a bar of 1200 points: in the middle, left of the one for the Mac.
+    private func position(burst: Bool) -> Double { burst ? 560 : 515 }
 
     @Test func clickTakesOnePhoto() async throws {
         defer { close() }

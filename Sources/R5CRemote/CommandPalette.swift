@@ -139,6 +139,8 @@ extension AppModel {
             PaletteItem(title: "Zebra", place: "Monitor", symbol: Aid.zebra.symbol, shortcut: "⌥⌘Z", words: "clipping highlights overexposed") { [weak self] in self?.options.zebra.toggle() },
             PaletteItem(title: "Skin Zebra", place: "Monitor", symbol: Aid.skin.symbol, words: "second zebra face") { [weak self] in self?.options.zebraBand.toggle() },
             PaletteItem(title: "Focus Peaking", place: "Monitor", symbol: Aid.peaking.symbol, shortcut: "⌥⌘P", words: "sharp edges") { [weak self] in self?.options.peaking.toggle() },
+            PaletteItem(title: "Focus Point", place: "Monitor", symbol: Aid.focus.symbol, shortcut: "⌥⌘K", words: "touch af click autofocus sharp tap", isEnabled: isAvailable(.focus)) { [weak self] in self?.focusesByClick.toggle() },
+            PaletteItem(title: "Focus Frames of the Camera", place: "Monitor", symbol: Aid.focus.symbol, words: "af point eye face tracking") { [weak self] in self?.showsFocusFrames.toggle() },
             PaletteItem(title: "False Color", place: "Monitor", symbol: Aid.falseColor.symbol, shortcut: "⌥⌘F", words: "exposure") { [weak self] in self?.options.falseColor.toggle() },
             PaletteItem(title: "False Color in Stops", place: "Monitor", symbol: Aid.falseColor.symbol, words: "exposure zones el") { [weak self] in
                 self?.options.falseColorInStops.toggle()

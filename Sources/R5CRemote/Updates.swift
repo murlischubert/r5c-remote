@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import os
 
 /// A version number such as 0.6.1, compared part by part, so 0.10.0 is newer than 0.9.0.
 struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
@@ -29,13 +31,16 @@ enum UpdateCheck {
     static let releasesPage = URL(string: "https://github.com/murlischubert/r5c-remote/releases/latest")!
 
     enum Failure: LocalizedError, Equatable {
-        case unreachable, refused(Int), unreadable
+        case unreachable, refused(Int), unreadable, unverified, damaged, full
 
         var errorDescription: String? {
             switch self {
             case .unreachable: "GitHub could not be reached. Check the internet connection. On the camera's Wi-Fi, the Mac may have no internet."
             case .refused(let status): "GitHub did not answer the question right now (status \(status)). Try again later, or look at Help › Releases."
             case .unreadable: "The answer from GitHub could not be read. Look at Help › Releases."
+            case .unverified: "GitHub has no checksum for this version, so the app cannot tell whether the file is the right one. Look at Help › Releases."
+            case .damaged: "The file is not the one that was published, so it was deleted. Try again later, or look at Help › Releases."
+            case .full: "The update could not be saved. Check the space on the disk, or look at Help › Releases."
             }
         }
     }
@@ -52,7 +57,9 @@ enum UpdateCheck {
         return version
     }
 
-    static func fetchLatest() async throws -> AppVersion {
+    static func fetchLatest() async throws -> AppVersion { try version(from: await answer()) }
+
+    private static func answer() async throws -> Data {
         // No cookies, no cache, and a short wait: an automatic check must never hold anything up.
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -72,8 +79,136 @@ enum UpdateCheck {
         do { (data, response) = try await session.data(for: request) } catch { throw Failure.unreachable }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure.refused(status) }
-        return try version(from: data)
+        return data
     }
+
+    // MARK: - Download
+
+    static let imageName = "R5C-Remote.dmg"
+    private static let largest = 500_000_000
+
+    /// The disk image of a release: what GitHub says about it, and an address made here from the version, never a link from the answer.
+    struct Image: Equatable { let version: AppVersion, address: URL, digest: String }
+
+    static func image(from data: Data) throws -> Image {
+        struct Release: Decodable {
+            struct Asset: Decodable { let name: String, digest: String?, size: Int }
+            let tag_name: String, assets: [Asset]
+        }
+        let version = try version(from: data)
+        // `AppVersion` has accepted the tag, so it only has digits, points and perhaps a “v”.
+        guard let release = try? JSONDecoder().decode(Release.self, from: data), let asset = release.assets.first(where: { $0.name == imageName }), asset.size <= largest,
+              let address = URL(string: "https://github.com/murlischubert/r5c-remote/releases/download/\(release.tag_name)/\(imageName)") else { throw Failure.unreadable }
+        guard let digest = asset.digest?.lowercased(), digest.hasPrefix("sha256:"), case let hex = digest.dropFirst(7), hex.count == 64, hex.allSatisfy(\.isHexDigit) else { throw Failure.unverified }
+        return Image(version: version, address: address, digest: String(hex))
+    }
+
+    static func isGenuine(_ file: URL, _ image: Image) -> Bool { (try? SecondCopies.digest(of: file)).map { $0.map { String(format: "%02x", $0) }.joined() == image.digest } ?? false }
+
+    /// Asks again what the latest version is, because hours may have passed, and loads it.
+    static func load(_ wanted: AppVersion, progress: @escaping @Sendable (Double) -> Void) async throws -> ReadyUpdate {
+        let image = try image(from: await answer())
+        guard image.version >= wanted else { throw Failure.unreadable }
+        let loaded = try await Loader.load(image.address, largest: largest, progress: progress)
+        defer { try? FileManager.default.removeItem(at: loaded) }
+        guard isGenuine(loaded, image) else { throw Failure.damaged }
+        return ReadyUpdate(version: image.version, file: try place(loaded, for: image))
+    }
+
+    /// Puts the checked file into Downloads. If macOS does not allow that, a folder of the app has to do.
+    static func place(_ loaded: URL, for image: Image, folders: [URL] = [.downloadsDirectory, .cachesDirectory.appending(path: "R5C Remote", directoryHint: .isDirectory)]) throws -> URL {
+        let manager = FileManager.default
+        for folder in folders {
+            try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            for number in 1...50 {
+                let target = folder.appending(path: "R5C-Remote-\(image.version)\(number == 1 ? "" : "-\(number)").dmg", directoryHint: .notDirectory)
+                if manager.fileExists(atPath: target.filePath) {
+                    // Loaded before.
+                    if isGenuine(target, image) { return target }
+                    continue
+                }
+                guard (try? manager.copyItem(at: loaded, to: target)) != nil else { break }
+                mark(target, from: image.address)
+                return target
+            }
+        }
+        throw Failure.full
+    }
+
+    /// The mark that browsers put on every download, so that macOS checks the new version like any other one.
+    private static func mark(_ file: URL, from address: URL) {
+        var file = file, values = URLResourceValues()
+        values.quarantineProperties = [
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String, kLSQuarantineAgentNameKey as String: "R5C Remote", kLSQuarantineDataURLKey as String: address.absoluteString,
+        ]
+        try? file.setResourceValues(values)
+    }
+
+    /// One download with its progress. Only GitHub's own servers may answer.
+    private final class Loader: NSObject, URLSessionDownloadDelegate {
+        private let state: OSAllocatedUnfairLock<(done: CheckedContinuation<URL, any Error>?, file: URL?)>
+        private let largest: Int
+        private let progress: @Sendable (Double) -> Void
+
+        private init(_ done: CheckedContinuation<URL, any Error>, largest: Int, progress: @escaping @Sendable (Double) -> Void) {
+            state = OSAllocatedUnfairLock(uncheckedState: (done, nil))
+            self.largest = largest
+            self.progress = progress
+        }
+
+        static func load(_ address: URL, largest: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+            try await withCheckedThrowingContinuation { done in
+                let configuration = URLSessionConfiguration.ephemeral
+                (configuration.timeoutIntervalForRequest, configuration.timeoutIntervalForResource) = (30, 1800)
+                (configuration.httpShouldSetCookies, configuration.httpCookieAcceptPolicy, configuration.urlCache) = (false, .never, nil)
+                let session = URLSession(configuration: configuration, delegate: Loader(done, largest: largest, progress: progress), delegateQueue: nil)
+                var request = URLRequest(url: address)
+                request.setValue("R5C-Remote", forHTTPHeaderField: "User-Agent")
+                request.setValue("en", forHTTPHeaderField: "Accept-Language")
+                session.downloadTask(with: request).resume()
+                session.finishTasksAndInvalidate()
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(UpdateCheck.isTrusted(request.url) ? request : nil)
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData written: Int64, totalBytesWritten total: Int64, totalBytesExpectedToWrite expected: Int64) {
+            if total > largest { return downloadTask.cancel() }
+            if expected > 0 { progress(Double(total) / Double(expected)) }
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            // The file is gone as soon as this function returns.
+            let kept = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-\(UUID().uuidString).dmg", directoryHint: .notDirectory)
+            guard (try? FileManager.default.moveItem(at: location, to: kept)) != nil else { return }
+            state.withLock { $0.file = kept }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+            let (done, file) = state.withLockUnchecked { state in
+                defer { state.done = nil }
+                return (state.done, state.file)
+            }
+            let status = (task.response as? HTTPURLResponse)?.statusCode
+            if let file { done?.resume(returning: file) } else { done?.resume(throwing: error != nil || status == nil ? Failure.unreachable : status == 200 ? Failure.full : Failure.refused(status ?? 0)) }
+        }
+    }
+
+    /// Encrypted, and from GitHub or the servers where it keeps the files of releases.
+    static func isTrusted(_ address: URL?) -> Bool {
+        guard let address, address.scheme == "https", let host = address.host()?.lowercased() else { return false }
+        return host == "github.com" || host.hasSuffix(".githubusercontent.com")
+    }
+}
+
+/// A new version on this Mac, ready to be installed by the user.
+struct ReadyUpdate: Identifiable, Equatable {
+    let version: AppVersion
+    let file: URL
+    var id: String { version.description }
 }
 
 /// A newer version on GitHub, and the one that is running.

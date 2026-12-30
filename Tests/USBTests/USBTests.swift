@@ -119,7 +119,7 @@ private func cameraHelper(jpeg: Data = Data()) -> FakeHelper {
             ], features: [.focusDrive, .release, .bulb]), Data())
         case .set(let name, let value): (.setting(HelperSetting(name: name, label: "", value: value, choices: ["400", "800"], isReadOnly: false)), Data())
         case .capture: (.files([CapturedFile(folder: "/card/DCIM", name: "IMG_0001.CR3"), CapturedFile(folder: "/card/DCIM", name: "IMG_0001.JPG")], missed: 0), Data())
-        case .preview: (.picture, jpeg)
+        case .preview: (.picture(focus: nil), jpeg)
         default: (.done, Data())
         }
     }
@@ -467,6 +467,83 @@ private let eosEntries = [
     #expect(modes("Canon EOS R6m2").count == 15)
 }
 
+/// A picture in the shape of a whole photo, or of a crop.
+private func jpeg(_ width: Int, _ height: Int) throws -> Data {
+    let url = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-tests-\(UUID().uuidString).jpg")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try PixelFrame(width: width, height: height, bgra: [UInt8](repeating: 120, count: width * height * 4)).write(to: url, as: .jpeg)
+    return try Data(contentsOf: url)
+}
+
+/// The driver gives sensor pixels, the app draws parts of the picture, and a click goes the same way back.
+@Test func focusFramesAndClicksFitThePicture() async throws {
+    let whole = try jpeg(960, 640), cropped = try jpeg(640, 640), shape = OSAllocatedUnfairLock(initialState: whole), text = OSAllocatedUnfairLock<String?>(initialState: "2048,1366,1024,683,17,3;4096,2732,819,546,20,1")
+    func helper(_ model: String, _ features: Set<HelperFeature>) -> FakeHelper {
+        FakeHelper { request in
+            switch request {
+            case .detect: (.cameras([HelperCamera(model: model, port: "usb:")]), Data())
+            case .settings: (.settings([], features: features), Data())
+            case .preview: (.picture(focus: text.withLock { $0 }), shape.withLock { $0 })
+            default: (.done, Data())
+            }
+        }
+    }
+    let one = helper("Canon EOS R5 C", [.focusFrames, .touchFocus]), camera = USBCamera { one }
+    let info = try await camera.connect()
+    #expect(info.capabilities.contains([.focusFrames, .touchFocus]))
+    #expect(await camera.focusFrames().isEmpty)
+    _ = try await camera.liveViewFrame()
+    let frames = await camera.focusFrames()
+    #expect(frames.map(\.state) == [.focused, .tracked] && abs(frames[0].rect.minX - 0.25) < 0.001 && abs(frames[0].rect.minY - 0.25) < 0.001 && abs(frames[0].rect.width - 0.125) < 0.001 && abs(frames[1].rect.midX - 0.55) < 0.001)
+    // Not asked this time: the last frames stay. An empty list: the camera sees nothing.
+    text.withLock { $0 = nil }
+    _ = try await camera.liveViewFrame()
+    #expect(await camera.focusFrames() == frames)
+    text.withLock { $0 = "" }
+    _ = try await camera.liveViewFrame()
+    #expect(await camera.focusFrames().isEmpty)
+    // Nobody knows which part of the sensor a crop shows.
+    text.withLock { $0 = "2048,1366,1024,683,17,3" }
+    shape.withLock { $0 = cropped }
+    _ = try await camera.liveViewFrame()
+    #expect(await camera.focusFrames().isEmpty)
+    try await camera.focus(at: CGPoint(x: 0.5, y: 0.25))
+    try await camera.focus(at: CGPoint(x: 1.2, y: -1))
+    #expect(one.requests.suffix(2) == [.touchFocus(x: 4096, y: 1366), .touchFocus(x: 8191, y: 0)])
+    await camera.disconnect()
+    #expect(await camera.focusFrames().isEmpty)
+    // A camera whose sensor nobody has looked up gets no frames rather than wrong ones, and its name as it is written on the body.
+    let other = helper("Canon EOS 90D", [.focusFrames, .touchFocus]), old = USBCamera { other }
+    #expect(try await !old.connect().capabilities.contains(.touchFocus))
+    await #expect(throws: CameraError.self) { try await old.focus(at: .zero) }
+    let second = helper("Canon EOS 5Rm2", [.touchFocus]), newer = USBCamera { second }
+    let name = try await newer.connect()
+    #expect(name.model == "Canon EOS R5 Mark II" && name.capabilities.contains(.touchFocus) && second.requests.contains(.open(HelperCamera(model: "Canon EOS 5Rm2", port: "usb:"))))
+}
+
+/// What newer drivers add to the settings of an EOS R camera.
+@Test func newSettingsHaveTheirPlace() {
+    func raw(_ name: String, _ value: String, _ choices: [String]) -> HelperSetting { HelperSetting(name: name, label: name, value: value, choices: choices, isReadOnly: false) }
+    let settings = SettingCatalog.settings([
+        raw("shuttertype", "Unknown value 0002", ["Electronic 1st curtain", "Unknown value 0002", "Electronic"]), raw("subjectdetection", "People", ["None", "People"]), raw("eyedetection", "Enable", ["Disable", "Enable"]),
+        raw("focusbracketing", "Off", ["Off", "On"]), raw("focusbracketingshots", "100", []), raw("autofocus", "On", ["On", "Off"]), raw("eosafframes", "", []), raw("eosafframe", "0,0,0,0", []), raw("eosviewfinderhistogram", "", []),
+    ])
+    #expect(settings.map(\.key.rawValue).sorted() == ["eyedetection", "focusbracketing", "focusbracketingshots", "shuttertype", "subjectdetection"])
+    let shutter = settings.first { $0.key == ShutterType.key }
+    #expect(shutter?.displayValue == "Mechanical" && shutter?.choices.map { shutter!.format.text($0) } == ["Electronic 1st curtain", "Mechanical", "Electronic"])
+}
+
+/// 998 values are too many for a list, but the number can be typed.
+@Test func longRangesAreTyped() throws {
+    let shots = widget(GP_WIDGET_RANGE, "focusbracketingshots"), other = widget(GP_WIDGET_RANGE, "something")
+    defer { for item in [shots, other] { gp_widget_free(item) } }
+    for item in [shots, other] { gp_widget_set_range(item, 2, 999, 1) }
+    try Widgets.write("120", to: shots)
+    let setting = try #require(try Widgets.setting(shots))
+    #expect(setting.value == "120" && setting.choices.isEmpty && !setting.isReadOnly)
+    #expect(try Widgets.setting(other)?.isReadOnly == true)
+}
+
 @Test func everySettingWithANameIsExplained() {
     let missing = SettingCatalog.named.filter { SettingHelp.text(for: SettingKey(rawValue: $0)) == nil }
     #expect(missing.isEmpty, "\(missing)")
@@ -475,11 +552,22 @@ private let eosEntries = [
 /// One click is one photo. Whatever the camera says and whatever is known about it, the app releases once, or not at all.
 @Test func theReleaseIsNeverPressedTwice() throws {
     let file = CapturedFile(folder: "/", name: "IMG_0001.CR3")
+    // Newer drivers leave out the autofocus themselves. Then there is only this one way, whatever comes of it.
+    for focus in [HelperFocus.keep, .lock] {
+        for works in [true, false] {
+            var known: Bool?, ways: [String] = []
+            let photo = try? GPhotoSession.release(focus, keepsFocus: &known, withoutFocusing: { ways.append("without"); if works { return file } else { throw CameraError.busy } },
+                                                   button: { ways.append("button"); return .refused }, usual: { ways.append("usual"); return file })
+            #expect(ways == ["without"] && (photo != nil) == works)
+        }
+    }
+    var untouched: Bool?
+    #expect(try GPhotoSession.release(.usual, keepsFocus: &untouched, withoutFocusing: { throw CameraError.busy }, button: { .refused }, usual: { file }) == file)
     for focus in [HelperFocus.usual, .keep, .lock] {
         for before in [nil, true, false] as [Bool?] {
             for result in [GPhotoSession.ButtonResult.photo(file), .refused, .silence(isGarbled: true), .silence(isGarbled: false)] {
                 var known = before, pressed = 0, usual = 0
-                let photo = try? GPhotoSession.release(focus, keepsFocus: &known) { pressed += 1; return result } usual: { usual += 1; return file }
+                let photo = try? GPhotoSession.release(focus, keepsFocus: &known, withoutFocusing: nil) { pressed += 1; return result } usual: { usual += 1; return file }
                 // A refused button has not moved the shutter. Everything else that was pressed counts.
                 let releases = (result == .refused ? 0 : pressed) + usual, situation = "\(focus), \(String(describing: before)), \(result)"
                 #expect(releases <= 1 && pressed <= 1 && usual <= 1, "\(situation)")

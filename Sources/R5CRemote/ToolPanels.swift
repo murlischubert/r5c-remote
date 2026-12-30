@@ -394,10 +394,12 @@ private struct SessionPanel: View {
         .task(id: FreeSpaceKey(folder: session.folder, files: session.items.count, isRecording: model.isRecordingOnMac)) { freeBytes = await session.freeBytes() }
         ToolSection(title: "Photos") {
             SwitchRow("Copy new photos to this Mac", info: "Copies every new photo unchanged into the folder of the day, RAW files included. The original always stays on the card.", isOn: $session.copiesPhotos)
+            FileNamingControls(session: session).disabled(!session.copiesPhotos)
             SwitchRow("Show new photos in the viewer", info: "Opens every photo in the viewer as soon as it has arrived, with all aids and scopes. Back to the live picture with ⌘L.", isOn: $session.showsNewPhotos).disabled(!session.copiesPhotos)
             SwitchRow("Ask before deleting a single photo", info: "For several photos the app always asks. Everything goes to the Trash and comes back with ⌘Z.", isOn: Binding(get: { !model.deletesWithoutAsking }, set: { model.deletesWithoutAsking = !$0 }))
             Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
+        ToolSection(title: "Second Copy", info: "A backup while you shoot: everything that is saved on this Mac is copied to a second folder too, into the same folders of the day. The app never changes or deletes these copies, also when you delete the photo here. If the drive is missing, the photos wait for it, also over a restart.") { SecondCopyControls(model: model) }
         ToolSection(title: "Recording on This Mac") {
             Row(label: "Format", info: "Format of recordings on this Mac. HEVC makes small files. ProRes 422 LT is easier to edit, but takes about ten times the space.") {
                 Picker("Format", selection: $session.codec) { ForEach(MovieRecorder.Codec.allCases) { Text($0.rawValue).tag($0) } }

@@ -56,6 +56,12 @@ func workflowPictures() async throws {
     try await save("w-studio-frame")
     model.viewer.guide = .off
     model.spot = nil
+    model.openStep = .focus
+    model.focusesByClick = true
+    model.focus(at: CGPoint(x: 0.36, y: 0.42))
+    try await eventually("focused") { model.focusTarget == nil && model.focusFrames.first?.state == .focused }
+    try await save("w-studio-focus")
+    model.focusesByClick = false
     model.openStep = .choose
     for (index, shot) in model.session.groups.flatMap(\.shots).enumerated() { model.session.rate(shot: shot.id, [4, 0, -1, 5][index]) }
     model.workspace = .grid
@@ -63,6 +69,8 @@ func workflowPictures() async throws {
     model.workspace = .viewer
 
     try await begin(.action, .photo)
+    model.openStep = .settings
+    try await save("w-action-settings")
     model.openStep = .shoot
     model.beginBurst()
     try await eventually("burst") { model.burstCount >= 7 }
@@ -88,6 +96,9 @@ func workflowPictures() async throws {
     model.markFocus(.far)
     model.openStep = .plan
     try await save("w-macro")
+    model.plan.stacksInCamera = true
+    try await save("w-macro-camera")
+    model.plan.stacksInCamera = false
 
     model.workflowSettings.timeLapse = TimeLapsePlan(eventMinutes: 45, movieSeconds: 10)
     model.workflowSettings.timeLapse.followsLight = true
@@ -182,6 +193,22 @@ func workflowPictures() async throws {
     model.begin(.everything)
     model.workspace = .viewer
     try await save("w-everything")
+    try await begin(.everything, .photo)
+    model.tool = .session
+    model.session.naming = FileNaming(template: .dateNameNumber, name: "Smith")
+    let second = root.deletingLastPathComponent().appending(path: "Backup Drive/Photos", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+    model.useSecondFolder(second)
+    for _ in 0..<2 {
+        model.capture()
+        try await eventually("photo") { model.isIdle && model.waitingCopies == 0 }
+    }
+    try await eventually("second copies") { model.secondCopies.waiting.isEmpty }
+    try await save("w-session")
+    model.useSecondFolder(nil)
+    model.session.naming = FileNaming()
+    try await begin(.everything, .video)
+    model.tool = .cinema
     model.showsPalette = true
     try await save("w-palette")
     model.showsPalette = false

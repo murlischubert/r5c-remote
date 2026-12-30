@@ -280,6 +280,7 @@ extension AppModel {
         switch primary {
         case .bracket: if case .failure(let error) = bracketFrames { return error.localizedDescription }
         case .stack:
+            if stacksInCamera { return cameraStackProblem }
             if pendingMoves > 0 { return "The focus is still moving." }
             return advice(.focusBracket).blocker ?? stackProblem
         case .longExposure: return longExposure == nil ? advice(.longExposure).blocker ?? "The camera does not offer this time." : nil
@@ -306,7 +307,7 @@ extension AppModel {
     var primaryCaption: (title: String, detail: String)? {
         switch primary {
         case .bracket: ("HDR bracket", "\(plan.bracketFrames) photos, \(ShootingPlan.stopsLabel(plan.bracketThirds)) apart")
-        case .stack: ("Focus stack", "\(plan.focusFrames) photos" + (focusMarks.range == nil ? "" : ", near to far"))
+        case .stack: ("Focus stack", "\(plan.focusFrames) photos" + (stacksInCamera ? " by the camera" : focusMarks.range == nil ? "" : ", near to far"))
         case .longExposure: ("Long exposure", Self.length(plan.exposureSeconds))
         case .interval: (workflow == .night ? workflowSettings.night.rawValue : "Time-lapse", "\(plan.seriesFrames) photos in \(Self.length(seriesSeconds))")
         case .photo where workflow == .stopMotion: ("Take frame \(animationFrames + 1)", "")
@@ -583,5 +584,66 @@ extension AppModel {
             hiddenLayout = (showsTools, showsFilmstrip, showsScopes)
             (showsTools, showsFilmstrip, showsScopes) = (false, false, false)
         } else { (showsTools, showsFilmstrip, showsScopes) = (true, workflow?.layout.showsFilmstrip ?? true, workflow?.layout.showsScopes ?? true) }
+    }
+}
+
+// MARK: - Shortcuts
+
+extension AppModel {
+    /// Does what the button in the window does, under the same conditions, and says what came of it.
+    func perform(_ action: ShortcutAction) async throws -> String {
+        func require(_ isPossible: Bool, _ problem: String) throws { if !isPossible { throw ShortcutProblem.message(problem) } }
+        /// A shortcut waits for its answer, but not for a long exposure.
+        func wait(_ isDone: () -> Bool) async throws {
+            let end = ContinuousClock.now + .seconds(15)
+            while !isDone(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        switch action {
+        case .photo:
+            try require(has(.stillCapture), "Connect the camera with its switch on PHOTO first.")
+            try require(isIdle, "The camera is still busy.")
+            capture()
+            try await wait { isIdle }
+            return isIdle ? errorText ?? status : "The release was pressed."
+        case .main:
+            try require(primary != .none, "Connect the camera first.")
+            // A burst needs a finger on the button, so the shortcut takes one photo.
+            if primary == .photo || primary == .burst { return try await perform(.photo) }
+            if primary == .clip { return try await perform(.clip(starts: !isRecording)) }
+            if primary == .macRecording { return try await perform(.macRecording(starts: !isRecordingOnMac)) }
+            try require(isIdle, "The camera is still busy.")
+            if let primaryProblem { throw ShortcutProblem.message(primaryProblem) }
+            startPrimary()
+            return (primaryCaption?.title ?? "The series") + " has started."
+        case .stop:
+            try require(isSequenceRunning, "No series is running.")
+            cancelSequence()
+            return "The series ends after this photo."
+        case .clip(let starts):
+            try require(has(.movieRecording), "Connect the camera with its switch on VIDEO (Cinema) first.")
+            if isRecording == starts { return starts ? "A clip is running already." : "No clip is running." }
+            try require(canToggleClip, "The camera is still busy.")
+            toggleRecording()
+            try await wait { isRecording == starts }
+            try require(isRecording == starts, errorText ?? "The camera has not confirmed it.")
+            return starts ? "The clip is running." : "The clip has stopped."
+        case .macRecording(let starts):
+            if isRecordingOnMac == starts { return starts ? "The Mac is recording already." : "The Mac is not recording." }
+            try require(isLive || !starts, "There is no live picture to record.")
+            toggleMacRecording()
+            try await wait { isRecordingOnMac == starts }
+            return starts ? "The Mac is recording." : status
+        case .still:
+            try require(canGrabStill, "There is no picture to save.")
+            grabStill()
+            return "The still is saved in the folder of today."
+        case .preset(let name):
+            let wanted = name.trimmingCharacters(in: .whitespaces)
+            guard let preset = fittingPresets.first(where: { $0.name.localizedCaseInsensitiveCompare(wanted) == .orderedSame }) else { throw ShortcutProblem.message("There is no preset “\(wanted)” for this side of the camera.") }
+            try require(isIdle && !isRecording, "The camera is still busy.")
+            apply(preset)
+            try await wait { !isApplying }
+            return status
+        }
     }
 }

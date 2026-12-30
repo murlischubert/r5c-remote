@@ -74,13 +74,7 @@ struct ContentView: View {
         } message: {
             Text("Check the power switch on the camera. In VIDEO (Cinema), USB control can freeze the EOS R5 C until you remove the battery." + (model.usbWarning.map { "\n\n" + $0 } ?? ""))
         }
-        .alert("A new version of R5C Remote is available", isPresented: Binding(get: { model.updateNotice != nil }, set: { if !$0 { model.updateNotice = nil } }), presenting: model.updateNotice) { update in
-            Button("Show Download") { model.download(update) }
-            Button("Skip This Version") { model.skip(update) }
-            Button("Later", role: .cancel) {}
-        } message: { update in
-            Text("Version \(update.version.description) is on GitHub, and you have \(update.running.description). The release page says what has changed and has the download. Nothing is installed by itself, and your photos and settings stay as they are.")
-        }
+        .modifier(UpdateAlerts(model: model))
         .fileImporter(isPresented: $model.isImportingLUT, allowedContentTypes: [.init(filenameExtension: "cube") ?? .data], allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): model.importLUTs(urls)
@@ -111,6 +105,29 @@ struct ContentView: View {
         guard let request = model.deletion else { return "" }
         let photos = request.photos.count, results = request.results
         return "Move \(photos) \(photos == 1 ? "item" : "items")\(results > 0 ? " and \(results) merged result\(results == 1 ? "" : "s")" : "") to the Trash?"
+    }
+}
+
+/// A new version: the choice, and what to do once it is loaded. Apart from the window, because the compiler gives up on too many alerts in one place.
+private struct UpdateAlerts: ViewModifier {
+    @Bindable var model: AppModel
+
+    func body(content: Content) -> some View {
+        content
+            .alert("A new version of R5C Remote is available", isPresented: Binding(get: { model.updateNotice != nil }, set: { if !$0 { model.updateNotice = nil } }), presenting: model.updateNotice) { update in
+                Button("Download Update") { model.download(update) }
+                Button("What's New") { model.showNews(of: update) }
+                Button("Skip This Version") { model.skip(update) }
+                Button("Later", role: .cancel) {}
+            } message: { update in
+                Text("Version \(update.version.description) is on GitHub, and you have \(update.running.description). The app loads it into your Downloads folder, compares it with GitHub's checksum and opens it. Nothing is installed by itself.")
+            }
+            .alert("The new version is ready", isPresented: Binding(get: { model.readyUpdate != nil }, set: { if !$0 { model.readyUpdate = nil } }), presenting: model.readyUpdate) { _ in
+                Button("Quit R5C Remote") { NSApp.terminate(nil) }
+                Button("Later", role: .cancel) {}
+            } message: { ready in
+                Text("“\(ready.file.lastPathComponent)” is checked and open. Quit R5C Remote, drag the new app into the Applications folder and choose Replace. Settings and photos stay as they are. The first time, macOS asks as with every download: open System Settings › Privacy & Security and click Open Anyway.")
+            }
     }
 }
 
@@ -145,14 +162,16 @@ struct TopBar: View {
                 if let start = model.recordingStart ?? model.macRecordingStart {
                     RecordingClock(start: start)
                 }
-                if let update = model.availableUpdate {
+                if let share = model.updateProgress {
+                    Label("Loading \(Int((share * 100).rounded()))%", systemImage: "arrow.down.circle").font(Theme.value.monospacedDigit()).foregroundStyle(Theme.accent).help("Loads the new version of R5C Remote into your Downloads folder")
+                } else if let update = model.availableUpdate {
                     // A note, not a question: it must never interrupt a shoot.
                     Button { model.updateNotice = update } label: {
                         Label("Update \(update.version.description)", systemImage: "arrow.down.circle.fill")
                             .font(Theme.value).foregroundStyle(Theme.accent)
                     }
                     .buttonStyle(.plain)
-                    .help("A new version of R5C Remote is on GitHub. Click for its download page. Nothing is installed by itself.")
+                    .help("A new version of R5C Remote is on GitHub. Click to load it. Nothing is installed by itself.")
                 }
                 if let battery = model.setting(.battery) {
                     Label(battery.value, systemImage: batterySymbol(battery.value)).font(Theme.value).padding(.leading, 8)

@@ -30,8 +30,8 @@ extension StudioCheck {
         }
         let raw = make(find(SettingKey(rawValue: "imageformat")), .quality, "Format", target: "RAW", reason: "RAW keeps everything the sensor has seen. White balance, highlights and shadows can still be changed later.",
                        fits: { $0.lowercased().contains("raw") }, best: { list in list.first { $0 == "RAW" } ?? list.first { $0.lowercased() == "craw" } ?? list.first { $0.lowercased().contains("raw") } })
-        /// Only on cameras that report it. The R5 C does not, so the guide asks for it in a tip.
-        let shutterType = make(find(SettingKey(rawValue: "shuttertype")), .shutterType, "Shutter type", target: "not electronic", reason: "The electronic shutter cannot use flash, ends at 0.5 s and shows stripes under many LED lamps.",
+        /// Only on cameras that report it. For the others, the guide asks for it in a tip.
+        let shutterType = make(find(SettingKey(rawValue: "shuttertype")), .shutterType, "Shutter mode", target: "1st curtain or mechanical", reason: "The electronic shutter cannot use flash, ends at 0.5 s and shows stripes under many LED lamps.",
                                fits: { !($0.lowercased().contains("electronic") && !$0.lowercased().contains("first") && !$0.lowercased().contains("1st")) }, best: { list in list.first { $0.lowercased().contains("first") || $0.lowercased().contains("1st") } ?? list.first { $0.lowercased().contains("mechanical") } })
         /// The camera counts zero, or the largest number it knows, as never.
         let never = ["0", "65535", "4294967295", "disable", "off"]

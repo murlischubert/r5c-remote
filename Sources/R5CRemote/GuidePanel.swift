@@ -397,7 +397,8 @@ private struct MacroStep: View {
     private static let sizes: [(name: String, value: Double)] = [("1:10", 0.1), ("1:5", 0.2), ("1:4", 0.25), ("1:3", 1.0 / 3), ("1:2", 0.5), ("1:1.4", 0.71), ("1:1", 1), ("1.4:1", 1.4), ("2:1", 2), ("5:1", 5)]
 
     var body: some View {
-        FocusRangeControls(model: model)
+        StackChoice(model: model)
+        if model.stacksInCamera { ClickFocusRows(model: model) } else { FocusRangeControls(model: model) }
         let macro = model.workflowSettings.macro, aperture = model.setting(.aperture).flatMap { Double($0.value) } ?? 5.6
         // On a row that is always there, so that no change is missed while a number is typed.
         Row(label: "Scale", info: "Size on the sensor to real size, as written on macro lenses. At 1:1, something 36 mm wide fills the picture; at 1:2 it is 72 mm.") {
@@ -405,7 +406,9 @@ private struct MacroStep: View {
         }
         .onChange(of: model.workflowSettings.macro) { model.followPlan() }
         NumberField(label: "Depth of the subject (mm)", value: $model.workflowSettings.macro.depth, format: .number.locale(Self.english), info: "From the nearest to the farthest point that has to be sharp, in millimeters.")
-        if let sharp = macro.depthOfField(aperture: aperture), let photos = model.stackPhotos {
+        if model.stacksInCamera {
+            CameraStackControls(model: model)
+        } else if let sharp = macro.depthOfField(aperture: aperture), let photos = model.stackPhotos {
             let one = sharp.formatted(.number.precision(.significantDigits(2)).locale(Self.english))
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(photos.possible) photos").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
@@ -417,8 +420,9 @@ private struct MacroStep: View {
             }
             .padding(9).frame(maxWidth: .infinity, alignment: .leading).background(Theme.window, in: .rect(cornerRadius: 5))
         }
-        Button { showsMore.toggle() } label: { Label(showsMore ? "Fewer options" : "More options", systemImage: showsMore ? "chevron.up" : "chevron.down").font(Theme.label).foregroundStyle(Theme.dim).contentShape(.rect) }.buttonStyle(.plain)
-        if showsMore { FocusStackControls(model: model) } else { AdviceNotes(model: model, advice: model.advice(.focusBracket)) }
+        if !model.stacksInCamera { Button { showsMore.toggle() } label: { Label(showsMore ? "Fewer options" : "More options", systemImage: showsMore ? "chevron.up" : "chevron.down").font(Theme.label).foregroundStyle(Theme.dim).contentShape(.rect) }.buttonStyle(.plain)
+            if showsMore { FocusStackControls(model: model) } else { AdviceNotes(model: model, advice: model.advice(.focusBracket)) }
+        }
     }
 }
 
@@ -485,8 +489,10 @@ private struct SettingsStep: View {
                 if open > 1 { Button("Apply All \(open)") { model.applyChecks() }.buttonStyle(FlatButtonStyle(prominent: true)).disabled(!model.isIdle || model.isRecording) }
             }
             if model.isRecording { Note("Change settings between takes. The camera's manual advises against new ISO values during a clip.") } else { ExposureHintRow(model: model) }
+            if workflow == .action { ClickFocusRows(model: model, shown: Set(rows.map(\.key))) }
             if workflow == .studio, model.workflowSettings.light == .flash { TipNote("Is the live view too dark? Set Expo. simulation to Disable in the shooting menu of the camera. And use the mechanical shutter or the electronic first curtain: with the electronic shutter, flash does not fire.") }
-            if workflow == .night || workflow == .macro { TipNote("Use the mechanical shutter or the electronic first curtain. The electronic shutter ends at 0.5 s and shows stripes under many lamps.") }
+            // A camera that reports its shutter mode gets a suggestion instead.
+            if model.setting(ShutterType.key) == nil, workflow == .night || workflow == .macro { TipNote("Use the mechanical shutter or the electronic first curtain. The electronic shutter ends at 0.5 s and shows stripes under many lamps.") }
             if workflow == .studio, model.workflowSettings.light == .lamps { TipNote("LED lamps can leave stripes. Use 1/50 or 1/100 s where the mains has 50 Hz, and 1/60 or 1/120 s at 60 Hz.") }
             if workflow == .action { TipNote("cRAW files are smaller, so the camera can keep its speed for longer. High speed + also needs Wi-Fi switched off in the camera, and does not work with the WFT-R10 attached.") }
             if workflow == .stopMotion { TipNote("If the brightness still flickers, the iris is the reason: it closes a little differently each time. Use the largest opening, or a lens with a manual iris.") }
@@ -599,9 +605,67 @@ private struct FocusStep: View {
             Picker("Zoom", selection: $model.viewer.zoom) { ForEach(ViewerZoom.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
         }
         SwitchRow("Focus peaking", info: "Colors the edges that are in focus.", isOn: $model.options.peaking)
+        ClickFocusRows(model: model)
         if model.has(.focusDrive) {
-            Row(label: "Move the focus", info: "Nearer to the left, farther to the right, in three sizes. The switch on the lens has to be on AF.") { FocusButtons(model: model) }
+            Row(label: "Move focus", info: "Nearer to the left, farther to the right, in three sizes. The switch on the lens has to be on AF.") { FocusButtons(model: model) }
         }
+    }
+}
+
+/// Focusing by a click, and what the camera looks for. Only for cameras that offer it.
+struct ClickFocusRows: View {
+    @Bindable var model: AppModel
+    /// Settings that are on the screen already.
+    var shown: Set<SettingKey> = []
+    private static let keys = [SettingKey.focusMode, SettingKey(rawValue: "afmethod"), SettingKey(rawValue: "subjectdetection"), SettingKey(rawValue: "eyedetection")]
+
+    var body: some View {
+        if model.has(.touchFocus) {
+            SwitchRow("Focus where I click", info: "A click in the live view moves the focus point of the camera there and focuses, like a finger on its screen. The switch on the lens has to be on AF. In Stop Motion and Scan Film, the next photos keep this focus.", isOn: $model.focusesByClick)
+                .disabled(!model.isAvailable(.focus))
+        }
+        if model.has(.focusFrames) {
+            SwitchRow("Show focus frames", info: "Shows where the camera focuses, in the colors of its own screen: white where it looks or what it has found, green when it is sharp, blue while it follows something. Photos and recordings do not contain them.", isOn: $model.showsFocusFrames)
+        }
+        ForEach(Self.keys.filter { !shown.contains($0) }, id: \.self) { key in
+            if let setting = model.setting(key), !setting.isReadOnly { SettingRow(setting: setting, refused: model.refused[key] ?? [], step: { model.step($0, up: $1) }) { model.set($0, to: $1) }.disabled(!model.isIdle) }
+        }
+    }
+}
+
+/// Who moves the focus for a stack. Only for cameras that can do it themselves.
+struct StackChoice: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        if model.canStackInCamera {
+            Row(label: "Focus moved by", info: "The app: moves the focus over USB between two ends that you mark, with a pause for vibrations. The camera: takes the whole series after one release, much faster, from where the focus is towards infinity. It cannot be stopped from the Mac, and flash does not fire.") {
+                Picker("Focus moved by", selection: $model.plan.stacksInCamera) {
+                    Text("App").tag(false)
+                    Text("Camera").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            }
+        }
+    }
+}
+
+/// The focus bracketing of the camera itself.
+struct CameraStackControls: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        NumberField(label: "Photos", value: $model.plan.focusFrames, format: .number.locale(Locale(identifier: "en_US")), info: "From 2 to 999. The camera ends earlier when it reaches the far end of the focus.")
+        Row(label: "Increment", info: "How far the focus moves between two photos, from 1 (narrow) to 10 (wide), without a unit. The camera adjusts it to the aperture. Canon does not say how far that is, so make a short test first.") {
+            Picker("Increment", selection: $model.plan.focusIncrement) { ForEach(1...10, id: \.self) { Text("\($0)").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
+        }
+        if let smoothing = model.setting(SettingKey(rawValue: "focusbracketingsmoothing")), !smoothing.isReadOnly {
+            SettingRow(setting: smoothing, refused: [], step: { model.step($0, up: $1) }) { model.set($0, to: $1) }.disabled(!model.isIdle)
+        }
+        SwitchRow("Merge for full sharpness", info: "Merges the photos on the Mac to one picture that is sharp everywhere.", isOn: $model.plan.mergesFocus)
+        MovieSwitch(isOn: $model.plan.focusMovie, kind: .focus)
+        if let problem = model.cameraStackProblem { WarningNote(problem) }
+        TipNote("Focus on the nearest part first, for example with a click in the picture. The camera goes from there towards infinity. Canon recommends f/5.6 to f/11 and a tripod.")
     }
 }
 
@@ -765,7 +829,7 @@ private struct ShootStep: View {
             if let caption = model.primaryCaption, !caption.detail.isEmpty, model.primary != .clip, model.primary != .macRecording { Note(caption.detail) }
             if let problem = model.primaryProblem { WarningNote(problem) }
             if model.primary == .interval { ForEach(model.seriesWarnings, id: \.self) { WarningNote($0) } }
-            if model.primary == .stack, model.focusMarks.range == nil, model.primaryProblem == nil { TipNote("No range is marked, so the stack begins where the focus is now.") }
+            if model.primary == .stack, !model.stacksInCamera, model.focusMarks.range == nil, model.primaryProblem == nil { TipNote("No range is marked, so the stack begins where the focus is now.") }
         }
         switch workflow {
         case .action: BurstControls(model: model)

@@ -17,10 +17,13 @@ struct ShootingPanel: View {
             StartButton(title: "Start Exposure Bracket", isPossible: model.canShoot && (try? model.bracketFrames.get()) != nil) { model.startBracket() }
         }
         ToolSection(title: "Focus Bracket", info: SeriesTips.focusBracket) {
-            FocusRangeControls(model: model)
-            FocusStackControls(model: model)
-            StartButton(title: "Start Focus Bracket", isPossible: model.canShoot && model.advice(.focusBracket).isPossible && model.pendingMoves == 0 && model.stackProblem == nil) { model.startFocusStack() }
-            Note("Leave the switch on the lens on AF, so that the app can move the focus. The camera does not refocus during the series.")
+            StackChoice(model: model)
+            if model.stacksInCamera { CameraStackControls(model: model) } else {
+                FocusRangeControls(model: model)
+                FocusStackControls(model: model)
+            }
+            StartButton(title: "Start Focus Bracket", isPossible: model.canShoot && model.pendingMoves == 0 && (model.stacksInCamera ? model.cameraStackProblem == nil : model.advice(.focusBracket).isPossible && model.stackProblem == nil)) { model.startFocusStack() }
+            Note(model.stacksInCamera ? "Leave the switch on the lens on AF. The camera takes all photos after one release, and the app copies them." : "Leave the switch on the lens on AF, so that the app can move the focus. The camera does not refocus during the series.")
         }
         ToolSection(title: "Long Exposure", info: SeriesTips.longExposure) {
             ExposureTimeControls(model: model)

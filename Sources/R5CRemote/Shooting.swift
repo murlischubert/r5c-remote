@@ -20,6 +20,9 @@ struct ShootingPlan: Codable, Equatable {
     var settleSeconds = 0.5
     var returnsFocus = true
     var mergesFocus = false
+    /// The camera moves the focus and takes the photos by itself, if it can.
+    var stacksInCamera = false
+    var focusIncrement = 4
 
     var seriesFrames = 100
     var intervalSeconds = 5.0
@@ -53,6 +56,7 @@ struct ShootingPlan: Codable, Equatable {
         burstMode = read(.burstMode, burstMode)
         (bracketFrames, bracketThirds, mergesExposures, savesLight) = (read(.bracketFrames, bracketFrames), read(.bracketThirds, bracketThirds), read(.mergesExposures, mergesExposures), read(.savesLight, savesLight))
         (focusFrames, focusesNear, focusStep, focusMoves) = (read(.focusFrames, focusFrames), read(.focusesNear, focusesNear), read(.focusStep, focusStep), read(.focusMoves, focusMoves))
+        (stacksInCamera, focusIncrement) = (read(.stacksInCamera, stacksInCamera), min(10, max(1, read(.focusIncrement, focusIncrement))))
         (settleSeconds, returnsFocus, mergesFocus) = (read(.settleSeconds, settleSeconds), read(.returnsFocus, returnsFocus), read(.mergesFocus, mergesFocus))
         (seriesFrames, intervalSeconds, delaySeconds) = (read(.seriesFrames, seriesFrames), read(.intervalSeconds, intervalSeconds), read(.delaySeconds, delaySeconds))
         (usesLongExposure, exposureSeconds, pauseSeconds) = (read(.usesLongExposure, usesLongExposure), read(.exposureSeconds, exposureSeconds), read(.pauseSeconds, pauseSeconds))
