@@ -518,6 +518,9 @@ final class SessionStore {
 
     func saveRecords() { library.flush() }
 
+    /// Tells about a folder in which stars, series and film recipes cannot be saved.
+    func onProblem(_ tell: @escaping @Sendable (String) -> Void) { library.onProblem.withLock { $0 = tell } }
+
     // MARK: - Ratings and orientation
 
     func rate(shot id: UUID, _ rating: Int) { rate([id], rating) }

@@ -492,7 +492,20 @@ public final class GPhotoSession {
         return nil
     }
 
+    /// The driver fetches larger files in pieces of this size.
+    private static let blockSize: Int64 = 1_048_576
+    /// Room that has to stay free on the disk, as in the app.
+    private static let reserve: Int64 = 2_000_000_000
+
     private func download(_ file: CapturedFile, to path: String) throws {
+        var info = CameraFileInfo()
+        try check(gp_camera_file_get_info(try opened(), file.folder, file.name, &info, context))
+        let size: Int64? = info.file.fields.rawValue & GP_FILE_INFO_SIZE.rawValue == 0 ? nil : Int64(clamping: info.file.size)
+        // The app cannot know how long a movie is, and one that does not fit would fill the disk.
+        var disk = statfs()
+        if let size, statfs((path as NSString).deletingLastPathComponent, &disk) == 0, Int64(clamping: disk.f_bavail) * Int64(disk.f_bsize) < size + (size > 200_000_000 ? Self.reserve : 0) {
+            throw CameraError.deviceFailure("There is not enough space on the disk for \(file.name). It stays on the camera's card.")
+        }
         let descriptor = Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path]) }
         var target: OpaquePointer?
@@ -503,6 +516,11 @@ public final class GPhotoSession {
             try check(code)
             defer { gp_file_free(target) }
             try check(gp_camera_file_get(try opened(), file.folder, file.name, GP_FILE_TYPE_NORMAL, target, context))
+            // For files in several pieces, the driver ignores failed writes and a camera that stops in the middle, and says that all is well.
+            var written = stat()
+            guard fstat(descriptor, &written) == 0, written.st_size > 0, (size ?? 0) <= Self.blockSize || written.st_size >= size ?? 0 else {
+                throw CameraError.deviceFailure("Only a part of \(file.name) arrived on this Mac, so it was not kept. The original is on the camera's card. Check the disk, and copy it again.")
+            }
         } catch {
             unlink(path)
             throw error

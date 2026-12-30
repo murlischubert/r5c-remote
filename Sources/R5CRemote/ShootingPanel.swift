@@ -224,8 +224,8 @@ struct FocusStackControls: View {
 
     var body: some View {
         let marks = model.focusMarks
-        NumberField(label: "Photos", value: $model.plan.focusFrames, format: .number.locale(english), info: "Number of photos. With a marked range they are spread evenly over it.")
-        if marks.range == nil { NumberField(label: "Steps per photo", value: $model.plan.focusMoves, format: .number.locale(english), info: "Number of focus moves of the chosen size between two photos, if no range is marked.") }
+        NumberField(label: "Photos", value: $model.plan.focusFrames, info: "Number of photos. With a marked range they are spread evenly over it.")
+        if marks.range == nil { NumberField(label: "Steps per photo", value: $model.plan.focusMoves, info: "Number of focus moves of the chosen size between two photos, if no range is marked.") }
         Row(label: "Direction", info: "Where the series begins. Near to far is usual for macro.") {
             Picker("Direction", selection: $model.plan.focusesNear) {
                 Text("Near to far").tag(false)
@@ -233,7 +233,7 @@ struct FocusStackControls: View {
             }
             .labelsHidden().controlSize(.small).fixedSize()
         }
-        NumberField(label: "Settle time (s)", value: $model.plan.settleSeconds, format: .number.locale(english), info: "Pause after each focus move, so that vibrations die down before the photo.")
+        NumberField(label: "Settle time (s)", value: $model.plan.settleSeconds, info: "Pause after each focus move, so that vibrations die down before the photo.")
         SwitchRow("Return to start", info: "Moves the focus back to where it was before the series. Close, but not exact, because lenses have some play.", isOn: $model.plan.returnsFocus)
         SwitchRow("Merge for full sharpness", info: "Merges the photos on the Mac to one picture that is sharp everywhere, and corrects the change of angle that most lenses have while focusing.", isOn: $model.plan.mergesFocus)
         MovieSwitch(isOn: $model.plan.focusMovie, kind: .focus)
@@ -247,7 +247,7 @@ struct FocusStackControls: View {
 struct DelayControl: View {
     @Bindable var model: AppModel
     var body: some View {
-        NumberField(label: "Start delay (s)", value: $model.plan.delaySeconds, format: .number.locale(english), info: "Time before the first photo, so that the tripod stops shaking after you have touched the Mac.")
+        NumberField(label: "Start delay (s)", value: $model.plan.delaySeconds, info: "Time before the first photo, so that the tripod stops shaking after you have touched the Mac.")
     }
 }
 
@@ -256,7 +256,7 @@ struct ExposureTimeControls: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        NumberField(label: "Exposure (s)", value: $model.plan.exposureSeconds, format: .number.locale(english), info: "Up to 30 seconds the app uses the shutter speeds of the camera. For more, the camera has to be in BULB, and the app opens and closes the shutter.")
+        NumberField(label: "Exposure (s)", value: $model.plan.exposureSeconds, info: "Up to 30 seconds the app uses the shutter speeds of the camera. For more, the camera has to be in BULB, and the app opens and closes the shutter.")
         if model.has(.stillCapture) {
             switch model.longExposure {
             case (.bulb, _)?: Note("The camera is in BULB mode. The app opens and closes the shutter.")
@@ -275,7 +275,7 @@ struct IntervalControls: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        NumberField(label: "Photos", value: $model.plan.seriesFrames, format: .number.locale(english), info: "Number of photos in the series. You can stop earlier at any time.")
+        NumberField(label: "Photos", value: $model.plan.seriesFrames, info: "Number of photos in the series. You can stop earlier at any time.")
         Row(label: "Exposure", info: "As set on the camera, or the same long exposure for every photo, for example for stars.") {
             Picker("Exposure", selection: $model.plan.usesLongExposure) {
                 Text("As set on the camera").tag(false)
@@ -285,9 +285,9 @@ struct IntervalControls: View {
         }
         if model.plan.usesLongExposure {
             ExposureTimeControls(model: model)
-            NumberField(label: "Pause between photos (s)", value: $model.plan.pauseSeconds, format: .number.locale(english), info: "Time between the end of one exposure and the start of the next. Keep it short for star trails without gaps.")
+            NumberField(label: "Pause between photos (s)", value: $model.plan.pauseSeconds, info: "Time between the end of one exposure and the start of the next. Keep it short for star trails without gaps.")
         } else {
-            NumberField(label: "Interval (s)", value: $model.plan.intervalSeconds, format: .number.locale(english), info: "Time from the start of one photo to the start of the next. The times do not drift, also in long series.")
+            NumberField(label: "Interval (s)", value: $model.plan.intervalSeconds, info: "Time from the start of one photo to the start of the next. The times do not drift, also in long series.")
         }
         DelayControl(model: model)
         KeepFocusRow(model: model)
@@ -306,7 +306,7 @@ struct SeriesLength: View {
         Row(label: "Duration") { Text(AppModel.length(model.seriesSeconds)).font(Theme.value).foregroundStyle(Theme.text) }
         if model.plan.intervalMovie {
             Row(label: "Length of the movie") {
-                Text(AppModel.duration(Double(model.plan.movie.order.frames(model.plan.seriesFrames).count) / Double(model.plan.movie.framesPerSecond))).font(Theme.value).foregroundStyle(Theme.text)
+                Text(AppModel.duration(Double(model.plan.movie.order.length(model.plan.seriesFrames)) / Double(model.plan.movie.framesPerSecond))).font(Theme.value).foregroundStyle(Theme.text)
             }
         }
         if model.has(.stillCapture) { ForEach(model.seriesWarnings, id: \.self) { WarningNote($0) } }

@@ -18,6 +18,22 @@ Focus. A new camera driver, and with it a live view that works like the screen o
 - **If the camera cannot focus**, the app now says so instead of “Unspecified error”
 - **Fixed:** clicks of the spot meter and of Pick Film Base were lost when the button was held for longer than a second, or when the app was busy
 - **Shortcuts:** seven actions for Apple's Shortcuts app, and with it for Siri and Stream Deck
+- **Studio & Portrait** opens every new photo large in the viewer from the start. The switch is in the step Shoot, and ⌘L returns to the live picture
+
+From a review of the whole app before this release. All of these were there before 0.9.0:
+
+- **Fixed: half a photo could count as copied.** If the disk or the camera failed in the middle of a file, the driver said that all was well. Now every copy is compared with the size the camera names, and a part is not kept
+- **Photos that are only on the card:** if copying fails, for example because the folder is protected or its drive is gone, the app says so after the series. Copy Again above the filmstrip fetches all of them, and the app asks before it quits
+- **A shortcut that is held down** no longer releases, starts, stops or deletes again and again
+- **Quitting or closing the window** during a series or a recording on the Mac asks first
+- **Numbers** can be typed with a comma as well as a point. Before, 2,5 became 2. Numbers that make no sense are refused, and a very large one can no longer end the app
+- **Movies from photos:** a photo that cannot be read no longer costs the whole movie. The one before stays in its place, and the app names the gaps. A series that ends early, for example because the card is full, still makes its movie
+- **Unplugging a microphone** no longer ends the recording of a capture card
+- **Movies recorded with other cameras** stay on the card until you ask for them, and a long copy is no longer cut off after two minutes
+- **Stars in a protected folder:** the app says that they cannot be saved
+- **Save Positive** no longer replaces a .cube file with the same name
+- **Star keys, arrows and delete** also work with Caps Lock on
+- **File names** use the Gregorian year on Macs with another calendar
 
 ## 0.8.1 – 2026-12-30
 

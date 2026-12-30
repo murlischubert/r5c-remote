@@ -110,7 +110,7 @@ final class PhotoLibrary: @unchecked Sendable {
     static let rawTypes: Set = ["cr3", "cr2", "crw", "dng"]
     private static let photoTypes: Set = rawTypes.union(["jpg", "jpeg", "heic", "heif", "hif", "tif", "tiff", "png", "exr"])
     /// Includes Cinema RAW Light and MXF, which macOS cannot play by itself.
-    private static let movieTypes: Set = ["mov", "mp4", "m4v", "crm", "mxf"]
+    static let movieTypes: Set = ["mov", "mp4", "m4v", "crm", "mxf"]
 
     // Only used on `queue`.
     private let queue = DispatchQueue(label: "r5c.library", qos: .userInitiated)
@@ -120,6 +120,8 @@ final class PhotoLibrary: @unchecked Sendable {
     private var damaged: Set<String> = []
     private let facts = OSAllocatedUnfairLock(initialState: [String: (modified: Date?, facts: PhotoFacts?)]())
     private let isClosing = OSAllocatedUnfairLock(initialState: false)
+    /// Called with a folder in which stars and series cannot be saved.
+    let onProblem = OSAllocatedUnfairLock<(@Sendable (String) -> Void)?>(initialState: nil)
 
     // MARK: - Records
 
@@ -168,7 +170,12 @@ final class PhotoLibrary: @unchecked Sendable {
             guard let record = records[folder]?.record, record.version <= FolderRecord.currentVersion else { continue }
             let place = URL(filePath: folder, directoryHint: .isDirectory), url = place.appending(path: Self.recordName)
             if damaged.remove(folder) != nil { _ = try? FileManager.default.replaceItemAt(place.appending(path: ".r5c-remote-damaged.json"), withItemAt: url) }
-            if record.files.isEmpty, !record.isSearched { try? FileManager.default.removeItem(at: url) } else if let data = try? JSONEncoder().encode(record) { try? data.write(to: url, options: .atomic) }
+            if record.files.isEmpty, !record.isSearched { try? FileManager.default.removeItem(at: url) } else if let data = try? JSONEncoder().encode(record) {
+                do { try data.write(to: url, options: .atomic) } catch {
+                    // The folder is gone together with its photos, so there is nothing to tell.
+                    if FileManager.default.fileExists(atPath: folder) { onProblem.withLock { $0 }?(folder) }
+                }
+            }
             records[folder]?.modified = Self.modified(url)
         }
         unsaved = []

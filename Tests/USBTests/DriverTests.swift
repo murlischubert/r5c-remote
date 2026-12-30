@@ -12,9 +12,9 @@ struct DriverTests {
     private let bench = ProcessInfo.processInfo.environment["R5C_DRIVER"] ?? ""
 
     /// `scenario` are the words Tests/DriverBench/fakeusb.c knows.
-    private func session(_ scenario: String, model: String = "Canon EOS R5 C", exposure: Double = 0.05) -> GPhotoSession {
+    private func session(_ scenario: String, model: String = "Canon EOS R5 C", exposure: Double = 0.05, size: Int = 1000, stop: Int = 4_000_000_000) -> GPhotoSession {
         // The settings of libgphoto2 of whoever runs the test stay as they are.
-        for (name, value) in ["CAMLIBS": bench + "/camlibs", "IOLIBS": bench + "/iolibs", "HOME": bench + "/home", "XDG_CONFIG_HOME": bench + "/home", "FAKE": scenario, "FAKE_LOG": bench + "/log.txt", "FAKE_EXPOSURE": "\(exposure)", "FAKE_OFF": "1", "FAKE_BUSY_UNTIL": "0", "FAKE_LATE": "0.2"] {
+        for (name, value) in ["CAMLIBS": bench + "/camlibs", "IOLIBS": bench + "/iolibs", "HOME": bench + "/home", "XDG_CONFIG_HOME": bench + "/home", "FAKE": scenario, "FAKE_LOG": bench + "/log.txt", "FAKE_EXPOSURE": "\(exposure)", "FAKE_OFF": "1", "FAKE_BUSY_UNTIL": "0", "FAKE_LATE": "0.2", "FAKE_SIZE": "\(size)", "FAKE_STOP": "\(stop)"] {
             setenv(name, value, 1)
         }
         try? FileManager.default.removeItem(atPath: bench + "/log.txt")
@@ -52,6 +52,48 @@ struct DriverTests {
         #expect(photos == 1 && found == ["IMG_0001.CR3"], "\(found)")
         // The next one works as if nothing had happened.
         #expect(names(session.handle(.capture(.usual)).reply) == ["IMG_0002.CR3"] && photos == 2)
+        session.close()
+    }
+
+    // MARK: - Copying
+
+    /// Takes a photo and copies it. How large the copy is, `nil` if there is none.
+    private func copy(_ session: GPhotoSession) throws -> (reply: HelperReply, size: Int?) {
+        guard case .files(let files, _) = session.handle(.capture(.usual)).reply, let file = files.first else { throw CameraError.busy }
+        let path = bench + "/copy.part"
+        try? FileManager.default.removeItem(atPath: path)
+        let reply = session.handle(.download(file, path: path)).reply
+        return (reply, try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int)
+    }
+
+    @Test(arguments: [1000, 1_048_576, 5_000_000]) func aPhotoArrivesWhole(size: Int) throws {
+        let session = session("plain", size: size), copy = try copy(session)
+        #expect(copy.reply == .done && copy.size == size)
+        session.close()
+    }
+
+    /// The driver says that all is well when the camera sends nothing more in the middle of a file.
+    @Test func halfAPhotoFromTheCameraIsNone() throws {
+        let session = session("plain", size: 5_000_000, stop: 2_097_152), copy = try copy(session)
+        guard case .failure(let reason) = copy.reply else { return #expect(Bool(false), "\(copy)") }
+        #expect(copy.size == nil && reason.contains("Only a part"))
+        // The connection goes on.
+        #expect(names(session.handle(.capture(.usual)).reply).count == 1)
+        session.close()
+    }
+
+    /// The disk takes no more after 3 MB: full, over quota, or a network drive that is gone for a moment. The driver says that all is well here too.
+    @Test func halfAPhotoOnTheDiskIsNone() throws {
+        let session = session("plain", size: 5_000_000)
+        signal(SIGXFSZ, SIG_IGN)
+        var old = rlimit()
+        getrlimit(RLIMIT_FSIZE, &old)
+        var limit = rlimit(rlim_cur: 3_000_000, rlim_max: old.rlim_max)
+        setrlimit(RLIMIT_FSIZE, &limit)
+        defer { setrlimit(RLIMIT_FSIZE, &old) }
+        let copy = try copy(session)
+        guard case .failure(let reason) = copy.reply else { return #expect(Bool(false), "\(copy)") }
+        #expect(copy.size == nil && reason.contains("Only a part"))
         session.close()
     }
 

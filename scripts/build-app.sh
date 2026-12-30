@@ -68,6 +68,7 @@ cat > "$contents/Info.plist" <<PLIST
 <key>NSDownloadsFolderUsageDescription</key><string>Saves a new version of the app there when you ask for it.</string>
 <key>NSRemovableVolumesUsageDescription</key><string>Opens photos on your drives and saves second copies there, if you choose a folder on one.</string>
 <key>NSNetworkVolumesUsageDescription</key><string>Opens photos on your network drives and saves second copies there, if you choose a folder on one.</string>
+<key>LSMultipleInstancesProhibited</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Records sound from the input you choose, together with the picture.</string>
 </dict></plist>
 PLIST

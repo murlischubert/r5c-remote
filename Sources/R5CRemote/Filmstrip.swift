@@ -25,6 +25,11 @@ struct Filmstrip: View {
                         .buttonStyle(.plain).help("Move to Trash (⌫)").accessibilityLabel("Move to Trash")
                 }
                 Spacer()
+                let missing = model.uncopied.count
+                if missing > 0 {
+                    Button { model.copyMissing() } label: { Label("\(missing) only on the card: Copy Again", systemImage: "exclamationmark.triangle.fill").font(Theme.label).foregroundStyle(Theme.accent) }
+                        .buttonStyle(.plain).disabled(!model.has(.fileTransfer) || !model.isIdle).help("These photos could not be copied to this Mac. Their originals are on the camera's card, so do not format it yet.")
+                }
                 MergeStatus(merges: model.merges)
                 if model.workspace == .grid {
                     Slider(value: $model.thumbnailWidth, in: 130...480) { Text("Thumbnail size") }.labelsHidden().controlSize(.mini).frame(width: 90).help("Size of the thumbnails")
@@ -464,7 +469,7 @@ struct PhotoKeys: ViewModifier {
     /// In the viewer, the keys only count for the photo that can be seen, and not for one that was marked before while the live picture is shown.
     var isViewer = false
     /// macOS adds the function key to every arrow key, and SwiftUI has no name for it any more.
-    private static let ofArrows: EventModifiers = [.shift, .numericPad, EventModifiers(rawValue: 64)]
+    private static let ofArrows: EventModifiers = [.shift, .numericPad, .capsLock, EventModifiers(rawValue: 64)]
 
     private var counts: Bool {
         guard isViewer else { return true }
@@ -488,12 +493,12 @@ struct PhotoKeys: ViewModifier {
                 return .handled
             }
             .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
-                guard counts, !model.chosen.isEmpty, press.modifiers.isEmpty else { return .ignored }
+                guard counts, !model.chosen.isEmpty, press.modifiers.subtracting(.capsLock).isEmpty else { return .ignored }
                 model.askToDelete(model.chosen)
                 return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "012345xX"), phases: .down) { press in
-                guard counts, model.selection != nil, press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
+                guard counts, model.selection != nil, press.modifiers.subtracting([.shift, .numericPad, .capsLock]).isEmpty else { return .ignored }
                 model.rate(Int(press.characters) ?? -1)
                 return .handled
             }

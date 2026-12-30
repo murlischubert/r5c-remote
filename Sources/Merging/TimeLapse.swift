@@ -20,6 +20,9 @@ public struct MovieSettings: Codable, Equatable, Hashable, Sendable {
     public enum Order: String, Codable, CaseIterable, Sendable {
         case asTaken = "As taken", reversed = "Reversed", thereAndBack = "There and back"
 
+        /// How many frames the movie has, without listing them.
+        public func length(_ count: Int) -> Int { self == .thereAndBack ? max(0, count) + max(0, count - 2) : max(0, count) }
+
         public func frames(_ count: Int) -> [Int] {
             let count = max(0, count)
             return switch self {
@@ -67,17 +70,21 @@ public struct MovieSettings: Codable, Equatable, Hashable, Sendable {
     /// About how many bytes the movie takes, rather too many than too few.
     public func estimatedBytes(frames: Int, photo: (width: Int, height: Int)) -> Int64 {
         let size = dimensions(photo: photo)
-        return Int64(Double(order.frames(frames).count * size.width * size.height) * format.bytesPerPixel) + 50_000_000
+        return Int64(Double(order.length(frames)) * Double(size.width * size.height) * format.bytesPerPixel) + 50_000_000
     }
 }
 
 /// Turns a series of photos into a movie, one photo per frame.
 public enum TimeLapse {
     /// `turns` are quarter turns clockwise for each frame, in addition to what the files say.
-    public static func write(_ frames: [URL], turns: [Int] = [], to url: URL, settings: MovieSettings = MovieSettings(), progress: @Sendable (Double) -> Void = { _ in }) async throws {
+    /// Returns the photos that could not be read. The one before stays in their place, because one bad file must not cost the movie of a whole night.
+    @discardableResult
+    public static func write(_ frames: [URL], turns: [Int] = [], to url: URL, settings: MovieSettings = MovieSettings(), progress: @Sendable (Double) -> Void = { _ in }) async throws -> [URL] {
         guard frames.count >= 2 else { throw MergeError.tooFew }
         // A movie can have thousands of photos, so only the first ones decide how all of them are turned.
-        let start = try frames.prefix(9).enumerated().map { try PhotoFile($1, turns: turns.indices.contains($0) ? turns[$0] : 0) }, orientation = PhotoFile.commonOrientation(start)
+        var start = frames.prefix(9).enumerated().compactMap { try? PhotoFile($1, turns: turns.indices.contains($0) ? turns[$0] : 0) }
+        if start.isEmpty { start = try [frames.lazy.compactMap { try? PhotoFile($0) }.first ?? PhotoFile(frames[0])] }
+        let orientation = PhotoFile.commonOrientation(start)
         let balance = start[0].whiteBalance(), first = try start[0].oriented(orientation).image(balance, maxPixelSize: max(settings.size.box.width, settings.size.box.height))
         let fitted = settings.dimensions(photo: (Int(first.extent.width), Int(first.extent.height))), size = CGSize(width: fitted.width, height: fitted.height)
         let maxPixelSize = max(fitted.width, fitted.height)
@@ -109,6 +116,7 @@ public enum TimeLapse {
             })
         } else { [] }
         let context = CIContext(options: [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]), space = CGColorSpace(name: CGColorSpace.itur_709)!
+        var unreadable = Set<Int>(), last = first
         do {
             let order = settings.order.frames(frames.count)
             for (index, source) in order.enumerated() {
@@ -119,8 +127,14 @@ public enum TimeLapse {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 try autoreleasepool {
-                    let photo = source == 0 && index == 0 ? first : try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize)
-                    let image = evening.isEmpty || abs(evening[source]) < 0.01 ? photo : photo.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: evening[source]])
+                    if let photo = try? PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize) {
+                        last = evening.isEmpty || abs(evening[source]) < 0.01 ? photo : photo.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: evening[source]])
+                    } else {
+                        unreadable.insert(source)
+                        // A few gaps are fine, but a movie of one standing picture is not.
+                        if unreadable.count > max(1, frames.count / 2) { _ = try PhotoFile(frame).oriented(orientation).image(balance, maxPixelSize: maxPixelSize) }
+                    }
+                    let image = last
                     // A photo of another shape is fitted in, instead of ending the movie.
                     let scale = min(size.width / image.extent.width, size.height / image.extent.height)
                     let fitted = abs(scale - 1) < 0.002 ? image : image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
@@ -142,8 +156,9 @@ public enum TimeLapse {
             throw error
         }
         input.markAsFinished()
-        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(settings.order.frames(frames.count).count), timescale: CMTimeScale(settings.framesPerSecond)))
+        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(settings.order.length(frames.count)), timescale: CMTimeScale(settings.framesPerSecond)))
         await writer.finishWriting()
         guard writer.status == .completed else { throw MergeError.movie(writer.error?.localizedDescription ?? "unknown reason") }
+        return unreadable.sorted().map { frames[$0] }
     }
 }

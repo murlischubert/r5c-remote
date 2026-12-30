@@ -21,6 +21,8 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
     private let watchdog = DispatchQueue(label: "r5c.usb.watchdog", qos: .userInitiated)
     private let lock = NSLock()
     private var timedOut = false
+    /// Counts the exchanges with the helper, so that a late alarm does not hit the next one.
+    private var exchangeID = 0
     private var isFinished = false
     private var isCapturing = false
     private var isHeld = false
@@ -57,12 +59,13 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
 
     private func exchange(_ request: HelperRequest, timeout: Duration) throws -> (reply: HelperReply, payload: Data) {
         guard !lock.withLock({ isFinished }) else { throw CameraError.notConnected }
-        let expiry = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.lock.withLock { self.timedOut = true }
-            Self.kill(self.process)
+        let id = lock.withLock {
+            exchangeID += 1
+            return exchangeID
         }
-        watchdog.asyncAfter(deadline: .now() + timeout / .seconds(1), execute: expiry)
+        // A long movie takes many minutes. As long as its file grows, the camera is alive, and cutting it off could block it.
+        let growing: String? = if case .download(_, let path) = request { path } else { nil }
+        watch(id, limit: timeout / .seconds(1), growing: growing)
         lock.withLock {
             switch request {
             case .capture: isCapturing = true
@@ -73,8 +76,8 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
             }
         }
         defer {
-            expiry.cancel()
             lock.withLock {
+                exchangeID += 1
                 isCapturing = false
                 if request == .release, let start = exposureStart {
                     isHeld = false
@@ -90,6 +93,17 @@ public final class HelperProcess: HelperTransport, @unchecked Sendable {
         } catch {
             Self.kill(process)
             throw CameraError.connectionLost(lock.withLock { timedOut } ? "The camera stopped responding." : "The USB helper quit unexpectedly.")
+        }
+    }
+
+    /// Ends the helper if the exchange with this number is still not over when the time is up, and nothing has arrived since.
+    private func watch(_ id: Int, limit: Double, growing path: String?, size: Int64 = 0) {
+        watchdog.asyncAfter(deadline: .now() + limit) { [weak self] in
+            guard let self, self.lock.withLock({ self.exchangeID == id }) else { return }
+            var info = stat()
+            if let path, stat(path, &info) == 0, info.st_size > size { return self.watch(id, limit: limit, growing: path, size: info.st_size) }
+            self.lock.withLock { self.timedOut = true }
+            Self.kill(self.process)
         }
     }
 

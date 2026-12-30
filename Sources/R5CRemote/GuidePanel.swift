@@ -313,8 +313,8 @@ private struct TimeLapseStep: View {
     var body: some View {
         let lapse = model.workflowSettings.timeLapse
         Group {
-            NumberField(label: "The event takes (min)", value: $model.workflowSettings.timeLapse.eventMinutes, format: .number.locale(Self.english), info: "How long you want to photograph, in minutes: a sunset takes about 45, a building site a day has 480.")
-            NumberField(label: "The movie takes (s)", value: $model.workflowSettings.timeLapse.movieSeconds, format: .number.locale(Self.english), info: "Length of the finished movie in seconds. 5 to 10 seconds are a usual shot.")
+            NumberField(label: "The event takes (min)", value: $model.workflowSettings.timeLapse.eventMinutes, info: "How long you want to photograph, in minutes: a sunset takes about 45, a building site a day has 480.")
+            NumberField(label: "The movie takes (s)", value: $model.workflowSettings.timeLapse.movieSeconds, info: "Length of the finished movie in seconds. 5 to 10 seconds are a usual shot.")
             Row(label: "Motion", info: "Crisp: short exposures, everything is sharp, and people hop from place to place. Smooth: exposures of about half the interval blur everything that moves. By day, that needs a dark filter (ND).") {
                 Picker("Motion", selection: $model.workflowSettings.timeLapse.isSmooth) { Text("Crisp").tag(false); Text("Smooth").tag(true) }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
@@ -356,17 +356,17 @@ private struct NightStep: View {
             .onChange(of: model.workflowSettings.night) { model.planNight(isNew: true) }
         switch model.workflowSettings.night {
         case .stars:
-            NumberField(label: "Focal length (mm)", value: $model.workflowSettings.focalLength, format: .number.locale(Self.english), info: "Of the lens as it is set now, in millimeters. The longer it is, the sooner stars turn into short lines.")
+            NumberField(label: "Focal length (mm)", value: $model.workflowSettings.focalLength, info: "Of the lens as it is set now, in millimeters. The longer it is, the sooner stars turn into short lines.")
                 .onChange(of: model.workflowSettings.focalLength) { model.planNight() }
             if let seconds = model.starSeconds {
                 TipNote("Stars stay points for up to \(AppModel.length(seconds)) at f/\(model.starAperture.formatted(.number.locale(Self.english))), by the NPF rule for the pixels of the R5 C.")
             }
             if model.plan.exposureSeconds != model.workflowSettings.plannedSeconds { Button("Use the Longest Exposure") { model.planNight() }.buttonStyle(FlatButtonStyle()) }
             ExposureTimeControls(model: model)
-            NumberField(label: "Photos", value: $model.plan.seriesFrames, format: .number.locale(Self.english), info: "Several photos of the same sky can be combined in an astro program against the noise. The app keeps them together as a series.")
+            NumberField(label: "Photos", value: $model.plan.seriesFrames, info: "Several photos of the same sky can be combined in an astro program against the noise. The app keeps them together as a series.")
         case .trails:
             ExposureTimeControls(model: model)
-            NumberField(label: "How long (min)", value: $model.workflowSettings.trailMinutes, format: .number.locale(Self.english), info: "In minutes. The sky turns by 15 degrees per hour, so an hour or more gives long trails.")
+            NumberField(label: "How long (min)", value: $model.workflowSettings.trailMinutes, info: "In minutes. The sky turns by 15 degrees per hour, so an hour or more gives long trails.")
                 .onChange(of: model.workflowSettings.trailMinutes) { model.planTrails() }
                 .onChange(of: model.plan.exposureSeconds) { model.planTrails() }
             Row(label: "Trails") { Text("\(Int(min(360, model.seriesSeconds / 240).rounded()))° from \(model.plan.seriesFrames) photos").font(Theme.value).foregroundStyle(Theme.text) }
@@ -405,7 +405,7 @@ private struct MacroStep: View {
             Picker("Scale", selection: $model.workflowSettings.macro.magnification) { ForEach(Self.sizes, id: \.value) { Text($0.name).tag($0.value) } }.labelsHidden().controlSize(.small).fixedSize()
         }
         .onChange(of: model.workflowSettings.macro) { model.followPlan() }
-        NumberField(label: "Depth of the subject (mm)", value: $model.workflowSettings.macro.depth, format: .number.locale(Self.english), info: "From the nearest to the farthest point that has to be sharp, in millimeters.")
+        NumberField(label: "Depth of the subject (mm)", value: $model.workflowSettings.macro.depth, info: "From the nearest to the farthest point that has to be sharp, in millimeters.")
         if model.stacksInCamera {
             CameraStackControls(model: model)
         } else if let sharp = macro.depthOfField(aperture: aperture), let photos = model.stackPhotos {
@@ -655,7 +655,7 @@ struct CameraStackControls: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        NumberField(label: "Photos", value: $model.plan.focusFrames, format: .number.locale(Locale(identifier: "en_US")), info: "From 2 to 999. The camera ends earlier when it reaches the far end of the focus.")
+        NumberField(label: "Photos", value: $model.plan.focusFrames, info: "From 2 to 999. The camera ends earlier when it reaches the far end of the focus.")
         Row(label: "Increment", info: "How far the focus moves between two photos, from 1 (narrow) to 10 (wide), without a unit. The camera adjusts it to the aperture. Canon does not say how far that is, so make a short test first.") {
             Picker("Increment", selection: $model.plan.focusIncrement) { ForEach(1...10, id: \.self) { Text("\($0)").tag($0) } }.labelsHidden().controlSize(.small).fixedSize()
         }

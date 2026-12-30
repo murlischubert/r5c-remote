@@ -115,15 +115,74 @@ struct SliderRow: View {
     }
 }
 
-struct NumberField<Value, Format: ParseableFormatStyle>: View where Format.FormatInput == Value, Format.FormatOutput == String {
+/// A shortcut that is held down sends its command again and again. What releases, starts, stops or deletes something must only happen once.
+@MainActor
+func once(for event: NSEvent? = NSApp?.currentEvent, _ action: () -> Void) {
+    if let event, event.type == .keyDown, event.isARepeat { return }
+    action()
+}
+
+/// A number that somebody types.
+protocol TypedNumber: Sendable {
+    init?(typed: String)
+    var typed: String { get }
+}
+
+extension String {
+    /// Digits without the marks between thousands, for example “1,000” or “1 000”. `nil` if they are no such groups.
+    fileprivate func ungrouped(by marks: String) -> String? {
+        guard let mark = first(where: { marks.contains($0) }), let first = first(where: { $0 != "-" }), first != "0" else { return nil }
+        let groups = split(separator: mark, omittingEmptySubsequences: false)
+        guard groups.count > 1, (1...3).contains(groups[0].count(where: \.isNumber)), groups.dropFirst().allSatisfy({ $0.count == 3 }), groups.allSatisfy({ $0.drop { $0 == "-" }.allSatisfy(\.isASCII) && $0.drop { $0 == "-" }.allSatisfy(\.isNumber) }) else { return nil }
+        return groups.joined()
+    }
+
+    fileprivate var cleaned: String { trimmingCharacters(in: .whitespaces).replacing("−", with: "-").replacing("\u{A0}", with: " ").replacing("\u{202F}", with: " ") }
+}
+
+/// Large enough for everything the app counts and measures. A typing error with many zeros must not end it.
+private let largestNumber = 1_000_000.0
+
+extension Int: TypedNumber {
+    init?(typed: String) {
+        let text = typed.cleaned
+        guard let number = Int(text.ungrouped(by: ",. '’") ?? text), abs(Double(number)) <= largestNumber else { return nil }
+        self = number
+    }
+
+    var typed: String { String(self) }
+}
+
+extension Double: TypedNumber {
+    /// Takes a decimal comma as well as a point. “1,000” is a thousand, as the rest of the app is written in English.
+    init?(typed: String) {
+        let text = typed.cleaned, plain = text.ungrouped(by: ", '’") ?? text.replacing(",", with: ".")
+        guard plain.allSatisfy({ $0.isASCII && $0.isNumber || $0 == "." || $0 == "-" }), let number = Double(plain), abs(number) <= largestNumber else { return nil }
+        self = number
+    }
+
+    var typed: String { formatted(.number.grouping(.never).locale(Locale(identifier: "en_US"))) }
+}
+
+struct TypedFormat<Value: TypedNumber>: ParseableFormatStyle, ParseStrategy {
+    struct Refused: Error {}
+    var parseStrategy: Self { self }
+    func format(_ value: Value) -> String { value.typed }
+    /// The field keeps its number if this one makes no sense.
+    func parse(_ text: String) throws -> Value {
+        guard let value = Value(typed: text) else { throw Refused() }
+        return value
+    }
+}
+
+struct NumberField<Value: TypedNumber>: View {
     let label: String
     @Binding var value: Value
-    let format: Format
     var info: String? = nil
 
     var body: some View {
         Row(label: label, info: info) {
-            TextField(label, value: $value, format: format)
+            TextField(label, value: $value, format: TypedFormat<Value>())
                 .labelsHidden().textFieldStyle(.plain).font(Theme.value).multilineTextAlignment(.trailing)
                 .padding(.horizontal, 6).frame(width: 72, height: 20)
                 .background(Theme.window, in: .rect(cornerRadius: 3))

@@ -511,6 +511,7 @@ final class AppModel {
         }
         film.onSettings = { [weak self] old in self?.filmChanged(old) }
         film.onView = { [weak self] in self?.filmViewChanged() }
+        session.onProblem { [weak self] folder in Task { @MainActor in self?.tellUnsaved(folder) } }
         configurePump()
     }
 
@@ -548,7 +549,8 @@ final class AppModel {
         Task { await simulator.setOnBody(frameRate: rate, curve: picture.curve, space: picture.space) }
     }
 
-    func store(_ value: some Encodable, _ key: String) { defaults.set(try? JSONEncoder().encode(value), forKey: key) }
+    /// What cannot be written never takes the place of what is saved.
+    func store(_ value: some Encodable, _ key: String) { if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) } }
 
     private func load<Value: Decodable>(_ key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
@@ -741,12 +743,10 @@ final class AppModel {
         guard token == deviceToken else { return }
         (devices, audioDevices) = found
         if let active = audio, !audioDevices.contains(active) {
-            // The picture of the camera goes on, and so does its recording. Only the sound is missing from here on.
-            if video == .backend {
-                audio = nil
-                audioLevels = nil
-                answer("The sound has stopped", "“\(active.name)” was disconnected. The picture\(isRecordingOnMac ? " and its recording go" : " goes") on without sound.")
-            } else { select(audio: nil) }
+            // The picture goes on, and so does its recording. Only the sound is missing from here on.
+            audio = nil
+            audioLevels = nil
+            if video != .none { answer("The sound has stopped", "“\(active.name)” was disconnected. The picture\(isRecordingOnMac ? " and its recording go" : " goes") on without sound.") }
         }
         if case .device(let active) = video, !devices.contains(active) {
             select(video: .none)
@@ -813,6 +813,11 @@ final class AppModel {
 
     func useSecondFolder(_ url: URL?) { do { try secondCopies.use(url) } catch { report(error) } }
 
+    /// Why the last photo could not be copied, and the reason that was told last.
+    @ObservationIgnored private var copyProblem: String?
+    @ObservationIgnored private var toldProblem: String?
+    @ObservationIgnored private var toldFolders: Set<String> = []
+
     /// Photos that have not arrived on this Mac yet.
     var waitingCopies: Int { session.items.count { $0.state == .copying } }
 
@@ -857,6 +862,8 @@ final class AppModel {
 
     func select(audio choice: CaptureDeviceSource.Device?) {
         guard audio != choice else { return }
+        // Another input means a new start of the picture, which would end the recording.
+        guard !isRecordingOnMac else { return answer("The Mac is recording", "Stop the recording first, then choose another sound input.") }
         audio = choice
         if video != .none { select(video: video) }
     }
@@ -1424,10 +1431,16 @@ final class AppModel {
     }
 
     /// Saves the current picture with the LUT but without aids, and makes it the reference for comparisons.
+    /// Stills that are being written. Several quick ones are all kept.
+    @ObservationIgnored private var unsavedStills = 0
+    var isSavingStill: Bool { unsavedStills > 0 }
+
     func grabStill() {
         guard canGrabStill, let frame = still ?? pump.newestFrame else { return }
         let processor = processor, look = AnalysisOptions(lutStrength: options.lutStrength, expandsRange: shownOptions.expandsRange), usesFilm = still == nil || viewing == .frozen, usesLUT = usesLUT
+        unsavedStills += 1
         Task {
+            defer { unsavedStills -= 1 }
             do {
                 let picture = try await Task.detached(priority: .userInitiated) {
                     PixelFrame(try processor.process(frame, options: look, isStill: true, usesFilm: usesFilm, usesLUT: usesLUT).texture)
@@ -1771,7 +1784,7 @@ final class AppModel {
             var parts: [(url: URL, turns: Int, recipe: FilmRecipe, output: URL)] = []
             for shot in chosen {
                 guard let source = filmSource(of: shot) else { continue }
-                parts.append((source.url, shot.lead.turns, source.recipe, try session.destination(for: source.url.deletingPathExtension().lastPathComponent + "-Positive." + settings.export.format.fileExtension, in: source.url.deletingLastPathComponent(), sharing: SessionStore.mergedTypes)))
+                parts.append((source.url, shot.lead.turns, source.recipe, try session.destination(for: source.url.deletingPathExtension().lastPathComponent + "-Positive." + settings.export.format.fileExtension, in: source.url.deletingLastPathComponent(), sharing: SessionStore.mergedTypes + ["cube"])))
             }
             let release = { @MainActor [session] in for part in parts { session.release(part.output) } }
             if let first = parts.first, let free = freeSpace(first.output.deletingLastPathComponent()) {
@@ -1895,7 +1908,7 @@ final class AppModel {
 
     static var timestamp: String {
         Date().formatted(Date.VerbatimFormatStyle(format: "\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)_\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
-                                                  timeZone: .current, calendar: .current))
+                                                  timeZone: .current, calendar: Calendar(identifier: .gregorian)))
     }
 
     // MARK: - Camera commands
@@ -2345,18 +2358,20 @@ final class AppModel {
     // MARK: - Copying photos
 
     private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil, isFilm: Bool? = nil) {
-        let copies = session.copiesPhotos && has(.fileTransfer)
         for file in files {
+            // A movie can take many minutes to copy, and nothing else would work meanwhile.
+            let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = session.copiesPhotos && has(.fileTransfer) && !isMovie
             if let listed = knownFiles[file], Date().timeIntervalSince(listed) < nameLifetime { continue }
             knownFiles[file] = Date()
             // RAW and JPEG have the same name.
             let known = recentShots[file.stem].flatMap { abs($0.date.timeIntervalSince(date)) < nameLifetime ? $0 : nil }
-            let id = session.add(.photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
+            let id = session.add(isMovie ? .movie : .photo, name: file.name, date: date, detail: exposureSummary(shutter: shutter, change: change), file: file, shot: known?.shot, series: known?.series ?? series,
                                  state: copies ? .copying : .onCard)
             // A series that has begun as film or as ordinary photos stays that way.
-            if known == nil, isFilm ?? (series != nil && series == runningSeries ? runsOnFilm : film.settings.isOn), mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
+            if known == nil, !isMovie, isFilm ?? (series != nil && series == runningSeries ? runsOnFilm : film.settings.isOn), mode == .photo { session.setFilm([session.items[0].shot]) { _ in film.newPhoto } }
             if known == nil { recentShots[file.stem] = (session.items[0].shot, series, date) }
             if copies { copy(file, id: id) }
+            if isMovie { status = "\(file.name) stays on the card. Right-click it to copy it to this Mac." }
         }
     }
 
@@ -2375,6 +2390,29 @@ final class AppModel {
         guard let file = item.file, item.url == nil, item.state != .copying, has(.fileTransfer) else { return }
         session.update(item.id, .copying)
         copy(file, id: item.id)
+    }
+
+    /// Photos that should be on this Mac but could not be copied. Their originals are on the card.
+    var uncopied: [SessionItem] { session.items.filter { if case .failed = $0.state { $0.url == nil && $0.file != nil } else { false } } }
+
+    /// Stars, series and film recipes are kept in a small file next to the photos. Without it they are gone after quitting.
+    private func tellUnsaved(_ folder: String) {
+        guard toldFolders.insert(folder).inserted else { return }
+        answer("Stars and series cannot be saved here", "The folder “\((folder as NSString).lastPathComponent)” is protected, or its disk is full. What you change in it is gone after you quit. Copy the photos to another folder first.")
+    }
+
+    func copyMissing() {
+        toldProblem = nil
+        for item in uncopied.reversed() { copyToMac(item) }
+    }
+
+    /// Says once for each reason that photos are only on the card. During a series it waits for the end.
+    private func tellUncopied() {
+        guard isIdle, waitingCopies == 0, let problem = copyProblem, problem != toldProblem else { return }
+        let count = uncopied.count
+        guard count > 0 else { return }
+        toldProblem = problem
+        answer(count == 1 ? "One photo is only on the card" : "\(count) photos are only on the card", "\(problem)\n\nThe originals are safe on the camera's card. Do not format it yet. When the reason is gone, click Copy Again above the filmstrip.")
     }
 
     /// One after another in the background. A file only gets its final name once it is complete.
@@ -2403,6 +2441,7 @@ final class AppModel {
                     return (facts, FilePrint(url, facts))
                 }.value
                 session.update(id, .onMac(url), facts: facts, print: print)
+                (copyProblem, toldProblem) = (nil, nil)
                 secondCopies.add(url)
                 followLastPhoto()
                 // The first photo after turning the camera is corrected when the second one arrives.
@@ -2411,8 +2450,9 @@ final class AppModel {
                 if session.showsNewPhotos, workflow != .stopMotion, let item = session.items.first(where: { $0.id == id }) { show(item, isArriving: true) }
             } catch {
                 session.update(id, .failed(error.localizedDescription))
-                if case CameraError.connectionLost = error, isCurrent(camera) { report(error) }
+                if case CameraError.connectionLost = error { if isCurrent(camera) { report(error) } } else { copyProblem = error.localizedDescription }
             }
+            tellUncopied()
         }
     }
 
@@ -2429,7 +2469,7 @@ final class AppModel {
     /// Uses the marked range if there is one, otherwise starts where the focus is.
     var focusStack: FocusStackPlan {
         let direction = plan.focusesNear ? FocusDirection.near : .far
-        var stack = FocusStackPlan(frameCount: plan.focusFrames, direction: direction, stepSize: plan.stepSize, drivesPerFrame: plan.focusMoves, settle: .seconds(plan.settleSeconds), returnToStart: plan.returnsFocus)
+        var stack = FocusStackPlan(frameCount: plan.focusFrames, direction: direction, stepSize: plan.stepSize, drivesPerFrame: plan.focusMoves, settle: Self.span(plan.settleSeconds), returnToStart: plan.returnsFocus)
         if let range = focusMarks.range {
             stack.range = range.upperBound - range.lowerBound
             stack.approach = direction == .far ? focusMarks.position - range.lowerBound : range.upperBound - focusMarks.position
@@ -2562,6 +2602,16 @@ final class AppModel {
         sequence?.cancel()
     }
 
+    /// What would end if the app quit now, for the question before.
+    var runningWork: (title: String, text: String)? {
+        if isSequenceRunning || isBursting {
+            let done = progress.map { " \($0.completed) of \($0.total) photos are taken." } ?? ""
+            return ("A series is still running", "Quitting ends it.\(done) The photos so far are saved.")
+        }
+        if isRecordingOnMac { return ("This Mac is still recording", "Quitting ends the recording and saves it.") }
+        return nil
+    }
+
     /// Gives the sequence time to clean up, but never lets a camera that hangs hold up the app.
     private func stopSequence() async {
         guard let sequence, isSequenceRunning else { return }
@@ -2636,6 +2686,8 @@ final class AppModel {
             } catch {
                 guard token == sequenceToken else { return }
                 status = "\(name) failed"
+                // Nobody may be there at night, and what was taken before still makes a movie.
+                merges = kind == .interval && (progress?.completed ?? 0) > 1
                 ended(false, true)
                 if isCurrent(camera) { report(error) }
             }
@@ -2647,6 +2699,7 @@ final class AppModel {
             phase = nil
             updateActivity()
             if merges, let series { for recipe in recipes { merge(series, recipe, isAutomatic: true) } }
+            tellUncopied()
         }
     }
 
@@ -2775,7 +2828,7 @@ final class AppModel {
     }
 
     private func enqueueMerge(_ photos: [URL], _ turns: [Int], _ series: PhotoSeries.ID, _ recipe: MergeRecipe, shows: Bool) {
-        let base = photos[0].deletingPathExtension().lastPathComponent + "-" + recipe.name, unaligned = OSAllocatedUnfairLock(initialState: 0)
+        let base = photos[0].deletingPathExtension().lastPathComponent + "-" + recipe.name, unaligned = OSAllocatedUnfairLock(initialState: 0), missing = OSAllocatedUnfairLock(initialState: [URL]())
         do {
             let kind: MergeKind? = switch recipe { case .exposure: .exposure; case .focus: .focus; case .trails: .lightest; case .movie: nil }
             // The result belongs to its photos, also if they are from another day.
@@ -2795,16 +2848,24 @@ final class AppModel {
                     let summary = try PhotoMerger().merge(MergeJob(kind: kind, frames: photos, turns: turns, output: partial(url), lightOutput: light.map(partial)), progress: progress)
                     unaligned.withLock { $0 = summary.unaligned }
                 } else if case .movie(let settings, _) = recipe {
-                    try await TimeLapse.write(photos, turns: turns, to: partial(url), settings: settings, progress: progress)
+                    let left = try await TimeLapse.write(photos, turns: turns, to: partial(url), settings: settings, progress: progress)
+                    missing.withLock { $0 = left }
                 }
                 for target in targets { try FileManager.default.moveItem(at: partial(target), to: target) }
             } finish: { [weak self] result in
                 for target in targets { try? FileManager.default.removeItem(at: partial(target)) }
                 self?.merged(result, targets, photos.count, series, recipe, unaligned: unaligned.withLock { $0 }, shows: shows)
+                if case .success = result { self?.tellMissing(missing.withLock { $0 }) }
             })
             status = recipe.title
             updateActivity()
         } catch { report(error) }
+    }
+
+    private func tellMissing(_ photos: [URL]) {
+        guard !photos.isEmpty else { return }
+        let names = photos.prefix(5).map(\.lastPathComponent).joined(separator: ", ") + (photos.count > 5 ? " and \(photos.count - 5) more" : "")
+        answer("The movie has gaps", "macOS cannot read \(names). The movie shows the photo before in \(photos.count == 1 ? "its" : "their") place. To leave a photo out instead, reject it with X and make the movie again.")
     }
 
     /// Bytes a picture of this size needs in each format, rather too many than too few.

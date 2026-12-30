@@ -30,7 +30,7 @@ struct MovieSheet: View {
     @State var request: AppModel.MovieRequest
     @Environment(\.dismiss) private var dismiss
 
-    private var frames: Int { request.settings.order.frames(request.photos).count }
+    private var frames: Int { request.settings.order.length(request.photos) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

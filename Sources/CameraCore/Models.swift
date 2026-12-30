@@ -47,7 +47,7 @@ public enum ValueFormat: Equatable, Sendable {
     case named([String: String])
 
     private static func stops(_ value: String) -> String {
-        guard let number = Double(value) else { return value }
+        guard let number = Double(value), abs(number) < 1000 else { return value }
         let size = abs(number), whole = Int(size.rounded(.down)), rest = size - Double(whole), sign = number < 0 ? "−" : "+"
         // Cameras set to half stops list 0.5, 1.5 and so on; in thirds they write 0.3 and 0.6.
         if abs(rest - 0.5) < 0.05 { return sign + (whole == 0 ? "½" : "\(whole)½") + " EV" }
@@ -76,7 +76,7 @@ public enum ValueFormat: Equatable, Sendable {
         }
     }
 
-    private static func trimmed(_ number: Double) -> String { number == number.rounded() ? String(Int(number)) : String(number) }
+    private static func trimmed(_ number: Double) -> String { number == number.rounded() && abs(number) < 1e9 ? String(Int(number)) : String(number) }
 }
 
 public struct CameraSetting: Identifiable, Equatable, Sendable {

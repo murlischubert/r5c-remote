@@ -153,7 +153,7 @@ static void events(Buf *b) {
             u32(b, 0x3801);
             u32(b, 0);
             u32(b, 0);
-            u32(b, 1000);
+            u32(b, (uint32_t)num("FAKE_SIZE", 1000));
             u32(b, 0);
             u32(b, 0);
             put(b, n, strlen(n) + 1);
@@ -177,7 +177,7 @@ static void answer(uint16_t code, uint32_t trans, const uint32_t *p, int np, con
         str(&d, "");
         u16(&d, 0);
         uint16_t ops[] = {0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1007, 0x1008, 0x1009, 0x9101, 0x9102, 0x910f,
-                          0x9110, 0x9114, 0x9115, 0x9116, 0x911a, 0x911d, 0x9153, 0x915b, 0x9128, 0x9129};
+                          0x9110, 0x9114, 0x9115, 0x9116, 0x911a, 0x101b, 0x911d, 0x9153, 0x915b, 0x9128, 0x9129};
         int n = sizeof ops / 2 - (old ? 2 : 0);
         u32(&d, n);
         for (int i = 0; i < n; i++) u16(&d, ops[i]);
@@ -220,7 +220,7 @@ static void answer(uint16_t code, uint32_t trans, const uint32_t *p, int np, con
         u32(&d, 0x00010001);
         u16(&d, 0x3801);
         u16(&d, 0);
-        u32(&d, 1000);
+        u32(&d, (uint32_t)num("FAKE_SIZE", 1000));
         u16(&d, 0x3801);
         for (int i = 0; i < 6; i++) u32(&d, 0);
         u32(&d, 0);
@@ -231,6 +231,24 @@ static void answer(uint16_t code, uint32_t trans, const uint32_t *p, int np, con
         str(&d, "20261230T120000");
         str(&d, "20261230T120000");
         str(&d, "");
+        break;
+    }
+    // A whole file, for small ones.
+    case 0x1009: {
+        hasData = 1;
+        uint32_t total = num("FAKE_SIZE", 1000);
+        for (uint32_t i = 0; i < total; i++) u8(&d, i * 31 >> 8);
+        say("object of %u bytes", total);
+        break;
+    }
+    // A piece of a file. From FAKE_STOP on, the camera sends nothing more.
+    case 0x101b: {
+        hasData = 1;
+        uint32_t total = num("FAKE_SIZE", 1000), n = p[1] >= num("FAKE_STOP", 4e9) ? 0 : p[2];
+        if (p[1] + n > total) n = total - p[1];
+        for (uint32_t i = 0; i < n; i++) u8(&d, (p[1] + i) * 31 >> 8);
+        u32(&r, n);
+        say("partial %u +%u -> %u", p[1], p[2], n);
         break;
     }
     case 0x9116:

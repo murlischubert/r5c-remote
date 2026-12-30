@@ -8,6 +8,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        if let running = model.runningWork {
+            let alert = NSAlert()
+            alert.messageText = running.title
+            alert.informativeText = running.text
+            alert.addButton(withTitle: "Continue")
+            alert.addButton(withTitle: "Stop and Quit")
+            if alert.runModal() == .alertFirstButtonReturn {
+                // The question may have come up because the window was closed.
+                sender.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+                return .terminateCancel
+            }
+        }
         var finishesCopies = false
         if model.waitingCopies > 0 || model.isMerging {
             let alert = NSAlert()
@@ -21,6 +33,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .alertSecondButtonReturn: return .terminateCancel
             default: break
             }
+        }
+        let missing = model.uncopied.count
+        if missing > 0 {
+            let alert = NSAlert()
+            alert.messageText = missing == 1 ? "One photo is only on the card" : "\(missing) photos are only on the card"
+            alert.informativeText = "They could not be copied to this Mac. The originals are on the camera's card, so do not format it before you have copied them."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertSecondButtonReturn { return .terminateCancel }
         }
         Task {
             await model.shutdown(finishingCopies: finishesCopies)
@@ -152,9 +173,9 @@ private struct CameraItems: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Take Photo") { model.capture() }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
-        Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording) || !model.canToggleClip)
-        Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { model.toggleMacRecording() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
+        Button("Take Photo") { once(model.capture) }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
+        Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { once(model.toggleRecording) }.keyboardShortcut("r").disabled(!model.has(.movieRecording) || !model.canToggleClip)
+        Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { once(model.toggleMacRecording) }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
         Divider()
         Group {
             Button("Focus Nearer") { model.driveFocus(.near, .medium) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
@@ -197,13 +218,13 @@ private struct ShootingItems: View {
 
     var body: some View {
         Group {
-            Button("Start Exposure Bracket") { model.startBracket() }.keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("Start Focus Bracket") { model.startFocusStack() }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive) && !model.stacksInCamera)
+            Button("Start Exposure Bracket") { once(model.startBracket) }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Start Focus Bracket") { once(model.startFocusStack) }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!model.has(.focusDrive) && !model.stacksInCamera)
             Button("Start Long Exposure") { model.startLongExposure() }.disabled(model.longExposure == nil)
-            Button("Start Interval Series") { model.startInterval() }.keyboardShortcut("i", modifiers: [.command, .option])
+            Button("Start Interval Series") { once(model.startInterval) }.keyboardShortcut("i", modifiers: [.command, .option])
         }
         .disabled(!model.has(.stillCapture) || !model.isIdle)
-        Button("Stop Series") { model.cancelSequence() }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
+        Button("Stop Series") { once(model.cancelSequence) }.keyboardShortcut(".").disabled(!model.isSequenceRunning)
         Divider()
         Button("Bracketing and Series Settings") {
             (model.showsHome, model.showsTools) = (false, true)
@@ -232,7 +253,7 @@ private struct PhotoItems: View {
         Button("Delete Rejected Photos…") { model.askToDelete(model.rejected) }.disabled(model.rejected.isEmpty)
         Divider()
         Button("Develop as Film") { model.setFilm(model.chosen, isFilm: true) }.disabled(model.chosen.isEmpty)
-        Button("Save Positive") { model.saveFilm(model.chosen) }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!model.hasChosenFilm)
+        Button("Save Positive") { once { model.saveFilm(model.chosen) } }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!model.hasChosenFilm)
         Divider()
         Button("Find Series by Capture Time") { model.findSeries() }.disabled(model.session.groups.isEmpty)
     }
@@ -278,7 +299,7 @@ private struct MonitorItems: View {
         Toggle("Overlay", isOn: $model.showsOverlay).keyboardShortcut("g", modifiers: [.command, .option])
         Divider()
         Button(model.viewing == .live ? "Freeze Picture" : "Back to Live") { model.toggleFreeze() }.keyboardShortcut("l").disabled(!model.isLive && model.viewing == .live)
-        Button("Grab Still") { model.grabStill() }.keyboardShortcut("g").disabled(!model.canGrabStill)
+        Button("Grab Still") { once(model.grabStill) }.keyboardShortcut("g").disabled(!model.canGrabStill)
         Toggle("Compare with Reference", isOn: $model.isComparing).keyboardShortcut("c", modifiers: [.command, .option]).disabled(model.referenceName == nil)
         Divider()
         Button("Clean Output Window") { openWindow(id: "output") }.keyboardShortcut("o", modifiers: [.command, .option])

@@ -638,8 +638,11 @@ extension AppModel {
             return starts ? "The Mac is recording." : status
         case .still:
             try require(canGrabStill, "There is no picture to save.")
+            let before = reports
             grabStill()
-            return "The still is saved in the folder of today."
+            try await wait { !isSavingStill }
+            if reports != before { throw ShortcutProblem.message(errorText ?? "The still could not be saved.") }
+            return isSavingStill ? "The still is being saved." : status
         case .preset(let name):
             let wanted = name.trimmingCharacters(in: .whitespaces)
             guard let preset = fittingPresets.first(where: { $0.name.localizedCaseInsensitiveCompare(wanted) == .orderedSame }) else { throw ShortcutProblem.message("There is no preset “\(wanted)” for this side of the camera.") }

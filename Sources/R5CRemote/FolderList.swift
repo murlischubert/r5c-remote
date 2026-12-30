@@ -126,7 +126,7 @@ struct PhotoActions: View {
         Divider()
         Button(count > 1 ? "Move \(count) Photos to Trash…" : "Move to Trash…") {
             // While typing, ⌘⌫ belongs to the text.
-            if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.deleteToBeginningOfLine(nil) } else { model.askToDelete(shots) }
+            if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.deleteToBeginningOfLine(nil) } else { once { model.askToDelete(shots) } }
         }
         .keyboardShortcut(.delete)
     }
