@@ -27,7 +27,7 @@ struct Filmstrip: View {
                 Spacer()
                 let missing = model.uncopied.count
                 if missing > 0 {
-                    Button { model.copyMissing() } label: { Label("\(missing) \(model.uncopied.contains { $0.file?.localPath != nil } ? "not in the folder yet" : "only on the card"): Copy Again", systemImage: "exclamationmark.triangle.fill").font(Theme.label).foregroundStyle(Theme.accent) }
+                    Button { model.copyMissing() } label: { Label("\(missing) \(model.uncopied.contains { $0.file?.isHandedOver == true } ? "not in the folder yet" : "only on the card"): Copy Again", systemImage: "exclamationmark.triangle.fill").font(Theme.label).foregroundStyle(Theme.accent) }
                         .buttonStyle(.plain).disabled(!model.isIdle || !model.uncopied.contains(where: model.canCopy)).help("These photos could not be copied to this Mac. " + AppModel.whereabouts(of: model.uncopied).text + (model.uncopied.contains { $0.file?.localPath == nil } ? " The camera that took them has to be connected." : ""))
                 }
                 MergeStatus(merges: model.merges)

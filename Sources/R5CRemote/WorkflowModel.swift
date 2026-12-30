@@ -70,7 +70,7 @@ extension AppModel {
         // Version 0.8.0 left the speed of Slow Motion in the project, if a job for photos came after it.
         let rate = workflowSettings.captureRates[new.rawValue] ?? (new == .slowMotion && last?.mode == .photo ? project.captureRate : nil)
         var next = project
-        (next.captureRate, next.special) = (special == nil ? rate.flatMap { $0 == 0 ? nil : $0 } : nil, special)
+        (next.captureRate, next.special, next.blocked) = (special == nil ? rate.flatMap { $0 == 0 ? nil : $0 } : nil, special, nil)
         next.fitCaptureRate()
         // This job is about the special modes, so it never begins with the normal one.
         if new == .slowMotion, next.pace == nil { next.choose(.slow) }

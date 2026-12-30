@@ -24,9 +24,30 @@ public enum WaitingRoom {
         return files.filter { $0.pathExtension != "part" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// Also works from one disk to another. The file only disappears here once it is complete there.
-    public static func move(_ path: String, to destination: URL) throws {
-        guard FileManager.default.fileExists(atPath: path) else { throw CameraError.deviceFailure("The photo is no longer in the waiting folder.") }
-        try FileManager.default.moveItem(at: URL(filePath: path), to: destination)
+    /// Brings a photo to its place, also on another disk. The waiting file only goes once the whole photo has its final name, so there is a complete copy at any time.
+    public static func deliver(_ path: String, to destination: URL) throws {
+        let files = FileManager.default, partial = destination.appendingPathExtension("part")
+        guard files.fileExists(atPath: path) else { throw CameraError.deviceFailure("The photo is no longer in the waiting folder.") }
+        func size(_ url: URL) -> Int? { try? files.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int }
+        try? files.removeItem(at: partial)
+        do {
+            try files.copyItem(at: URL(filePath: path), to: partial)
+            let handle = try FileHandle(forUpdating: partial)
+            defer { try? handle.close() }
+            try handle.synchronize()
+            guard let whole = size(URL(filePath: path)), size(partial) == whole else { throw CameraError.deviceFailure("Only a part of the photo arrived.") }
+            try files.moveItem(at: partial, to: destination)
+        } catch {
+            try? files.removeItem(at: partial)
+            throw error
+        }
+        try? files.removeItem(atPath: path)
+    }
+
+    /// Whether RAW and JPEG of one photo fit. Asked before the release, because there is no second chance after it.
+    public static func hasSpace(in folder: URL, for bytes: Int = 500_000_000) -> Bool {
+        var place = folder
+        while !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
+        return (try? place.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity).map { $0 > bytes } ?? true
     }
 }

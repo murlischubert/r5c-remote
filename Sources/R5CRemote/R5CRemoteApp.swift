@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.waitingCopies > 0 || model.isMerging {
             let alert = NSAlert()
             alert.messageText = model.waitingCopies == 0 ? "A series is still being merged" : model.waitingCopies == 1 ? "One photo is still being copied" : "\(model.waitingCopies) photos are still being copied"
-            alert.informativeText = model.waitingCopies == 0 ? "The photos of the series are saved in any case." : "The originals stay on the camera's card."
+            alert.informativeText = model.waitingCopies == 0 ? "The photos of the series are saved in any case." : model.copyingIsSafe
             alert.addButton(withTitle: "Finish and Quit")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Quit Now")

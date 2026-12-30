@@ -369,6 +369,9 @@ private final class DyingTransport: RemoteTransport {
 @Test func understandsRecordingWords() {
     for word in ["Rec", "rec", "pre_rec_rec", "FrmRec", "frm_rec", "IntRec", "SFRec", "sf_rec"] { #expect(RemoteState.recording(word) == .recording, "\(word)") }
     for word in ["Stby", "stby", "pre_rec", "pre_rec_stby", "frm_stby", "int", "sf_off", "sf_stby", "off"] { #expect(RemoteState.recording(word) == .standby, "\(word)") }
+    // Between two frames of an interval, which is not the end of the clip.
+    for word in ["int_wait", "IntRecWait", "wait"] { #expect(RemoteState.recording(word) == .recording, "\(word)") }
+    #expect(RemoteState.recordingLabel("int_wait") == "INT WAIT" && RecordingMode.reported("INT WAIT") == .interval)
     #expect(RemoteState.recording("") == .unknown && RemoteState.recording("warning") == .unknown)
     #expect(RemoteState.recordingLabel("sf_stby") == "S&F STBY" && RemoteState.recordingLabel("pre_rec_rec") == "PRE REC")
 }

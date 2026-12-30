@@ -32,6 +32,8 @@ struct ShootProject: Codable, Equatable {
     var frameRate = "25.00"
     /// Frames per second in Slow & Fast Motion, `nil` for normal speed.
     var captureRate: Int?
+    /// Slow or fast motion was chosen, but format and picture have no speed for it. Kept, so that the reason and the way out can be shown.
+    var blocked: Pace?
     /// One of the other special modes of the camera. They cannot be combined with each other or with Slow & Fast Motion.
     var special: RecordingMode?
     /// Interval Rec: Time Interval, in seconds.
@@ -68,9 +70,19 @@ struct ShootProject: Codable, Equatable {
     mutating func fitCaptureRate(isFast: Bool? = nil) {
         let frames = SlowMotion.frames(for: format).map(\.frame)
         if !frames.isEmpty, !frames.contains(frame) { frame = frames.first { $0 == .full4K || $0 == .super35At6K } ?? frames[0] }
-        guard let current = captureRate else { return }
-        let side = isFast ?? (Double(current) < framesPerSecond) ? fastRates : slowRates
-        if !side.contains(current) { captureRate = side.min { abs($0 - current) < abs($1 - current) } }
+        guard recordingMode == .slowFast else { return }
+        let wantsFast = blocked.map { $0 == .fast } ?? isFast ?? (sensorRate < framesPerSecond), side = wantsFast ? fastRates : slowRates
+        if let current = captureRate { if !side.contains(current) { captureRate = side.min { abs($0 - current) < abs($1 - current) } } } else { captureRate = usualRate(wantsFast ? .fast : .slow) }
+        blocked = captureRate == nil ? (wantsFast ? .fast : .slow) : nil
+    }
+
+    /// The speed to begin with, `nil` if there is none.
+    private func usualRate(_ pace: Pace?) -> Int? {
+        switch pace {
+        case .slow: slowRates.last { $0 <= 100 } ?? slowRates.last
+        case .fast: lapse(for: .fast).rate(from: captureRates)
+        default: nil
+        }
     }
 
     /// How much slower the clip plays, for example 4 for a hundred frames at 25p. Below 1 it plays faster.
@@ -79,7 +91,7 @@ struct ShootProject: Codable, Equatable {
     // MARK: Special modes
 
     /// What time should do in the clip.
-    enum Pace: String, CaseIterable, Identifiable {
+    enum Pace: String, CaseIterable, Codable, Identifiable {
         case slow = "Slow motion", fast = "Fast motion", interval = "Interval", frame = "Frame by frame", pre = "Pre-recording", continuous = "Continuous"
         var id: Self { self }
 
@@ -106,13 +118,13 @@ struct ShootProject: Codable, Equatable {
         }
     }
 
-    var recordingMode: RecordingMode { captureRate != nil ? .slowFast : special ?? .normal }
+    var recordingMode: RecordingMode { captureRate != nil || blocked != nil ? .slowFast : special ?? .normal }
 
     /// `nil` for normal recording.
     var pace: Pace? {
         switch recordingMode {
         case .normal: nil
-        case .slowFast: slowdown < 1 ? .fast : .slow
+        case .slowFast: blocked ?? (slowdown < 1 ? .fast : .slow)
         case .preRecording: .pre
         case .frame: .frame
         case .interval: .interval
@@ -129,11 +141,8 @@ struct ShootProject: Codable, Equatable {
         case .pre: .preRecording
         case .continuous: .continuous
         }
-        captureRate = switch pace {
-        case .slow: slowRates.last { $0 <= 100 } ?? slowRates.last
-        case .fast: lapse(for: .fast).rate(from: captureRates)
-        default: nil
-        }
+        captureRate = usualRate(pace)
+        blocked = captureRate == nil && (pace == .slow || pace == .fast) ? pace : nil
         if pace == .interval { interval = lapse(for: .interval).interval(count: frameCount) }
     }
 
@@ -141,7 +150,7 @@ struct ShootProject: Codable, Equatable {
         switch mode {
         // Some modes have the same name as their pace, so the type has to be there.
         case .normal: choose(Pace?.none)
-        case .slowFast: if captureRate == nil { choose(Pace.slow) }
+        case .slowFast: if recordingMode != .slowFast { choose(Pace.slow) }
         case .preRecording: choose(Pace.pre)
         case .frame: choose(Pace.frame)
         case .interval: choose(Pace.interval)
@@ -184,7 +193,7 @@ struct ShootProject: Codable, Equatable {
     var modeLabel: String? {
         switch recordingMode {
         case .normal: nil
-        case .slowFast: "S&F \(captureRate ?? 0) fps"
+        case .slowFast: captureRate.map { "S&F \($0) fps" } ?? "S&F"
         case .preRecording: "PRE"
         case .frame: "FRM \(frameCount)"
         case .interval: "INT \(Self.text(interval))"
@@ -242,6 +251,7 @@ extension ShootProject {
         (production, camera, frameRate, format) = (read(.production, production), read(.camera, camera), read(.frameRate, frameRate), read(.format, format))
         captureRate = try? values.decodeIfPresent(Int.self, forKey: .captureRate)
         special = try? values.decodeIfPresent(RecordingMode.self, forKey: .special)
+        blocked = try? values.decodeIfPresent(Pace.self, forKey: .blocked)
         (interval, frameCount) = (read(.interval, interval), read(.frameCount, frameCount))
         (eventMinutes, fastMinutes, clipSeconds) = (read(.eventMinutes, eventMinutes), read(.fastMinutes, fastMinutes), read(.clipSeconds, clipSeconds))
         frame = read(.frame, frame)
@@ -286,7 +296,7 @@ enum BodyStep: String, CaseIterable, Codable, Identifiable {
             let start = "Recording/Media Setup › Recording Mode: \(project.recordingMode.rawValue)"
             return switch project.recordingMode {
             case .normal: start + "."
-            case .slowFast: start + ", Slow & Fast Frame Rate: \(project.captureRate ?? 0). The clip has no sound. S&F Clip/Audio (WAV) records it as a separate file for up to 60 minutes, on an SD card in the slot without video. Use a CFexpress card for the video, or an SD card with the mark V90."
+            case .slowFast: start + (project.captureRate.map { ", Slow & Fast Frame Rate: \($0)." } ?? ", which has no \(project.pace == .fast ? "fast" : "slow") speed with this format and picture.") + " The clip has no sound. S&F Clip/Audio (WAV) records it as a separate file for up to 60 minutes, on an SD card in the slot without video. Use a CFexpress card for the video, or an SD card with the mark V90."
             case .preRecording: start + ". The camera shows PRE STBY and always keeps the last 3 seconds, with sound."
             case .frame: start + ", Frame Rec: Frame Rate: \(project.frameCount), which is the number of frames at a press. When the animation is finished, choose Normal Recording: only then does the camera join all frames to one clip."
             case .interval: start + ", Interval Rec: Time Interval: \(ShootProject.text(project.interval)), Interval Rec: Frame Rate: \(project.frameCount), which is the number of frames each time."

@@ -200,11 +200,14 @@ public struct CapturedFile: Codable, Hashable, Sendable {
     public let name: String
     /// Where the file already waits on this Mac, for cameras that only hand it over and do not keep it for a second question.
     public let localPath: String?
+    /// The camera has handed this photo over, and nobody knows whether it is on its card too. Never true for a Canon.
+    public let isHandedOver: Bool
 
-    public init(folder: String, name: String, localPath: String? = nil) {
+    public init(folder: String, name: String, localPath: String? = nil, isHandedOver: Bool = false) {
         self.folder = folder
         self.name = name
         self.localPath = localPath
+        self.isHandedOver = isHandedOver || localPath != nil
     }
 
     /// The same for all files of one photo: RAW and JPEG, or copies on both cards.
@@ -308,7 +311,7 @@ public enum CameraError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notConnected: "No camera connected."
-        case .notFound: "No Canon EOS camera found. Check that it is switched on, that its PIN has been entered, and that the cable carries data. (Of the experimental brands, a Sony has to be set to PC Remote, and a Fujifilm to USB tether shooting.)"
+        case .notFound: "No Canon EOS camera found. Check that it is switched on, that its PIN has been entered, and that the cable carries data."
         case .inUse: "macOS or another app is using the camera."
         case .sessionTaken: "Browser Remote is in use on another device. The camera accepts only one at a time, and it can take 30 seconds until it is free again. If nothing else is connected, check user name and password."
         case .loginFailed: "The camera did not accept the user name or password."

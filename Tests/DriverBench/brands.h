@@ -246,7 +246,7 @@ static int brandAnswer(uint16_t code, const uint32_t *p, const Buf *sent, Buf *d
     case 0x9207:
         if (brand() == 1) {
             if (has("blur")) return *rc = 0xa002, 0;
-            say("to %s", p[1] ? "memory" : "card");
+            say("to %s, %s", p[1] ? "memory" : "card", p[0] == 0xfffffffe ? "focuses" : "keeps focus");
             take("NEF");
         } else if (p[0] == 0xd2c2 && sent && sent->b[0] == 2) {
             if (!has("blur")) take("ARW");

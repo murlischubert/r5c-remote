@@ -182,7 +182,10 @@ final class AppModel {
                 fitting.fitCaptureRate(isFast: oldValue.captureRate == project.captureRate ? oldValue.slowdown < 1 : nil)
             }
             // What was ticked off belongs to the mode before.
-            if fitting.modeLabel != oldValue.modeLabel, project.done == oldValue.done { fitting.done.remove(.speed) }
+            if fitting.modeLabel != oldValue.modeLabel, project.done == oldValue.done {
+                fitting.done.remove(.speed)
+                for step in [BodyStep.relay, .timecode] where step.text(fitting) != step.text(oldValue) { fitting.done.remove(step) }
+            }
             if fitting != project { project = fitting }
             store(project, "project")
             if project != oldValue { configureSimulator() }
@@ -514,7 +517,7 @@ final class AppModel {
         film.onSettings = { [weak self] old in self?.filmChanged(old) }
         film.onView = { [weak self] in self?.filmViewChanged() }
         // Tests have settings of their own, and must not touch what waits for somebody.
-        if defaults === UserDefaults.standard { fetchWaiting() }
+        if defaults === UserDefaults.standard { Task { await fetchWaiting() } }
         session.onProblem { [weak self] folder in Task { @MainActor in self?.tellUnsaved(folder) } }
         configurePump()
     }
@@ -523,7 +526,7 @@ final class AppModel {
     @ObservationIgnored var waitingRoom = WaitingRoom.standard
 
     /// Photos that were left from last time, because the disk was full or the app was ended too early.
-    func fetchWaiting() {
+    func fetchWaiting() async {
         let files = WaitingRoom.files(in: waitingRoom)
         guard !files.isEmpty else { return }
         var count = 0
@@ -531,7 +534,7 @@ final class AppModel {
             do {
                 let target = try session.destination(for: url.lastPathComponent, sharing: [])
                 defer { session.release(target) }
-                try WaitingRoom.move(url.filePath, to: target)
+                try await Task.detached(priority: .userInitiated) { try WaitingRoom.deliver(url.filePath, to: target) }.value
                 session.add(.photo, name: target.lastPathComponent, detail: "", state: .onMac(target))
                 secondCopies.add(target)
                 count += 1
@@ -733,7 +736,8 @@ final class AppModel {
         switch status.recording {
         case .recording where recordingStart == nil:
             let isFrame = RecordingMode.reported(status.recordingText) == .frame
-            if !isFrame || lastPress.map({ .now - $0 > .seconds(2) }) ?? true { takes.begin(project, timecode: status.timecode, exposure: exposureSummary(), isFrame: isFrame) }
+            // The press of the app itself is counted when the camera has taken it, see `toggleRecording`.
+            if !isFrame || !isSwitchingRecording && lastPress.map({ .now - $0 > .seconds(2) }) ?? true { takes.begin(project, timecode: status.timecode, exposure: exposureSummary(), isFrame: isFrame) }
             recordingStart = isFrame ? Date() : takes.takes.first?.start ?? Date()
             self.status = isFrame ? "Taking \(project.frameCount == 1 ? "a frame" : "\(project.frameCount) frames")" : "Recording a clip in the camera"
         case .standby where RecordingMode.reported(status.recordingText) == .frame && takes.animation != nil:
@@ -2417,7 +2421,7 @@ final class AppModel {
     private func record(_ files: [CapturedFile], date: Date = Date(), series: PhotoSeries.ID? = nil, shutter: String? = nil, change: BracketPlan.Frame? = nil, isFilm: Bool? = nil) {
         for file in files {
             // Copying a movie over USB takes many minutes, no photo could be taken meanwhile, and a camera that is cut off in the middle can block.
-            let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = file.localPath != nil || session.copiesPhotos && has(.fileTransfer) && !isMovie
+            let isMovie = PhotoLibrary.movieTypes.contains((file.name as NSString).pathExtension.lowercased()), copies = file.isHandedOver || session.copiesPhotos && has(.fileTransfer) && !isMovie
             if let listed = knownFiles[file], Date().timeIntervalSince(listed) < nameLifetime { continue }
             knownFiles[file] = Date()
             // RAW and JPEG have the same name.
@@ -2469,10 +2473,17 @@ final class AppModel {
 
     /// Where photos are that did not get into their folder. Some cameras do not keep them, so those wait on this Mac.
     static func whereabouts(of missing: [SessionItem]) -> (title: String, text: String) {
-        let count = missing.count, waiting = missing.count { $0.file?.localPath != nil }
-        if waiting == 0 { return (count == 1 ? "One photo is only on the card" : "\(count) photos are only on the card", "The originals are safe on the camera's card. Do not format it yet.") }
+        let count = missing.count, waiting = missing.count { $0.file?.localPath != nil }, unsaved = missing.count { $0.file?.isHandedOver == true } - waiting
+        if waiting + unsaved == 0 { return (count == 1 ? "One photo is only on the card" : "\(count) photos are only on the card", "The originals are safe on the camera's card. Do not format it yet.") }
         return (count == 1 ? "One photo is not in its folder yet" : "\(count) photos are not in their folder yet",
-                "\(waiting == count ? (count == 1 ? "It is" : "They are") : "\(waiting) of them are") safe in a waiting folder on this Mac, and the app fetches them at its next start at the latest." + (waiting < count ? " The others are on the camera's card, so do not format it yet." : ""))
+                [waiting == 0 ? nil : "\(waiting == count ? (count == 1 ? "It is" : "They are") : "\(waiting) of them \(waiting == 1 ? "is" : "are")") safe in a waiting folder on this Mac, and the app fetches \(waiting == 1 ? "it" : "them") at its next start at the latest.",
+                 unsaved == 0 ? nil : "\(unsaved == count ? (count == 1 ? "It" : "They") : "\(unsaved) of them") could not be saved when the camera handed \(unsaved == 1 ? "it" : "them") over. Leave the camera switched on and connected, and look at its card: whether \(unsaved == 1 ? "it is" : "they are") there depends on its settings.",
+                 waiting + unsaved == count ? nil : "The others are on the camera's card, so do not format it yet."].compactMap(\.self).joined(separator: " "))
+    }
+
+    /// What happens to photos that are still on their way when the app ends.
+    var copyingIsSafe: String {
+        session.items.contains { $0.state == .copying && $0.file?.isHandedOver == true } ? "What is not finished waits on this Mac, and the app fetches it at its next start." : "The originals stay on the camera's card."
     }
 
     func copyMissing() {
@@ -2502,16 +2513,20 @@ final class AppModel {
                 let url = try session.items.first { $0.id == id }.map(session.destination) ?? session.destination(for: file.name)
                 defer { session.release(url) }
                 if let free = freeSpace(url.deletingLastPathComponent()), free < Self.reservedBytes + 200_000_000 {
-                    throw CameraError.deviceFailure("There is not enough space on the disk. The photo stays on the camera's card.")
+                    throw CameraError.deviceFailure("There is not enough space on the disk." + (file.localPath != nil ? " The photo waits on this Mac." : file.isHandedOver ? "" : " The photo stays on the camera's card."))
                 }
-                let partial = url.appendingPathExtension("part")
-                try? FileManager.default.removeItem(at: partial)
-                do {
-                    if let path = file.localPath { try await Task.detached(priority: .userInitiated) { try WaitingRoom.move(path, to: partial) }.value } else { try await camera?.download(file, to: partial) }
-                    try FileManager.default.moveItem(at: partial, to: url)
-                } catch {
+                if let path = file.localPath {
+                    try await Task.detached(priority: .userInitiated) { try WaitingRoom.deliver(path, to: url) }.value
+                } else {
+                    let partial = url.appendingPathExtension("part")
                     try? FileManager.default.removeItem(at: partial)
-                    throw error
+                    do {
+                        try await camera?.download(file, to: partial)
+                        try FileManager.default.moveItem(at: partial, to: url)
+                    } catch {
+                        try? FileManager.default.removeItem(at: partial)
+                        throw error
+                    }
                 }
                 let (facts, print) = await Task.detached(priority: .userInitiated) {
                     let facts = PhotoFacts(url)
@@ -2519,12 +2534,13 @@ final class AppModel {
                 }.value
                 if let taken = facts?.date, let released = session.items.first(where: { $0.id == id })?.date {
                     let offset = taken.timeIntervalSince(released)
-                    if isAgain, abs(offset - (clockOffset ?? 0)) > (clockOffset == nil ? 26 : 4) * 3600 {
+                    // Only a card can be changed for another one. A photo that waited here is the right one, whatever its clock says, and may be the only copy.
+                    if isAgain, !file.isHandedOver, abs(offset - (clockOffset ?? 0)) > (clockOffset == nil ? 26 : 4) * 3600 {
                         // The card was changed, and the numbers on it are the same. The photo that was meant is on the other card.
                         try? FileManager.default.removeItem(at: url)
                         throw CameraError.deviceFailure("The card in the camera has another photo named \(file.name), taken at another time. Put in the card that was in the camera then.")
                     }
-                    if !isAgain { clockOffset = offset }
+                    if !isAgain, !file.isHandedOver { clockOffset = offset }
                 }
                 session.update(id, .onMac(url), facts: facts, print: print)
                 secondCopies.add(url)

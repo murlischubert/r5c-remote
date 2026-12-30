@@ -80,7 +80,7 @@ public actor USBCamera: CameraBackend {
             // The order of the bus says nothing. Among equals the first one stays the first, as before.
             let known = (0...2).flatMap { rank in cameras.filter { CameraBrand(model: $0.model) != nil && CameraBrand.rank($0.model) == rank } }
             guard let camera = known.first(where: { !CameraBrand.isStorage($0.model) }) else {
-                if let reader = known.first, let brand = CameraBrand(model: reader.model) { throw CameraError.deviceFailure("\(brand.displayName(reader.model)) is connected as a card reader. \(brand.usbHint)") }
+                if let reader = known.first, let brand = CameraBrand(model: reader.model) { throw CameraError.deviceFailure("\(CameraError.notFound.localizedDescription) (\(brand.displayName(reader.model)) is there, but only as a card reader. \(brand.usbHint))") }
                 throw CameraError.notFound
             }
             do {
@@ -187,7 +187,7 @@ public actor USBCamera: CameraBackend {
     }
 
     public func download(_ file: CapturedFile, to destination: URL) async throws {
-        if let path = file.localPath { return try WaitingRoom.move(path, to: destination) }
+        if let path = file.localPath { return try WaitingRoom.deliver(path, to: destination) }
         await untilReleased()
         // RAW files of the R5 C have around 50 MB, and a USB 2 cable may be in use.
         try await expectDone(.download(file, path: destination.path(percentEncoded: false)), timeout: .seconds(120))

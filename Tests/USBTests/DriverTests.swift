@@ -76,7 +76,7 @@ struct DriverTests {
         try? FileManager.default.removeItem(at: target)
         // What the camera does not keep is on this Mac before anybody asks for it.
         #expect((file.localPath != nil) == (brand.scenario != "nikon"))
-        if let path = file.localPath { try WaitingRoom.move(path, to: target) } else { #expect(session.handle(.download(file, path: target.path)).reply == .done) }
+        if let path = file.localPath { try WaitingRoom.deliver(path, to: target) } else { #expect(session.handle(.download(file, path: target.path)).reply == .done) }
         let data = try Data(contentsOf: target)
         #expect(data.count == 3_000_000 && data.first == 1 && WaitingRoom.files(in: waitingRoom).isEmpty)
         #expect(!journal.contains("DELETE"))
@@ -129,6 +129,31 @@ struct DriverTests {
         let brand = Self.brands[index], session = session(brand.scenario + " blur", model: brand.model)
         guard case .failure(let reason) = session.handle(.capture(.usual)).reply else { return #expect(Bool(false), "no error") }
         #expect(reason.contains("did not release a second time") && photos == 0, "\(reason)")
+        session.close()
+    }
+
+    /// The driver says “On” as long as nobody has chosen, but releases without autofocus.
+    @Test func aNikonFocusesUnlessTheFocusIsKept() {
+        let session = session("nikon", model: Self.brands[0].model)
+        _ = captured(session)
+        #expect(journal.contains("to card, focuses") && !journal.contains("keeps focus"))
+        _ = captured(session, .keep)
+        #expect(journal.contains("to card, keeps focus") && photos == 2)
+        _ = captured(session)
+        #expect(journal.components(separatedBy: "to card, focuses").count == 3)
+        session.close()
+    }
+
+    /// The waiting folder cannot be written. The photo is still named, and the app can fetch it to another place.
+    @Test(arguments: [1, 2]) func aPhotoThatCannotWaitIsStillNamed(_ index: Int) throws {
+        let brand = Self.brands[index], session = session(brand.scenario, model: brand.model, size: 50_000), target = URL(filePath: bench + "/rescued.part")
+        try Data().write(to: URL(filePath: bench + "/waiting"))
+        defer { try? FileManager.default.removeItem(at: waitingRoom) }
+        let file = try #require(captured(session).first)
+        #expect(file.isHandedOver && file.localPath == nil && photos == 1)
+        try? FileManager.default.removeItem(at: target)
+        #expect(session.handle(.download(file, path: target.path)).reply == .done)
+        #expect(try Data(contentsOf: target).count == 50_000)
         session.close()
     }
 

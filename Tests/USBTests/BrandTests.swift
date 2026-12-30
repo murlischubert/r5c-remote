@@ -86,7 +86,11 @@ struct BrandTests {
         do {
             _ = try await USBCamera { Self.bus(["Sony ILCE-7M5 (MTP mode)"]) }.connect()
             Issue.record("connected")
-        } catch { #expect(error.localizedDescription.contains("card reader") && error.localizedDescription.contains("PC Remote")) }
+        } catch {
+            // The R5 C may be asleep next to it, so what helps with that comes first.
+            #expect(error.localizedDescription.hasPrefix(CameraError.notFound.localizedDescription) && error.localizedDescription.contains("card reader") && error.localizedDescription.contains("PC Remote"))
+        }
+        #expect(CameraError.notFound.localizedDescription == "No Canon EOS camera found. Check that it is switched on, that its PIN has been entered, and that the cable carries data.")
     }
 
     @Test func valuesGoThereAndBack() async throws {

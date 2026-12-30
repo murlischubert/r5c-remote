@@ -12,6 +12,7 @@ What should time do? All special recording modes of the R5 C, and an open door f
 - **The app notices a wrong mode:** the camera reports which recording mode it is in, and the app warns before the clip
 - **Every workflow keeps its own mode**, and pre-recording and continuous recording can also be chosen for scenes, interviews and events
 - **Camera report:** a new column names the recording mode of every clip
+- **No dead ends:** if a format has no slow or fast speed, the app says so and shows the choices that lead out of it
 - **Names as on the camera:** the menu for the speed is called Slow & Fast Frame Rate
 - **Fixed:** at slow rates, the suggested shutter angle under mains light was far too small
 - **Nikon, Sony and Fujifilm, as an experiment:** settings, release, photos on the Mac, live view, and series that need no more than that. Bursts, BULB, focus series and focusing by a click stay with Canon EOS. If you have one of these cameras, [tell us what works](https://github.com/murlischubert/r5c-remote/issues/new?template=new-camera.yml)

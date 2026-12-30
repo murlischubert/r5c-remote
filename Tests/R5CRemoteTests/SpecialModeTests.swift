@@ -5,6 +5,32 @@ import Foundation
 import Testing
 @testable import R5CRemote
 
+/// Takes its frames at once, and says so half a second before it answers the command.
+private actor SlowFrameCamera: CameraBackend {
+    nonisolated let displayName = "Slow"
+    private var isTaking = false
+    func connect() async throws -> CameraInfo { CameraInfo(model: displayName, mode: .video, capabilities: [.settings, .movieRecording]) }
+    func disconnect() async {}
+    func settings() async throws -> [CameraSetting] { [] }
+    func set(_ key: SettingKey, to value: String) async throws -> CameraSetting { throw CameraError.unsupported("settings") }
+    func capture(_ exposure: Exposure) async throws -> CaptureResult { throw CameraError.unsupported("photos") }
+    func download(_ file: CapturedFile, to destination: URL) async throws {}
+    func driveFocus(_ direction: FocusDirection, _ size: FocusStepSize) async throws {}
+    func status() async throws -> CameraStatus? { CameraStatus(recording: isTaking ? .recording : .standby, recordingText: isTaking ? "FRM REC" : "FRM STBY") }
+    func pressOnBody() {
+        isTaking = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isTaking = false
+        }
+    }
+    func setRecording(_ recording: Bool) async throws {
+        isTaking = true
+        try await Task.sleep(for: .milliseconds(600))
+        isTaking = false
+    }
+}
+
 /// The special recording modes of the R5 C: slow and fast motion, interval, frame by frame, pre-recording and continuous recording.
 @MainActor
 @Suite(.serialized)
@@ -87,6 +113,45 @@ struct SpecialModeTests {
         #expect(model.project.pace == .slow && model.project.captureRate == 32)
     }
 
+    /// Some formats have no slow motion at all. The choice stays, with the reason and the pickers that lead out of it.
+    @Test func aFormatWithoutThatSpeedIsNoDeadEnd() throws {
+        let model = try AppModel(defaults: temporaryDefaults())
+        model.begin(.slowMotion)
+        var without: [(format: String, rate: String, frame: SensorFrame)] = []
+        for format in ShootProject.formats {
+            for rate in ShootProject.frameRates {
+                for frame in SlowMotion.frames(for: format).map(\.frame) + [.full4K] where SlowMotion.rates(for: rate, format: format, frame: frame).allSatisfy({ Double($0) <= ShootProject(frameRate: rate).framesPerSecond }) { without.append((format, rate, frame)) }
+            }
+        }
+        #expect(without.count > 5)
+        for (format, rate, frame) in without {
+            var project = ShootProject(frameRate: rate, format: format)
+            project.frame = frame
+            for pace in [Pace.fast, .interval, nil, .slow] { project.choose(pace) }
+            #expect(project.pace == .slow && project.recordingMode == .slowFast && project.modeLabel == "S&F" && project.captureRate == nil, "\(format) \(rate) \(frame)")
+            #expect(!BodyStep.speed.text(project).contains(": 0"))
+            // What the camera reports is taken over as well.
+            var other = ShootProject(frameRate: rate, format: format)
+            other.frame = frame
+            other.choose(RecordingMode.slowFast)
+            #expect(other.pace == .slow)
+        }
+        // With another format the speed is there again, on the side that was meant.
+        for (format, rate, frame) in without where SlowMotion.frames(for: format).contains(where: { $0.frame == frame }) {
+            (model.project.format, model.project.frame, model.project.frameRate) = (format, frame, rate)
+            #expect(model.project.pace == .slow && model.project.captureRate == nil, "\(format) \(rate) \(frame): \(model.project.captureRate ?? 0)")
+            (model.project.format, model.project.frame, model.project.frameRate) = ("XF-AVC YCC422 10 bit", .full4K, "25.00")
+            #expect(model.project.pace == .slow && model.project.slowRates.contains(model.project.captureRate ?? 0) && model.project.blocked == nil, "\(format) \(rate): \(model.project.captureRate ?? 0)")
+        }
+        // It is still there after a restart, and another job does not get it.
+        var blocked = model.project
+        (blocked.captureRate, blocked.blocked) = (nil, .fast)
+        #expect(try JSONDecoder().decode(ShootProject.self, from: JSONEncoder().encode(blocked)).pace == .fast)
+        model.project = blocked
+        model.begin(.scene)
+        #expect(model.project.pace == nil)
+    }
+
     @Test func slowRatesGetASensibleShutter() {
         var project = ShootProject(frameRate: "25.00", light: .mains50)
         for rate in [1, 5, 15, 25, 50, 100] {
@@ -159,6 +224,11 @@ struct SpecialModeTests {
         #expect(model.project.done.contains(.speed))
         model.project.choose(.pre)
         #expect(!model.project.done.contains(.speed))
+        // A second card works for normal clips, and has to be off for slow motion.
+        model.project.choose(Pace?.none)
+        model.project.done = [.relay, .format]
+        model.project.choose(.slow)
+        #expect(model.project.done == [.format])
     }
 
     // MARK: - With the camera
@@ -204,6 +274,27 @@ struct SpecialModeTests {
         model.toggleRecording()
         try await eventually("a normal clip") { model.isRecording }
         #expect(model.takes.takes.count == 2 && model.takes.takes.first?.presses == nil)
+        await model.shutdown()
+    }
+
+    /// A real camera shows its new state before it has answered the command.
+    @Test func aSlowAnswerCountsAPressOnce() async throws {
+        let camera = SlowFrameCamera(), model = try AppModel(defaults: temporaryDefaults(), makeBackend: { $0 == .none ? nil : camera })
+        model.begin(.slowMotion)
+        model.project.choose(.frame)
+        model.select(connection: .simulatedVideo)
+        try await eventually("connected") { model.modeOnCamera == .frame }
+        for press in 1...3 {
+            try await eventually("ready") { model.canToggleClip && !model.isRecording }
+            model.toggleRecording()
+            try await eventually("press \(press)") { model.canToggleClip && !model.isRecording }
+            #expect(model.takes.animation?.presses == press)
+        }
+        #expect(model.takes.takes.count == 1)
+        // The button on the camera counts as before.
+        try await Task.sleep(for: .seconds(2.1))
+        await camera.pressOnBody()
+        try await eventually("on the body") { model.takes.animation?.presses == 4 }
         await model.shutdown()
     }
 

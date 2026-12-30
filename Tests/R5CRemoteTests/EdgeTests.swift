@@ -252,6 +252,63 @@ struct EdgeTests {
         await model.shutdown()
     }
 
+    private func picture(taken: Date) throws -> Data {
+        let area = CGRect(x: 0, y: 0, width: 96, height: 64), data = NSMutableData(), format = Date.VerbatimFormatStyle(format: "\(year: .defaultDigits):\(month: .twoDigits):\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian))
+        let image = try #require(CIContext().createCGImage(CIImage(color: .gray).cropped(to: area), from: area)), target = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(target, image, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: taken.formatted(format)]] as CFDictionary)
+        #expect(CGImageDestinationFinalize(target))
+        return data as Data
+    }
+
+    /// The clock of the camera was never set. For a photo on a card that means another card, but this one is the only copy.
+    @Test func aWrongClockCostsNoPhoto() async throws {
+        let (room, files) = try waiting(["DSC00001.JPG"]), base = try folder(isProtected: true), old = try picture(taken: Date(timeIntervalSinceNow: -900 * 86_400))
+        defer { try? protect(base, false) }
+        try old.write(to: URL(filePath: #require(files[0].localPath)))
+        let model = try await connected(.studio, HandingCamera(files))
+        model.waitingRoom = room
+        model.session.folder = base.appending(path: "Shoot", directoryHint: .isDirectory)
+        try await shoot(model)
+        #expect(model.uncopied.count == 1)
+        try protect(base, false)
+        model.copyMissing()
+        try await eventually("moved") { model.waitingCopies == 0 }
+        let url = try #require(model.session.items.first?.url)
+        #expect(model.uncopied.isEmpty && FileManager.default.contentsEqual(atPath: url.path, andPath: url.path) && (try? Data(contentsOf: url)) == old)
+        await model.shutdown()
+    }
+
+    /// Whatever goes wrong on the way, one complete copy is always there.
+    @Test func theWaitingFileGoesLast() throws {
+        let (room, files) = try waiting(["DSC00001.ARW"]), path = try #require(files[0].localPath), target = room.appending(path: "there/DSC00001.ARW"), content = Data("DSC00001.ARW".utf8)
+        // No folder, then a file with this name.
+        #expect(throws: (any Error).self) { try WaitingRoom.deliver(path, to: target) }
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("another".utf8).write(to: target)
+        #expect(throws: (any Error).self) { try WaitingRoom.deliver(path, to: target) }
+        #expect(try Data(contentsOf: URL(filePath: path)) == content && Data(contentsOf: target) == Data("another".utf8))
+        // A rest of an earlier attempt does not matter.
+        try FileManager.default.removeItem(at: target)
+        try Data("half".utf8).write(to: target.appendingPathExtension("part"))
+        try WaitingRoom.deliver(path, to: target)
+        #expect(try Data(contentsOf: target) == content && !FileManager.default.fileExists(atPath: path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path) == ["DSC00001.ARW"])
+        #expect(WaitingRoom.hasSpace(in: room.appending(path: "a/b/c"), for: 1) && !WaitingRoom.hasSpace(in: room, for: .max))
+    }
+
+    /// Nobody may be told that a photo is safe if nobody knows.
+    @Test func onlyWhatIsSafeIsCalledSafe() {
+        func item(_ file: CapturedFile) -> SessionItem { SessionItem(kind: .photo, name: file.name, date: .now, detail: "", file: file, state: .failed("full")) }
+        let card = item(CapturedFile(folder: "/", name: "IMG_1.CR3")), waits = item(CapturedFile(folder: "/", name: "A.ARW", localPath: "/tmp/A.ARW")), unsaved = item(CapturedFile(folder: "/", name: "B.RAF", isHandedOver: true))
+        // The words for an R5 C are those from before.
+        #expect(AppModel.whereabouts(of: [card]) == ("One photo is only on the card", "The originals are safe on the camera's card. Do not format it yet."))
+        #expect(AppModel.whereabouts(of: [waits]).text.hasPrefix("It is safe in a waiting folder"))
+        let text = AppModel.whereabouts(of: [unsaved]).text
+        #expect(!text.contains("safe") && text.contains("look at its card"))
+        let all = AppModel.whereabouts(of: [card, waits, unsaved])
+        #expect(all.title == "3 photos are not in their folder yet" && all.text.contains("1 of them is safe") && all.text.contains("1 of them could not be saved") && all.text.contains("do not format"))
+    }
+
     /// The app was ended too early, and the next start brings the photos. If it cannot, they stay and it says where.
     @Test func theNextStartFetchesWhatWaits() async throws {
         let (room, _) = try waiting(["DSC00001.ARW", "DSC00001.JPG", "DSC00002.ARW"]), base = try folder(isProtected: true)
@@ -259,14 +316,14 @@ struct EdgeTests {
         let model = try AppModel(defaults: temporaryDefaults(), makeBackend: { _ in nil })
         model.waitingRoom = room
         model.session.folder = base.appending(path: "Shoot", directoryHint: .isDirectory)
-        model.fetchWaiting()
+        await model.fetchWaiting()
         #expect(model.notice?.title == "Photos are still waiting" && model.notice?.text.contains(room.lastPathComponent) == true && WaitingRoom.files(in: room).count == 3)
         try protect(base, false)
         model.notice = nil
-        model.fetchWaiting()
+        await model.fetchWaiting()
         #expect(model.notice?.title == "3 photos were still waiting" && WaitingRoom.files(in: room).isEmpty && model.session.items.count == 3 && model.session.items.allSatisfy { $0.url != nil })
         model.notice = nil
-        model.fetchWaiting()
+        await model.fetchWaiting()
         #expect(model.notice == nil)
         await model.shutdown()
     }

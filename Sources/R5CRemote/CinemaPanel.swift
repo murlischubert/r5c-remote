@@ -349,7 +349,7 @@ struct SlateView: View {
                 Text("\(take.scene)/\(take.number)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text).frame(minWidth: 34, alignment: .leading)
                 Text(take.startTimecode ?? "–").font(Theme.value).foregroundStyle(Theme.dim)
                 Spacer(minLength: 2)
-                if let length = take.duration { Text(Duration.seconds(length.rounded()), format: .time(pattern: .minuteSecond)).font(Theme.value).foregroundStyle(Theme.dim) } else if !model.isRecording || take.id != takes.takes.first?.id { Text("end not seen").font(Theme.label).foregroundStyle(Theme.dim) } else { Text("REC").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.record) }
+                if takes.animation?.id == take.id { Text("\(take.presses ?? 0) presses").font(Theme.value).foregroundStyle(Theme.dim) } else if let length = take.duration { Text(Duration.seconds(length.rounded()), format: .time(pattern: .minuteSecond)).font(Theme.value).foregroundStyle(Theme.dim) } else if !model.isRecording || take.id != takes.takes.first?.id { Text("end not seen").font(Theme.label).foregroundStyle(Theme.dim) } else { Text("REC").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.record) }
             }
             .help([take.exposure, take.mode ?? "", take.presses.map { "\($0) presses" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
         }

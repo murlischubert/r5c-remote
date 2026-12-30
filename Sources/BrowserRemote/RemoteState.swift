@@ -150,6 +150,8 @@ struct RemoteState {
     static func recording(_ text: String) -> CameraStatus.Recording {
         let word = text.lowercased().replacingOccurrences(of: "_", with: "")
         if word.hasSuffix("rec"), word != "prerec" { return .recording }
+        // Between two frames of an interval the display of the camera says WAIT, and the clip goes on.
+        if word.hasSuffix("wait") { return .recording }
         return word.hasSuffix("stby") || ["prerec", "frm", "int", "sfoff", "sf", "off"].contains(word) ? .standby : .unknown
     }
 
@@ -158,7 +160,7 @@ struct RemoteState {
         let word = text.lowercased().replacingOccurrences(of: "_", with: "")
         let mode = ["pre": "PRE", "frm": "FRM", "int": "INT", "sf": "S&F"].first { word.hasPrefix($0.key) }?.value
         switch recording(text) {
-        case .recording: return [mode, "REC"].compactMap(\.self).joined(separator: " ")
+        case .recording: return [mode, word.hasSuffix("wait") ? "WAIT" : "REC"].compactMap(\.self).joined(separator: " ")
         case .standby: return [mode, "STBY"].compactMap(\.self).joined(separator: " ")
         case .unknown: return text.uppercased()
         }

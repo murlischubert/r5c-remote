@@ -163,7 +163,12 @@ public final class GPhotoSession {
             throw error
         }
         camera = new
-        if brand.isExperimental { return keepOnCard() }
+        if brand.isExperimental {
+            keepOnCard()
+            // Without an answer in its file, the driver says that the autofocus is on, and releases a Nikon without it.
+            if brand == .nikon { try? write(Self.focusSwitch, "On") }
+            return
+        }
         // libgphoto2 2.5.31 to 2.5.34 lock the mode dial of some bodies, and others then ignore all dials (issue 1210). Later ones do not, and this does no harm.
         try? write("disablemodedial", "Off")
         // libgphoto2 remembers this switch in a file, so an app that was ended in the middle of a photo would leave it off.
@@ -215,12 +220,18 @@ public final class GPhotoSession {
     }
 
     /// One release, whatever comes of it. The drivers of these brands say less about what went wrong, so nothing is ever tried again.
-    private func takeOnce() throws -> CapturedFile {
+    private func takeOnce(_ focus: HelperFocus) throws -> CapturedFile {
+        if brand.handsOverPhotos, !WaitingRoom.hasSpace(in: waitingRoom) {
+            throw CameraError.deviceFailure("The disk of this Mac is almost full. This camera hands its photos over to the Mac, so the app did not release. Make some space first.")
+        }
+        // Only the driver of Nikon can leave the focus alone. The others focus as the camera and the lens are set.
+        let isFocusKept = focus == .keep && brand == .nikon && (try? write(Self.focusSwitch, "Off")) != nil
+        defer { if isFocusKept { try? write(Self.focusSwitch, "On") } }
         try keepAnnounced()
         messages = []
         var path = CameraFilePath()
         let camera = try opened(), code = logging { gp_camera_capture(camera, GP_CAPTURE_IMAGE, &path, context) }
-        if code >= 0 { return try settled(Self.file(path)) }
+        if code >= 0 { return settled(Self.file(path)) }
         if Self.reply(for: code) == .lost { throw GPhotoError(code: code) }
         let said = (messages + log).joined(separator: " ").lowercased()
         if said.contains("auto-focus") || said.contains("no focus") || said.contains("out of focus") {
@@ -231,17 +242,20 @@ public final class GPhotoSession {
     }
 
     /// Saves a photo that is only in the memory of the camera, before anything else can push it out. The driver itself only keeps the last two.
-    private func settled(_ file: CapturedFile) throws -> CapturedFile {
+    /// If that fails, the photo is still named, so that the app can try to copy it to another disk, and says it if that fails too.
+    private func settled(_ file: CapturedFile) -> CapturedFile {
         guard brand.isExperimental, brand.handsOverPhotos || file.name.hasPrefix("capt") else { return file }
-        let place = try WaitingRoom.place(for: title(of: file), in: waitingRoom), partial = place.appendingPathExtension("part").path(percentEncoded: false)
-        unlink(partial)
-        do { try download(file, to: partial) } catch {
-            // Once more, because there is no second chance later.
+        guard let place = try? WaitingRoom.place(for: title(of: file), in: waitingRoom) else { return CapturedFile(folder: file.folder, name: file.name, isHandedOver: true) }
+        let partial = place.appendingPathExtension("part").path(percentEncoded: false)
+        // Twice, because there is no second chance later.
+        for _ in 0..<2 {
             unlink(partial)
-            try download(file, to: partial)
+            if (try? download(file, to: partial)) != nil, (try? FileManager.default.moveItem(at: URL(filePath: partial), to: place)) != nil {
+                return CapturedFile(folder: file.folder, name: place.lastPathComponent, localPath: place.path(percentEncoded: false))
+            }
         }
-        try FileManager.default.moveItem(at: URL(filePath: partial), to: place)
-        return CapturedFile(folder: file.folder, name: place.lastPathComponent, localPath: place.path(percentEncoded: false))
+        unlink(partial)
+        return CapturedFile(folder: file.folder, name: file.name, isHandedOver: true)
     }
 
     /// The name of the camera if it has said one, and otherwise the time. “capt0001” is only a number of the driver.
@@ -260,7 +274,7 @@ public final class GPhotoSession {
     private func capture(_ focus: HelperFocus) throws -> [CapturedFile] {
         if brand.isExperimental {
             guard focus != .lock else { throw CameraError.deviceFailure("Focus series need a Canon EOS so far.") }
-            let first = try takeOnce()
+            let first = try takeOnce(focus)
             return try [first] + companions(of: first)
         }
         try release()
@@ -564,7 +578,7 @@ public final class GPhotoSession {
             if type == GP_EVENT_FILE_ADDED, let data {
                 let file = Self.file(data.load(as: CameraFilePath.self))
                 guard brand.isExperimental else { return file }
-                do { return try settled(file) } catch { missed += 1 }
+                return settled(file)
             }
             if type == GP_EVENT_TIMEOUT, left == 0 { return nil }
         }

@@ -899,6 +899,12 @@ struct KeepFocusRow: View {
     @Bindable var model: AppModel
 
     var body: some View {
+        if let brand = model.experimentalBrand, brand != .nikon {
+            Note("The app cannot switch off the autofocus of a \(brand.rawValue). Set it to manual focus (MF), so that photos that belong together keep their focus.")
+        } else { choice }
+    }
+
+    @ViewBuilder private var choice: some View {
         SwitchRow("Keep the focus", info: "Photos that belong together are taken without autofocus: from the second one on, and for stars from the first. The focus buttons still work. Switch it off if the subject moves nearer or farther.", isOn: $model.workflowSettings.keepsFocus)
         if model.workflowSettings.keepsFocus, model.workflow == .film || model.workflow == .stopMotion, model.hasFocused || model.focusesNext || model.animationFrames > 0 {
             Button(model.focusesNext ? "The Next Photo Focuses" : "Focus Again with the Next Photo") { model.focusesNext.toggle() }.buttonStyle(FlatButtonStyle())
