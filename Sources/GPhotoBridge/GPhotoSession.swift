@@ -10,13 +10,16 @@ public final class GPhotoSession {
     private var savesToCard = false
     private var viewfinderIsOn = false
     /// Set while the release is held down.
-    var held: (hold: HelperHold, usesButton: Bool, deadline: ContinuousClock.Instant)?
+    /// `isCertain` is false if nobody knows whether anything is pressed. Then a camera that refuses to let go has nothing to let go of.
+    var held: (hold: HelperHold, usesButton: Bool, deadline: ContinuousClock.Instant, isCertain: Bool)?
     /// Files the camera has announced, but that no reply has contained yet.
     private var unreported: [CapturedFile] = []
     /// Names of the latest photos that replies have contained, and when.
     private var reported: [(stem: String, time: ContinuousClock.Instant)] = []
     /// What libgphoto2 has said about errors since the last photo was begun.
     private var messages: [String] = []
+    /// What libgphoto2 has written into its error log while it took the photo. Some errors have no message, and only the log tells where they come from.
+    private var log: [String] = []
     /// Announcements whose details the camera was too busy to give.
     private var missed = 0
     /// How many files one photo had with each image format, and how often in a row there were fewer.
@@ -232,13 +235,26 @@ public final class GPhotoSession {
     }
 
     /// Reads the messages of `camera_trigger_canon_eos_capture` in libgphoto2, which presses half, then fully, and then lets go in two steps.
-    static func shutter(after code: Int32, messages: [String]) -> Shutter {
+    static func shutter(after code: Int32, messages: [String], log: [String]) -> Shutter {
+        func says(_ text: String) -> Bool { messages.contains { $0.contains(text) } }
         // Letting go comes after the full press, and events are read before and after it.
-        if messages.contains(where: { $0.contains("Release failed") || $0.contains("Get Changes failed") }) { return .unknown }
-        if messages.contains(where: { $0.contains("Auto-Focus failed") }) { return .unfocused }
-        if messages.contains(where: { $0.contains("Half-Press failed") || $0.contains("Full-Press failed") }) { return .closed }
-        // Without a message, the camera was busy before anything was pressed. Every other error can also come at the end.
-        return code == GP_ERROR_CAMERA_BUSY && messages.isEmpty ? .closed : .unknown
+        if says("Release failed") || says("Get Changes failed") { return .unknown }
+        if says("Auto-Focus failed") || says("Perhaps no focus") { return .unfocused }
+        if says("Half-Press failed") || says("Full-Press failed") || says("failed to release") || says("Capture failed (0x2019") { return .closed }
+        // Without a message, the camera was busy either before anything was pressed or while libgphoto2 waited for the photo, when it sends a sign of life every ten seconds.
+        // Only in the first case the error comes out of the function that presses.
+        return code == GP_ERROR_CAMERA_BUSY && messages.isEmpty && log.contains { $0.contains("camera_trigger_canon_eos_capture (") } ? .closed : .unknown
+    }
+
+    /// Calls libgphoto2 and listens to its error log meanwhile.
+    private func logging(_ action: () throws -> Int32) rethrows -> Int32 {
+        log = []
+        let id = gp_log_add_func(GP_LOG_ERROR, { _, _, text, data in
+            guard let text, let data else { return }
+            Unmanaged<GPhotoSession>.fromOpaque(data).takeUnretainedValue().log.append(String(cString: text))
+        }, Unmanaged.passUnretained(self).toOpaque())
+        defer { gp_log_remove_func(id) }
+        return try action()
     }
 
     /// Releases once and returns the first file of the new photo. Only tries again while the shutter is certainly closed.
@@ -249,7 +265,7 @@ public final class GPhotoSession {
             try keepAnnounced()
             messages = []
             var path = CameraFilePath()
-            let code = gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)
+            let camera = try opened(), code = logging { gp_camera_capture(camera, GP_CAPTURE_IMAGE, &path, context) }
             if code >= 0 {
                 let file = Self.file(path)
                 guard isLate(file) else { return file }
@@ -257,15 +273,18 @@ public final class GPhotoSession {
                 return try announcedPhoto()
             }
             if Self.reply(for: code) == .lost { throw GPhotoError(code: code) }
-            switch Self.shutter(after: code, messages: messages) {
+            switch Self.shutter(after: code, messages: messages, log: log) {
             case .unfocused: throw Unfocused()
             case .closed:
+                if code != GP_ERROR_CAMERA_BUSY, let message = messages.last { throw CameraError.deviceFailure("The camera took no photo: \(message)") }
                 guard code == GP_ERROR_CAMERA_BUSY, .now < end else { throw GPhotoError(code: code) }
                 usleep(50_000)
             case .unknown:
-                // Whatever is still pressed is let go, now or as soon as the camera reacts again.
-                held = (.burst, true, .now)
-                try? release()
+                // If letting go has failed, the release may still be pressed. It is let go now, or as soon as the camera reacts again.
+                if messages.contains(where: { $0.contains("Release failed") || $0.contains("Get Changes failed") }) {
+                    held = (.burst, true, .now, false)
+                    try? release()
+                }
                 // libgphoto2 has waited for the photo itself already, for 90 seconds.
                 if code == GP_ERROR, messages.isEmpty { throw Self.silence }
                 return try announcedPhoto()
@@ -381,7 +400,7 @@ public final class GPhotoSession {
 
     private func press(_ hold: HelperHold, choices: [String], limit: Duration) throws {
         // Noted first: a press that fails half way has to be taken back too.
-        held = (hold, hold == .burst, .now + limit)
+        held = (hold, hold == .burst, .now + limit, true)
         do {
             if hold == .bulb {
                 do { return try whileBusy { try write("bulb", "On") } } catch let error as GPhotoError where Self.reply(for: error.code) != .lost {
@@ -411,6 +430,11 @@ public final class GPhotoSession {
                 if Self.reply(for: error.code) == .lost {
                     self.held = nil
                     throw error
+                }
+                // Not busy, but refused: nothing was pressed after all.
+                if !held.isCertain, error.code != GP_ERROR_CAMERA_BUSY {
+                    self.held = nil
+                    return
                 }
                 if .now >= end {
                     self.held?.deadline = .now + .seconds(1)

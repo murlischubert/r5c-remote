@@ -880,8 +880,11 @@ final class AppModel {
         // Commands still waiting for the old camera may fail now, which must not affect the new one.
         if let previous = camera {
             let earlier = releasing
+            // The series of the camera goes on by itself, but the next press on its body must not begin another one.
+            let switchesOff = leftStackOn
             releasing = Task {
                 await earlier?.value
+                if switchesOff { _ = await Task { _ = try? await previous.set(.focusBracketing, to: "Off") }.finishes(within: .seconds(5)) }
                 await previous.disconnect()
             }
         }
@@ -2027,7 +2030,7 @@ final class AppModel {
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
             await self.restoreDriveMode(camera)
             // The release is only pressed for a moment then, and in a continuous mode that could make several photos.
-            if exposure == .keepingFocus || self.isStackSetOnCamera { await self.prepareSingleShots(camera) }
+            if exposure == .keepingFocus || self.isStackSetOnCamera { try await self.prepareSingleShots(camera) }
             await self.collectEarlierFiles(camera, in: self.lateSeries ?? series)
             let result: CaptureResult
             do { result = try await camera.capture(exposure) } catch {
@@ -2106,7 +2109,7 @@ final class AppModel {
 
     /// Single shooting would only take one photo, however long the release is held.
     private func prepareDriveMode(_ camera: any CameraBackend) async throws {
-        await pauseCameraStack(camera)
+        try await pauseCameraStack(camera)
         guard let drive = setting(.driveMode), !drive.isReadOnly else { return }
         let modes = DriveMode.burstModes(drive.choices)
         guard let wanted = modes.first(where: { $0 == plan.burstMode }) ?? (modes.contains(drive.value) ? drive.value : modes.first { $0 == "Continuous high speed" } ?? modes.first), wanted != drive.value else { return }
@@ -2115,19 +2118,29 @@ final class AppModel {
     }
 
     /// In a continuous mode, or with focus bracketing by the camera, every step of a bracket could become several photos.
-    private func prepareSingleShots(_ camera: any CameraBackend) async {
-        await pauseCameraStack(camera)
+    private func prepareSingleShots(_ camera: any CameraBackend) async throws {
+        try await pauseCameraStack(camera)
         guard let drive = setting(.driveMode), !drive.isReadOnly, DriveMode.burstModes(drive.choices).contains(drive.value), drive.choices.contains("Single") else { return }
         if originalDriveMode == nil { originalDriveMode = drive.value }
         if let updated = try? await camera.set(.driveMode, to: "Single"), isCurrent(camera) { update(drive.with(value: updated.value)) }
     }
 
     /// Somebody has switched focus bracketing on at the camera, but this series needs one photo for each release. Afterwards it is on again.
-    private func pauseCameraStack(_ camera: any CameraBackend) async {
-        guard isStackSetOnCamera, let bracketing = setting(.focusBracketing), let updated = try? await camera.set(.focusBracketing, to: "Off"), isCurrent(camera) else { return }
+    private func pauseCameraStack(_ camera: any CameraBackend) async throws {
+        guard isStackSetOnCamera, let bracketing = setting(.focusBracketing) else { return }
+        // A camera that is still writing needs a moment.
+        var value = "On"
+        for attempt in 0..<8 where value != "Off" {
+            if attempt > 0 { try await Task.sleep(for: .milliseconds(500)) }
+            do { value = try await camera.set(.focusBracketing, to: "Off").value } catch let error as CameraError where error == .busy || error.isDeviceFailure {}
+            guard isCurrent(camera) else { return }
+        }
+        update(bracketing.with(value: value))
+        guard value == "Off" else {
+            throw CameraError.deviceFailure("Focus bracketing is on in the camera and cannot be switched off at the moment. Every release would become a whole series, so nothing was taken. Switch it off in the menus of the camera, or try again when it has finished writing.")
+        }
         // Left over from a series of the app, it does not come back.
-        if leftStackOn { leftStackOn = updated.value == "On" } else { pausedStack = true }
-        update(bracketing.with(value: updated.value))
+        if leftStackOn { leftStackOn = false } else { pausedStack = true }
     }
 
     private func restoreDriveMode(_ camera: any CameraBackend) async {
@@ -2311,7 +2324,8 @@ final class AppModel {
             guard self.isCurrent(camera) else { return }
             let isSharp = self.focusFrames.contains { $0.state != .area }
             // The next frame of an animation or of a roll of film keeps this focus, but only one that is right. A camera without frames has to be believed.
-            if isSharp || !self.has(.focusFrames) { (self.hasFocused, self.focusesNext) = (true, false) }
+            // After a click that found nothing, the lens can be anywhere, so the next photo has to focus.
+            if isSharp || !self.has(.focusFrames) { (self.hasFocused, self.focusesNext) = (true, false) } else { self.focusesNext = true }
             self.status = (isSharp ? "In focus" : self.has(.focusFrames) ? "The camera found nothing to focus on there. Click a place with more contrast" : "The focus point was moved") + (hadRange ? ". The focus range was cleared, mark it again" : "")
         }
     }
@@ -2434,10 +2448,10 @@ final class AppModel {
         return nil
     }
 
-    /// The app has switched focus bracketing on in the camera, and nobody has seen yet that it is off again. Kept over a restart, because the camera keeps it too.
+    /// The app has switched focus bracketing on in this camera, and nobody has seen yet that it is off again. Kept over a restart, because the camera keeps it too.
     private var leftStackOn: Bool {
-        get { defaults.bool(forKey: "leftStackOn") }
-        set { defaults.set(newValue ? true : nil, forKey: "leftStackOn") }
+        get { info.map { defaults.string(forKey: "leftStackOn") == $0.model } ?? false }
+        set { if let info { defaults.set(newValue ? info.model : nil, forKey: "leftStackOn") } }
     }
 
     /// Quitting, a pulled cable or sleep can end a series before the camera is as it was. Then the next press of its release would begin another one.
@@ -2453,23 +2467,25 @@ final class AppModel {
 
     /// One release, and the camera takes all photos from its focus point towards infinity.
     func startCameraStack(isSetOnCamera: Bool = false) {
-        if !isSetOnCamera { leftStackOn = true }
         // A long exposure keeps the camera silent for as long as it takes, and the noise reduction doubles it.
         let exposure = setting(.shutterSpeed).flatMap { ShutterSpeed.seconds($0.value) } ?? 1
         let shots = isSetOnCamera ? setting(.focusBracketingShots).flatMap { Int($0.value) } : nil, increment = isSetOnCamera ? setting(.focusBracketingIncrement).flatMap { Int($0.value) } : nil
         let stack = CameraStackPlan(frameCount: shots ?? plan.focusFrames, increment: increment ?? plan.focusIncrement, silence: isSimulated ? .seconds(1) : .seconds(5 + 2 * exposure), isSetOnCamera: isSetOnCamera)
         let recipes: [MergeRecipe] = (plan.mergesFocus ? [.focus] : []) + (plan.focusMovie ? [.movie(plan.movie, .focus)] : [])
         startSequence(named: "Focus bracket by the camera", kind: .focus, recipes: recipes, keepsCameraStack: isSetOnCamera) { camera, progress, _ in
-            try await SequenceRunner.run(stack, on: camera, progress: progress)
-        } ended: { _, isCleanedUp in
+            if !isSetOnCamera { await MainActor.run { self.leftStackOn = true } }
+            return try await SequenceRunner.run(stack, on: camera, progress: progress)
+        } ended: { isComplete, isCleanedUp in
             // The camera leaves the focus wherever it wants.
             self.focusMarks = FocusMarks()
             guard !isSetOnCamera else { return }
-            // The camera may still be busy with writing for a while.
+            if isComplete, isCleanedUp { return self.leftStackOn = false }
+            // The camera may still be busy with writing for a while. A newer series looks after it itself.
+            let token = self.sequenceToken
             Task {
-                for attempt in 0..<20 where self.leftStackOn {
-                    if attempt > 0 || !isCleanedUp { try? await Task.sleep(for: .seconds(3)) }
-                    if self.isIdle || attempt == 0 { await self.confirmStackIsOff() }
+                for _ in 0..<20 where self.leftStackOn && self.sequenceToken == token {
+                    try? await Task.sleep(for: .seconds(3))
+                    if self.isIdle, self.sequenceToken == token { await self.confirmStackIsOff() }
                 }
             }
         }
@@ -2582,7 +2598,7 @@ final class AppModel {
                 // A file of the last burst must not be taken for a frame of this series.
                 while lateSeries != nil, isCurrent(camera) { try await Task.sleep(for: .milliseconds(50)) }
                 await restoreDriveMode(camera)
-                if !keepsCameraStack { await prepareSingleShots(camera) }
+                if !keepsCameraStack { try await prepareSingleShots(camera) }
                 await collectEarlierFiles(camera, in: lateSeries)
                 let shots: [CaptureResult]
                 var unfinished: UnfinishedCleanUp?

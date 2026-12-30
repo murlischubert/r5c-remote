@@ -103,7 +103,7 @@ final class SecondCopies {
             let source = URL(filePath: path, directoryHint: .notDirectory), root = root(), freeSpace = freeSpace
             guard FileManager.default.fileExists(atPath: path) else {
                 // Somebody has deleted or moved the photo in the meantime, or its whole disk is not there.
-                if FileManager.default.fileExists(atPath: source.deletingLastPathComponent().filePath) { waiting.removeAll { $0 == path } } else {
+                if Self.isDiskThere(source, root: root) { waiting.removeAll { $0 == path } } else {
                     failed.insert(path)
                     reason = "The disk with the photos is not there. Their second copies wait until it is connected again."
                 }
@@ -135,6 +135,14 @@ final class SecondCopies {
             }
         }
         problem = reason
+    }
+
+    /// Whether a photo that is missing has been deleted, and not just the disk it is on.
+    nonisolated static func isDiskThere(_ photo: URL, root: URL) -> Bool {
+        let parts = photo.standardizedFileURL.pathComponents, own = root.standardizedFileURL.pathComponents
+        // External disks appear below /Volumes.
+        if parts.count > 2, parts[1] == "Volumes", !FileManager.default.fileExists(atPath: "/Volumes/" + parts[2]) { return false }
+        return !parts.starts(with: own) || FileManager.default.fileExists(atPath: root.filePath)
     }
 
     /// Copies one file into the same folder of the day, and only gives it its name once it has been read back and is the same.

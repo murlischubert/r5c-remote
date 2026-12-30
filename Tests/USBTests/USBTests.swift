@@ -388,14 +388,14 @@ private func file(_ name: String) -> CapturedFile { CapturedFile(folder: "/card/
         if let code = answers.isEmpty ? nil : answers.removeFirst() { throw GPhotoError(code: code) }
     }
     // A few errors are covered by one request.
-    session.held = (.burst, true, .now + .seconds(60))
+    session.held = (.burst, true, .now + .seconds(60), true)
     answers = [GP_ERROR, GP_ERROR_CAMERA_BUSY, GP_ERROR]
     guard case .done = session.handle(.release).reply else { Issue.record("should have worked in the end"); return }
     #expect(written == Array(repeating: "eosremoterelease=Release", count: 4) && session.releaseDeadline == nil)
 
     // If it keeps failing, the helper has to come back to it soon.
     written = []
-    session.held = (.bulb, false, .now)
+    session.held = (.bulb, false, .now, true)
     answers = Array(repeating: GP_ERROR, count: 10_000)
     session.releaseOverdue(within: .milliseconds(120))
     #expect(try #require(session.releaseDeadline) - .now <= .seconds(1))
@@ -406,7 +406,7 @@ private func file(_ name: String) -> CapturedFile { CapturedFile(folder: "/card/
     #expect(session.releaseDeadline == nil)
 
     // Without a connection there is nothing left to hold.
-    session.held = (.burst, true, .now + .seconds(60))
+    session.held = (.burst, true, .now + .seconds(60), true)
     answers = [GP_ERROR_IO_USB_FIND]
     #expect(session.handle(.release).reply == .lost)
     #expect(session.releaseDeadline == nil)
@@ -469,10 +469,15 @@ private let eosEntries = [
 
 /// Only a shutter that is certainly closed may be asked again. The texts are those of libgphoto2.
 @Test func errorsSayWhetherTheShutterHasOpened() {
-    func shutter(_ code: Int32, _ messages: String...) -> GPhotoSession.Shutter { GPhotoSession.shutter(after: code, messages: messages) }
-    #expect(shutter(GP_ERROR_CAMERA_BUSY) == .closed)
+    let pressing = "'camera_trigger_canon_eos_capture (camera, context)' failed: 'I/O in progress' (-110)", waiting = "'camera_keep_device_on (camera)' failed: 'I/O in progress' (-110)"
+    func shutter(_ code: Int32, _ messages: String..., log: [String] = []) -> GPhotoSession.Shutter { GPhotoSession.shutter(after: code, messages: messages, log: log) }
+    // Busy without a message can be before the press or long after it. Only the log knows, and if it says nothing, nobody releases again.
+    #expect(shutter(GP_ERROR_CAMERA_BUSY, log: [pressing]) == .closed && shutter(GP_ERROR_CAMERA_BUSY, log: [waiting]) == .unknown && shutter(GP_ERROR_CAMERA_BUSY) == .unknown && shutter(GP_ERROR, log: [pressing]) == .unknown)
     #expect(shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Half-Press failed (0x2019: PTP Device Busy)") == .closed && shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Full-Press failed (0x2019: PTP Device Busy)") == .closed)
     #expect(shutter(GP_ERROR, "Canon EOS Auto-Focus failed, could not capture.") == .unfocused)
+    // Older bodies answer with a number, and the EOS M with the state of its button.
+    #expect(shutter(GP_ERROR, "Canon EOS Capture failed to release: Perhaps no focus?") == .unfocused && shutter(GP_ERROR, "Canon EOS M Capture failed: Perhaps no focus?") == .unfocused)
+    #expect(shutter(GP_ERROR_NO_MEMORY, "Canon EOS Capture failed to release: Card read-only?") == .closed && shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Capture failed (0x2019: PTP Device Busy)") == .closed)
     // Letting go comes after the full press. Busy or not, the photo may have been taken.
     for text in ["Canon EOS Full-Release failed (0x2019: PTP Device Busy)", "Canon EOS Half-Release failed (0x2019: PTP Device Busy)", "Canon EOS Get Changes failed (0x2019: PTP Device Busy)"] {
         #expect(shutter(GP_ERROR_CAMERA_BUSY, text) == .unknown && shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Full-Press failed (0x2019: PTP Device Busy)", text) == .unknown, "\(text)")
@@ -481,12 +486,18 @@ private let eosEntries = [
     #expect(shutter(GP_ERROR) == .unknown && shutter(GP_ERROR_IO) == .unknown && shutter(GP_ERROR_CAMERA_BUSY, "Something else") == .unknown)
 }
 
-/// The driver the app is built with still says what the app listens for. Looks at its source if that is there, see scripts/build-libs.sh.
-@Test func theDriverStillSaysTheseWords() throws {
+/// The source of the driver the app is built with, once scripts/build-libs.sh has run.
+private let driverSource: URL? = {
     let builds = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: ".build/libs/build")
-    guard let folder = try? FileManager.default.contentsOfDirectory(at: builds, includingPropertiesForKeys: nil).first(where: { $0.lastPathComponent.hasPrefix("libgphoto2-") }) else { return }
+    return try? FileManager.default.contentsOfDirectory(at: builds, includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("libgphoto2-") }
+}()
+
+/// The driver still says what the app listens for. What the app makes of it is tested by scripts/test-driver.sh.
+@Test(.enabled(if: driverSource != nil, "Run scripts/build-libs.sh first")) func theDriverStillSaysTheseWords() throws {
+    let folder = try #require(driverSource)
     let library = try String(contentsOf: folder.appending(path: "camlibs/ptp2/library.c"), encoding: .utf8), config = try String(contentsOf: folder.appending(path: "camlibs/ptp2/config.c"), encoding: .utf8)
-    for text in ["Canon EOS Half-Press failed", "Canon EOS Full-Press failed", "Canon EOS Full-Release failed", "Canon EOS Half-Release failed", "Canon EOS Get Changes failed", "Canon EOS Auto-Focus failed, could not capture."] { #expect(library.contains("_(\"\(text)\")"), "\(text)") }
+    for text in ["Canon EOS Half-Press failed", "Canon EOS Full-Press failed", "Canon EOS Full-Release failed", "Canon EOS Half-Release failed", "Canon EOS Get Changes failed", "Canon EOS Auto-Focus failed, could not capture.", "Canon EOS Capture failed to release: Perhaps no focus?", "Canon EOS M Capture failed: Perhaps no focus?"] { #expect(library.contains("_(\"\(text)\")"), "\(text)") }
+    #expect(library.contains("CR (camera_trigger_canon_eos_capture (camera, context));") && library.contains("CR (camera_keep_device_on (camera));"))
     for name in ["autofocus", "eosafframes", "eostouchafposition", "eosremoterelease", "subjectdetection", "eyedetection", "shuttertype", "focusbracketing", "focusbracketingshots", "focusbracketingincrement"] { #expect(config.contains("\"\(name)\""), "\(name)") }
 }
 

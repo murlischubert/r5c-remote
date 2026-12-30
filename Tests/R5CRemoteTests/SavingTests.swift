@@ -165,6 +165,17 @@ struct SavingTests {
         copies.retry()
         await copies.finish()
         #expect(copies.waiting.isEmpty && copies.problem == nil && names(in: second).map { ($0 as NSString).lastPathComponent } == ["IMG_1.CR3", "IMG_3.CR3"])
+        // A whole day was deleted, but the disk is there.
+        copies.add(files[0])
+        try FileManager.default.removeItem(at: day)
+        copies.retry()
+        await copies.finish()
+        copies.retry()
+        await copies.finish()
+        #expect(copies.waiting.isEmpty && copies.problem == nil)
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        try Data("again".utf8).write(to: files[0])
+        #expect(!SecondCopies.isDiskThere(URL(filePath: "/Volumes/Not There/2026/IMG_1.CR3"), root: photos) && SecondCopies.isDiskThere(URL(filePath: "/Users/somebody/IMG_1.CR3"), root: photos))
         // The folder for the photos is moved to the second one. A photo is no copy of itself.
         copies.add(second.appending(path: names(in: second)[0]))
         try copies.use(base)

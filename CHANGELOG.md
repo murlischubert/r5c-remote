@@ -14,7 +14,7 @@ Focus. A new camera driver, and with it a live view that works like the screen o
 - **Second copy:** every new photo, still and recording also goes to a folder on another disk, is read back and compared. If the drive is missing, the photos wait, also over a restart
 - **File names:** client, date and running number, the same for RAW and JPEG of one photo
 - **Updates:** one click loads the new version into Downloads, compares it with GitHub's checksum and opens it. Nothing is installed by itself
-- **Fixed:** if the camera answered that it is busy just after the shutter had opened, the app could have released a second time. Now it only tries again while the shutter is certainly closed
+- **Fixed:** if the camera answered that it is busy while the shutter was open, the app could have released a second time and lost the first photo. Found with a new test that runs the real driver against an imitated camera, never seen with a real one. Now the app only tries again while the shutter is certainly closed
 - **If the camera cannot focus**, the app now says so instead of “Unspecified error”
 - **Fixed:** clicks of the spot meter and of Pick Film Base were lost when the button was held for longer than a second, or when the app was busy
 - **Shortcuts:** seven actions for Apple's Shortcuts app, and with it for Siri and Stream Deck

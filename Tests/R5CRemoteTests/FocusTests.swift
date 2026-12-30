@@ -44,11 +44,14 @@ private actor StackingCamera: CameraBackend {
     private(set) var sent: [String] = []
     private(set) var releases = 0
     private var waiting: [CapturedFile] = []
+    /// Does not switch focus bracketing off, for example because it is still writing.
+    private var keepsOn = false
     private let refuses: Bool, endsAfter: Int, extra: Int, late: [CapturedFile], pause: Duration
     /// Gone with the connection, but the camera itself keeps its settings.
     private var isConnected = false
     /// `extra` photos more than the app knows of, and files of an earlier photo that come in between.
-    init(refuses: Bool = false, endsAfter: Int = .max, isOn: Bool = false, extra: Int = 0, late: [String] = [], pause: Duration = .milliseconds(5)) {
+    init(isConnected: Bool = false, refuses: Bool = false, endsAfter: Int = .max, isOn: Bool = false, extra: Int = 0, late: [String] = [], pause: Duration = .milliseconds(5)) {
+        self.isConnected = isConnected
         (self.refuses, self.endsAfter, self.extra, self.late, self.pause) = (refuses, endsAfter, extra, late.map { CapturedFile(folder: "/", name: $0) }, pause)
         table = [
             CameraSetting(key: .focusBracketing, label: "", group: "", value: isOn ? "On" : "Off", choices: ["Off", "On"]), CameraSetting(key: .focusBracketingShots, label: "", group: "", value: "5", choices: []),
@@ -61,12 +64,16 @@ private actor StackingCamera: CameraBackend {
         isConnected = true
         return CameraInfo(model: displayName, mode: .photo, capabilities: [.settings, .stillCapture, .focusDrive, .burst])
     }
+    func refuseOff(_ refuses: Bool) { keepsOn = refuses }
+    func startBurst() async throws { releases += 1 }
+    func endBurst() async throws {}
     func turnOn() { table = table.map { $0.key == .focusBracketing ? $0.with(value: "On") : $0 } }
     func disconnect() async { isConnected = false }
     func settings() async throws -> [CameraSetting] { table }
     func set(_ key: SettingKey, to value: String) async throws -> CameraSetting {
         sent.append("\(key.rawValue)=\(value)")
-        if !(refuses && key == .focusBracketing && value == "On") { table = table.map { $0.key == key ? $0.with(value: value) : $0 } }
+        guard isConnected else { throw CameraError.notConnected }
+        if !(refuses && key == .focusBracketing && value == "On"), !(keepsOn && key == .focusBracketing && value == "Off") { table = table.map { $0.key == key ? $0.with(value: value) : $0 } }
         return table.first { $0.key == key }!
     }
     func capture(_ exposure: Exposure) async throws -> CaptureResult {
@@ -86,7 +93,7 @@ private actor StackingCamera: CameraBackend {
 }
 
 @Test func theCameraTakesTheStack() async throws {
-    let camera = StackingCamera()
+    let camera = StackingCamera(isConnected: true)
     nonisolated(unsafe) var seen: [Int] = []
     let results = try await SequenceRunner.run(CameraStackPlan(frameCount: 12, increment: 3, silence: .milliseconds(200)), on: camera) { seen.append($0.completed) }
     #expect(results.count == 12 && results.allSatisfy { $0.files.count == 2 && $0.files[0].stem == $0.files[1].stem } && Set(results.map(\.files[0].stem)).count == 12)
@@ -95,16 +102,16 @@ private actor StackingCamera: CameraBackend {
     // Set up, then switched off again, or the next photo would become a series.
     #expect(await camera.sent == ["focusbracketingshots=12", "focusbracketingincrement=3", "focusbracketing=On", "focusbracketing=Off"])
     // The far end of the focus comes before the last photo.
-    let short = StackingCamera(endsAfter: 4)
+    let short = StackingCamera(isConnected: true, endsAfter: 4)
     #expect(try await SequenceRunner.run(CameraStackPlan(frameCount: 50, increment: 10, silence: .milliseconds(100)), on: short).count == 4)
     #expect(await short.value(.focusBracketing) == "Off")
     // Somebody has changed the number at the camera a moment ago, and the JPEG of the photo before comes late. Nothing is left out.
-    let more = StackingCamera(extra: 7, late: ["IMG_0099.JPG"])
+    let more = StackingCamera(isConnected: true, extra: 7, late: ["IMG_0099.JPG"])
     nonisolated(unsafe) var files: Set<String> = []
     let all = try await SequenceRunner.run(CameraStackPlan(frameCount: 5, increment: 4, silence: .milliseconds(200)), on: more) { files.formUnion($0.last.files.map(\.name)) }
     #expect(all.count == 13 && files.count == 25 && files.contains("IMG_0099.JPG"))
     // A camera that does not take the setting gets no release at all.
-    let stubborn = StackingCamera(refuses: true)
+    let stubborn = StackingCamera(isConnected: true, refuses: true)
     await #expect(throws: CameraError.self) { try await SequenceRunner.run(CameraStackPlan(frameCount: 5, increment: 1), on: stubborn) }
     #expect(await stubborn.releases == 0)
     for plan in [CameraStackPlan(frameCount: 1, increment: 1), CameraStackPlan(frameCount: 1000, increment: 1), CameraStackPlan(frameCount: 5, increment: 0), CameraStackPlan(frameCount: 5, increment: 11)] {
@@ -112,7 +119,7 @@ private actor StackingCamera: CameraBackend {
     }
     #expect(await camera.releases == 1)
     // Somebody stops while the camera works: it cannot be stopped, but it is tidied up.
-    let stopped = StackingCamera(), task = Task { try await SequenceRunner.run(CameraStackPlan(frameCount: 60, increment: 1, silence: .milliseconds(100)), on: stopped) }
+    let stopped = StackingCamera(isConnected: true), task = Task { try await SequenceRunner.run(CameraStackPlan(frameCount: 60, increment: 1, silence: .milliseconds(100)), on: stopped) }
     while await stopped.releases == 0 { try await Task.sleep(for: .milliseconds(2)) }
     task.cancel()
     #expect(try await task.value.count == 60)
@@ -219,17 +226,25 @@ struct FocusTests {
         return model
     }
 
-    /// The app is quit in the middle of a series that nobody can stop. The camera must not begin another one with the next press.
-    @Test func aForgottenStackIsSwitchedOff() async throws {
+    /// Somebody disconnects or quits in the middle of a series that nobody can stop. The camera must not begin another one with the next press on its body.
+    @Test(arguments: [true, false]) func aForgottenStackIsSwitchedOff(canSwitchOff: Bool) async throws {
         let camera = StackingCamera(pause: .milliseconds(200)), defaults = try temporaryDefaults(), model = try await connected(camera, .macro, defaults)
         (model.plan.stacksInCamera, model.plan.focusFrames, model.plan.mergesFocus) = (true, 100, false)
         model.startPrimary()
         try await eventually("begun") { model.session.items.count >= 3 }
-        // The cable is pulled, so nothing can be switched off now.
+        // Busy, or the cable is pulled.
+        if !canSwitchOff { await camera.refuseOff(true) }
         model.select(connection: .none)
         try await eventually("gone", within: .seconds(20)) { model.info == nil }
-        await camera.turnOn()
         await model.shutdown()
+        #expect(await camera.value(.focusBracketing) == (canSwitchOff ? "Off" : "On"))
+        guard !canSwitchOff else { return }
+        await camera.refuseOff(false)
+        // Another camera has nothing to do with it.
+        let other = try AppModel(defaults: defaults)
+        other.select(connection: .simulatedPhoto)
+        try await eventually("other") { other.info != nil }
+        await other.shutdown()
         let later = try await connected(camera, .studio, defaults)
         try await eventually("switched off") { later.setting(.focusBracketing)?.value == "Off" }
         #expect(await camera.value(.focusBracketing) == "Off")
@@ -241,6 +256,40 @@ struct FocusTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(last.setting(.focusBracketing)?.value == "On")
         await last.shutdown()
+    }
+
+    /// Focus bracketing was on in the menus already when the app takes such a series. Afterwards it is on again, and nothing is left over.
+    @Test func aStackOfTheAppLeavesTheCameraAsItWas() async throws {
+        let camera = StackingCamera(isOn: true), defaults = try temporaryDefaults(), model = try await connected(camera, .macro, defaults)
+        (model.plan.stacksInCamera, model.plan.focusFrames, model.plan.mergesFocus) = (true, 4, false)
+        model.startPrimary()
+        try await eventually("done") { !model.isSequenceRunning && !model.session.items.isEmpty }
+        try await eventually("on again") { model.setting(.focusBracketing)?.value == "On" }
+        #expect(await camera.value(.focusBracketing) == "On")
+        #expect(defaults.string(forKey: "leftStackOn") == nil)
+        // A series that never begins leaves nothing over either.
+        model.beginBurst()
+        model.startFocusStack()
+        model.endBurst()
+        try await eventually("idle") { model.isIdle }
+        #expect(defaults.string(forKey: "leftStackOn") == nil)
+        await model.shutdown()
+    }
+
+    /// If the camera does not switch it off, every release would become a whole series. Then nothing is released at all.
+    @Test(arguments: [Workflow.stopMotion, .hdr, .action]) func nothingIsReleasedIntoAStack(workflow: Workflow) async throws {
+        let camera = StackingCamera(isOn: true), model = try await connected(camera, workflow)
+        await camera.refuseOff(true)
+        (model.plan.mergesExposures, model.plan.bracketFrames, model.plan.bracketThirds) = (false, 3, 3)
+        switch workflow {
+        case .hdr: model.startPrimary()
+        case .action: model.beginBurst()
+        default: model.capture()
+        }
+        try await eventually("explained") { model.isIdle && model.errorText != nil }
+        #expect(model.errorText?.contains("cannot be switched off") == true)
+        #expect(await camera.releases == 0)
+        await model.shutdown()
     }
 
     /// Focus bracketing is on at the camera, but an animation needs one photo for each release, and so does every step of an exposure bracket.
@@ -269,7 +318,7 @@ struct FocusTests {
         model.focus(at: CGPoint(x: 0.9, y: 0.9))
         try await eventually("answered") { model.status != "Focusing" }
         // Nobody is told a lie, and the next frame focuses as usual.
-        #expect(model.status.contains("found nothing") && !model.hasFocused && model.photoExposure == .standard, "\(model.status)")
+        #expect(model.status.contains("found nothing") && !model.hasFocused && model.focusesNext && model.photoExposure == .standard, "\(model.status)")
         await model.shutdown()
     }
 

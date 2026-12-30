@@ -238,8 +238,11 @@ The tests use the Homebrew copy of libgphoto2, and the app its own, newer one. B
 ```bash
 brew install libgphoto2 pkgconf
 swift test
-swift test --sanitize=thread --scratch-path .build/tsan
+swift test --no-parallel --sanitize=thread --scratch-path .build/tsan
+scripts/test-driver.sh
 ```
+
+The last one runs the camera driver of the app against a USB port that answers like an EOS: busy at the wrong moment, without focus, with late files, or silent. One click has to be one photo, and none may get lost.
 
 | Folder | Content |
 |---|---|
@@ -251,6 +254,7 @@ swift test --sanitize=thread --scratch-path .build/tsan
 | `Sources/USBLink` | USB camera backend and the connection to the helper process |
 | `Sources/GPhotoBridge`, `Sources/r5c-usb-helper` | libgphoto2 in a separate process, so a frozen camera cannot freeze the app |
 | `Sources/R5CRemote` | The SwiftUI app |
+| `Tests/DriverBench` | The USB port that answers like an EOS |
 | `docs` | Project page, help and known R5 C issues. The app contains a copy. |
 
 The tests compare the GPU pipeline pixel by pixel with a simple CPU version in `Tests/MonitoringTests/ReferenceAnalyzer.swift`. `docs/demo.js` repeats the simulator's studio set for the browser.
