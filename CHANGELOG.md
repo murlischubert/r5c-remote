@@ -5,7 +5,7 @@
 Fixes from a review of 0.8.0.
 
 - **Fixed: clicks on the scopes could hang.** With thousands of photos in the folder, each click took half a second or more, because the menu bar compared every photo with all others. Zoom, range and LUT of the vectorscope now only draw the vectorscope again
-- **Fixed: a preset or Apply All could still be changing the camera while a series or a clip had already begun.** Photos and clips now wait until all settings are there
+- **Fixed: a preset or Apply All could still be changing the camera while a series or a clip had already begun.** Now neither can begin before all settings are there
 - **Fixed: one photo is one release, always.** If the camera takes a photo without autofocus but does not announce it, the app no longer presses the release a second time
 - **Fixed: the color temperature could not be typed.** Every digit was corrected at once
 - **Less work for the Mac:** the clock during a recording, the timecode and the spot meter no longer lay out the whole window. The load of the main thread during a clip fell from 38% to 11%

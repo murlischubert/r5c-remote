@@ -59,10 +59,16 @@ struct MoviePlayerView: NSViewRepresentable {
         view.controlsStyle = .floating
         view.showsFullScreenToggleButton = true
         view.player = player
+        // Who has started it wants to stop it with the space bar. Whoever only steps past it keeps the arrow keys for the next photo.
+        if player.rate > 0 { Task { if !(view.window?.firstResponder is NSText) { view.window?.makeFirstResponder(view) } } }
         return view
     }
 
-    func updateNSView(_ view: AVPlayerView, context: Context) { if view.player !== player { view.player = player } }
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        guard view.player !== player else { return }
+        view.player = player
+        if player.rate > 0, !(view.window?.firstResponder is NSText) { view.window?.makeFirstResponder(view) }
+    }
 }
 
 /// What a series needs in each mode of the camera, and what works best. Behind the (i) of each section.

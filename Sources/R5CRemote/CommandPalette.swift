@@ -130,7 +130,7 @@ extension AppModel {
         items += Tool.allCases.filter { $0 != .guide || workflow?.steps.isEmpty == false }.map { tool in PaletteItem(title: tool.rawValue, place: "Tool", symbol: tool.symbol, words: toolWords[tool] ?? "") { open(tool) } }
         items += [
             PaletteItem(title: "Take Photo", place: "Camera", symbol: "camera", shortcut: "⌘↩", words: "release shutter capture", isEnabled: canShoot) { [weak self] in self?.capture() },
-            PaletteItem(title: isRecording ? "Stop Clip in Camera" : "Record Clip in Camera", place: "Camera", symbol: "record.circle", shortcut: "⌘R", words: "rec video movie", isEnabled: has(.movieRecording)) { [weak self] in self?.toggleRecording() },
+            PaletteItem(title: isRecording ? "Stop Clip in Camera" : "Record Clip in Camera", place: "Camera", symbol: "record.circle", shortcut: "⌘R", words: "rec video movie", isEnabled: has(.movieRecording) && canToggleClip) { [weak self] in self?.toggleRecording() },
             PaletteItem(title: isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac", place: "Camera", symbol: "macbook", shortcut: "⌥⌘R", words: "movie live view hdmi prores", isEnabled: isLive) { [weak self] in self?.toggleMacRecording() },
             PaletteItem(title: "Start Exposure Bracket", place: "Series", symbol: "plusminus", shortcut: "⇧⌘E", words: "hdr", isEnabled: canShoot) { [weak self] in self?.startBracket() },
             PaletteItem(title: "Start Focus Bracket", place: "Series", symbol: "square.stack.3d.down.right", shortcut: "⇧⌘F", words: "stack macro", isEnabled: canShoot && has(.focusDrive)) { [weak self] in self?.startFocusStack() },

@@ -472,17 +472,29 @@ private let eosEntries = [
     #expect(missing.isEmpty, "\(missing)")
 }
 
-/// One click is one photo. Once the button was pressed, the app never releases again for the same photo, whatever the camera says.
-@Test func theReleaseIsNeverPressedTwice() {
+/// One click is one photo. Whatever the camera says and whatever is known about it, the app releases once, or not at all.
+@Test func theReleaseIsNeverPressedTwice() throws {
     let file = CapturedFile(folder: "/", name: "IMG_0001.CR3")
+    for focus in [HelperFocus.usual, .keep, .lock] {
+        for before in [nil, true, false] as [Bool?] {
+            for result in [GPhotoSession.ButtonResult.photo(file), .refused, .silence(isGarbled: true), .silence(isGarbled: false)] {
+                var known = before, pressed = 0, usual = 0
+                let photo = try? GPhotoSession.release(focus, keepsFocus: &known) { pressed += 1; return result } usual: { usual += 1; return file }
+                // A refused button has not moved the shutter. Everything else that was pressed counts.
+                let releases = (result == .refused ? 0 : pressed) + usual, situation = "\(focus), \(String(describing: before)), \(result)"
+                #expect(releases <= 1 && pressed <= 1 && usual <= 1, "\(situation)")
+                #expect((photo != nil) == (releases == 1 && (usual == 1 || result == .photo(file))), "\(situation)")
+                // With its focus locked, a photo is never taken in a way that focuses.
+                #expect(focus != .lock || usual == 0, "\(situation)")
+                #expect(focus != .usual || pressed == 0 && known == before, "\(situation)")
+            }
+        }
+    }
+    func known(_ result: GPhotoSession.ButtonResult, _ before: Bool?) -> Bool? { GPhotoSession.keepsFocus(after: result, before: before) }
     for before in [nil, true, false] as [Bool?] {
-        #expect(GPhotoSession.keepsFocus(after: .photo(file), before: before) == true)
         // Something came that could not be read: probably the photo. That says nothing against the button.
-        #expect(GPhotoSession.keepsFocus(after: .silence(isGarbled: true), before: before) == before)
+        #expect(known(.photo(file), before) == true && known(.silence(isGarbled: true), before) == before)
     }
     // A camera that does not react at all gets the usual release for the next photo, but not one that has done it before.
-    #expect(GPhotoSession.keepsFocus(after: .silence(isGarbled: false), before: nil) == false && GPhotoSession.keepsFocus(after: .silence(isGarbled: false), before: true) == true)
-    #expect(GPhotoSession.keepsFocus(after: .refused, before: nil) == false && GPhotoSession.keepsFocus(after: .refused, before: true) == true)
-    // Only a refusal leaves the shutter closed for certain, so only then another way of releasing is allowed.
-    #expect([GPhotoSession.ButtonResult.photo(file), .refused, .silence(isGarbled: true), .silence(isGarbled: false)].map(\.allowsAnotherRelease) == [false, true, false, false])
+    #expect(known(.silence(isGarbled: false), nil) == false && known(.silence(isGarbled: false), true) == true && known(.refused, nil) == false && known(.refused, true) == true)
 }

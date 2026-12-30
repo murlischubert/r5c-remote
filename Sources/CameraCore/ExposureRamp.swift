@@ -52,13 +52,15 @@ public struct ExposureRamp: Equatable, Sendable {
         guard abs(missing) > Self.tolerance else { return nil }
         // Cameras can be set to whole steps. One that goes further than what is missing would have to be taken back at once, and the movie would flicker.
         func helps(_ step: Double) -> Bool { abs(missing - step) < abs(missing) - 0.05 }
+        // The other value only takes over when this one has reached its end, and not while its next step is still too large.
         if missing > 0 {
+            let canOpenLonger = !shutter.isReadOnly && shutter.choices.contains { ShutterSpeed.seconds($0).map { $0 > seconds * 1.05 && $0 <= longest * 1.02 } ?? false }
             return Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 > seconds * 1.05 && $0 <= longest * 1.02 && helps(log2($0 / seconds)) }
-                ?? Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 > sensitivity && $0 <= highestISO && helps(log2($0 / sensitivity)) }
+                ?? Self.neighbor(of: sensitivity, in: iso, Double.init) { !canOpenLonger && $0 > sensitivity && $0 <= highestISO && helps(log2($0 / sensitivity)) }
         }
         // The way back is the other way round: noise first.
         return Self.neighbor(of: sensitivity, in: iso, Double.init) { $0 < sensitivity && $0 >= 100 && helps(log2($0 / sensitivity)) }
-            ?? Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 < seconds * 0.95 && (sensitivity <= 100 || !iso.choices.contains { Double($0).map { $0 < sensitivity && $0 >= 100 } ?? false }) && helps(log2($0 / seconds)) }
+            ?? Self.neighbor(of: seconds, in: shutter, ShutterSpeed.seconds) { $0 < seconds * 0.95 && (iso.isReadOnly || sensitivity <= 100 || !iso.choices.contains { Double($0).map { $0 < sensitivity && $0 >= 100 } ?? false }) && helps(log2($0 / seconds)) }
     }
 
     /// The nearest value that fits. Never more than one step, so that the movie has no jumps.

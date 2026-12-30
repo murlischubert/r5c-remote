@@ -169,23 +169,34 @@ public final class GPhotoSession {
         try saveToCard()
         // libgphoto2 forgets all announcements before it takes a photo, and with them files of the photo before.
         try keepAnnounced()
-        if focus != .usual, canKeepFocus != false {
-            let result = try captureWithButton()
-            canKeepFocus = Self.keepsFocus(after: result, before: canKeepFocus)
+        // A copy, because the camera is asked many things while it is decided, and all of that belongs to this object too.
+        var known = canKeepFocus
+        defer { canKeepFocus = known }
+        let first = try Self.release(focus, keepsFocus: &known, button: captureWithButton) {
+            var path = CameraFilePath()
+            try whileBusy { try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)) }
+            return Self.file(path)
+        }
+        return try [first] + companions(of: first)
+    }
+
+    /// Takes one photo with one of the two ways to release, and never with both. That is all this function decides, so that a test can count.
+    static func release(_ focus: HelperFocus, keepsFocus: inout Bool?, button: () throws -> ButtonResult, usual: () throws -> CapturedFile) throws -> CapturedFile {
+        if focus != .usual, keepsFocus != false {
+            let result = try button()
+            keepsFocus = Self.keepsFocus(after: result, before: keepsFocus)
             switch result {
-            case .photo(let first): return try [first] + companions(of: first)
-            case .silence, .refused:
-                // The shutter may have opened, so releasing again could make two photos out of one.
-                guard result.allowsAnotherRelease else { throw CameraError.deviceFailure("The camera did not announce a photo. It may be on the card. The app did not release a second time.") }
+            case .photo(let file): return file
+            // The shutter may have opened, so releasing again could make two photos out of one.
+            case .silence: throw CameraError.deviceFailure("The camera did not announce a photo. It may be on the card. The app did not release a second time.")
+            // The camera did not take the button, so the shutter is certainly closed.
+            case .refused: break
             }
         }
         guard focus != .lock else {
             throw CameraError.deviceFailure("The camera does not take photos without focusing first, which would spoil the series. Use Focus Bracketing in the Camera tool instead, if your camera lists it.")
         }
-        var path = CameraFilePath()
-        try whileBusy { try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)) }
-        let first = Self.file(path)
-        return try [first] + companions(of: first)
+        return try usual()
     }
 
     /// What came of pressing the release without autofocus.
@@ -195,8 +206,6 @@ public final class GPhotoSession {
         case refused
         /// Pressed, but no photo was announced. `isGarbled`: the camera said something that could not be read, so it has probably taken one.
         case silence(isGarbled: Bool)
-
-        var allowsAnotherRelease: Bool { self == .refused }
     }
 
     /// Whether the next photo should try the button again. A camera that has done it once can do it.

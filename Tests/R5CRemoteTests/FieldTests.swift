@@ -173,6 +173,35 @@ struct FieldTests {
         await model.shutdown()
     }
 
+    /// The release for a clip is only locked while it would do nothing. Stopping never is.
+    @Test func aClipCanAlwaysBeStopped() async throws {
+        let (model, camera) = try await simulated(.scene, .simulatedVideo)
+        model.apply(CameraPreset(name: "Night", values: ["iso": "3200", "aperture": "8.0"], isPhoto: false))
+        #expect(model.isApplying && !model.canToggleClip)
+        // Somebody presses the button on the camera at the same moment.
+        try await camera.setRecording(true)
+        try await eventually("recording") { model.isRecording }
+        #expect(model.canToggleClip)
+        try await eventually("preset") { !model.isApplying }
+        model.toggleRecording()
+        try await eventually("stopped") { !model.isRecording && model.canToggleClip }
+        await model.shutdown()
+    }
+
+    @Test func theDriveModeComesBackAfterSettingsToo() async throws {
+        let (model, _) = try await simulated(.action, .simulatedPhoto)
+        #expect(model.setting(.driveMode)?.value == "Single")
+        model.beginBurst()
+        try await Task.sleep(for: .milliseconds(300))
+        model.endBurst()
+        try await eventually("released") { !model.isBursting }
+        // Its last files are still coming while the suggestions are sent.
+        model.applyChecks()
+        try await eventually("all done") { !model.isApplying && model.originalDriveMode == nil }
+        #expect(model.setting(.driveMode)?.value == "Single")
+        await model.shutdown()
+    }
+
     @Test func aLostCameraDoesNotBlockTheNextOne() async throws {
         let camera = StepCamera(), model = try await connected(.hdr, camera)
         model.applyChecks()
@@ -211,6 +240,27 @@ struct FieldTests {
         // A job that is opened for the first time gets nothing from the one before.
         model.begin(.action)
         #expect(model.plan.movie.framesPerSecond == 25 && !model.plan.movie.evensLight && model.plan.bracketFrames == 7)
+    }
+
+    /// What version 0.8.0 has saved, after only one workflow was ever opened in it.
+    @Test func whatVersion080SavedStays() async throws {
+        let defaults = try temporaryDefaults()
+        func save(_ json: String, _ key: String) { defaults.set(Data(json.utf8), forKey: key) }
+        save(#"{"seriesFrames":500,"intervalSeconds":12,"focusFrames":10,"intervalMovie":true}"#, "shooting")
+        save(#""action""#, "workflow")
+        save(#"{"plans":{"action":{"seriesFrames":500,"intervalSeconds":12,"focusFrames":10,"intervalMovie":true},"macro":{"focusFrames":10,"mergesFocus":true}}}"#, "workflowSettings")
+        save(#"{"captureRate":50,"frameRate":"25.00","format":"XF-AVC YCC422 10 bit","curve":"Canon Log 3","space":"C.Gamut"}"#, "project")
+        let camera = TableCamera(), model = try AppModel(defaults: defaults, makeBackend: { $0 == .none ? nil : camera })
+        model.begin(.slowMotion)
+        #expect(model.project.captureRate == 50)
+        let other = try AppModel(defaults: defaults)
+        other.begin(.everything)
+        #expect(other.plan.seriesFrames == 500 && other.plan.intervalSeconds == 12)
+        model.begin(.macro)
+        model.connectConfirmedUSB()
+        try await eventually("connected") { model.info != nil }
+        #expect(model.plan.focusFrames == model.stackPhotos?.possible && model.plan.focusFrames > 10)
+        await model.shutdown()
     }
 
     @Test func whatTheCameraReportsChangesNoPlan() async throws {
@@ -312,6 +362,40 @@ struct FieldTests {
         }
     }
 
+    /// Every camera can be set to thirds, halves or whole steps. The shutter comes first in any case, and the ISO only when the interval has no more room.
+    @Test func theShutterComesFirst() {
+        func speeds(_ step: Double) -> [String] { stride(from: -9.0, through: 2, by: step).map { String(format: "%.5f", pow(2.0, $0)) } }
+        func sensitivities(_ step: Double) -> [String] { stride(from: 0.0, through: 5, by: step).map { String(Int((100 * pow(2.0, $0)).rounded())) } }
+        func settings(_ speed: String, _ speeds: [String], _ iso: String, _ sensitivities: [String], isLocked: Bool = false) -> [CameraSetting] {
+            [CameraSetting(key: .shutterSpeed, label: "", group: "", value: speed, choices: speeds), CameraSetting(key: .iso, label: "", group: "", value: iso, choices: sensitivities, isReadOnly: isLocked)]
+        }
+        let steps: [(shutter: Double, iso: Double)] = [(1.0 / 3, 1.0 / 3), (0.5, 1.0 / 3), (0.5, 0.5), (1, 1.0 / 3), (1, 1), (1.0 / 3, 1)]
+        for step in steps {
+            let shutters = speeds(step.shutter), isos = sensitivities(step.iso)
+            var ramp = ExposureRamp(longest: 1), speed = shutters[0], iso = "100", highest = 0.0, pictures: [Double] = []
+            for index in 0..<400 {
+                // Seven stops darker and back. The shutter has nine, so the ISO is never needed.
+                let distance = abs(Double(index) - 200) / 200, light = -7 * (1 - distance)
+                let taken = ExposureRamp.stops(seconds: Double(speed) ?? 1, iso: Double(iso) ?? 100)
+                pictures.append(light + taken)
+                if let change = ramp.next(brightness: light + taken, taken: taken, settings: settings(speed, shutters, iso, isos)) {
+                    if change.key == .iso { iso = change.value } else { speed = change.value }
+                }
+                highest = max(highest, Double(iso) ?? 0)
+            }
+            let drift = pictures.map { abs($0 - pictures[0]) }.max() ?? 9
+            #expect(highest == 100 && drift < 2, "shutter \(step.shutter), ISO \(step.iso): up to ISO \(highest), \(drift) stops")
+        }
+        // An ISO that the camera has locked does not lock the way back of the shutter.
+        let shutters = speeds(1.0 / 3), isos = sensitivities(1.0 / 3)
+        var ramp = ExposureRamp(longest: 1), speed = "0.25000"
+        for index in 0..<40 {
+            let taken = ExposureRamp.stops(seconds: Double(speed) ?? 1, iso: 400), brightness = Double(index) * 0.1 + taken
+            if let change = ramp.next(brightness: brightness, taken: taken, settings: settings(speed, shutters, "400", isos, isLocked: true)) { speed = change.value }
+        }
+        #expect((Double(speed) ?? 1) < 0.1, "\(speed)")
+    }
+
     // MARK: - Stop motion and film
 
     @Test func theFirstFrameOfAMovieFocuses() async throws {
@@ -353,6 +437,24 @@ struct FieldTests {
         #expect(model.animationFrames == 3 && model.showsOverlay)
         try await shoot(model)
         #expect(model.session.groups.filter { $0.series?.kind == .animation }.map(\.shots.count) == [4])
+        await model.shutdown()
+    }
+
+    @Test func theMovieIsSeenAgainAfterALookElsewhere() async throws {
+        let (model, _) = try await simulated(.stopMotion, .simulatedPhoto)
+        for _ in 0..<2 { try await shoot(model) }
+        let animation = try #require(model.animation), other = model.session.folder.appending(path: "2026-12-01")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try PixelFrame(width: 96, height: 64, bgra: [UInt8](repeating: 90, count: 96 * 64 * 4)).write(to: other.appending(path: "OLD_1.JPG"), as: .jpeg)
+        model.begin(.review)
+        model.open(.folder(other))
+        await model.session.opened()
+        #expect(model.session.visibleShots.map(\.lead.name) == ["OLD_1.JPG"])
+        model.begin(.stopMotion)
+        try await shoot(model)
+        await model.session.opened()
+        #expect(model.animation == animation && model.animationFrames == 3)
+        #expect(model.session.visibleShots.count { $0.lead.series == animation } == 3, "\(model.session.place)")
         await model.shutdown()
     }
 
@@ -422,6 +524,15 @@ struct FieldTests {
         try await eventually("off") { model.activeLUT == nil }
         model.begin(.scene)
         try await eventually("back") { model.activeLUT == .canonLog3 }
+        // Whoever chooses None while it is gone does not get it back either.
+        model.begin(.studio)
+        try await eventually("off") { model.activeLUT == nil }
+        model.apply(lut: nil)
+        model.begin(.scene)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.activeLUT == nil)
+        model.apply(lut: .canonLog3)
+        try await eventually("LUT") { model.activeLUT == .canonLog3 }
         // Whoever turns it off does not get it back.
         model.toggleLUT()
         try await eventually("off") { model.activeLUT == nil }
@@ -451,6 +562,34 @@ struct FieldTests {
         try await eventually("export") { !model.isMerging && (model.errorText != nil || model.status.hasPrefix("Copied")) }
         let names = Set(try FileManager.default.contentsOfDirectory(atPath: target.filePath))
         #expect(model.errorText == nil && names == ["IMG_1.CR3", "IMG_2.CR3", "IMG_3.CR3"])
+        await model.shutdown()
+    }
+
+    /// The cards can be set to different sizes. Then the larger file is the one to deliver, under its own name.
+    @Test func theLargerOfTwoFilesIsDelivered() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-tests/\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func file(_ name: String, _ size: Int) throws -> URL {
+            let url = folder.appending(path: name)
+            try Data(count: size).write(to: url)
+            return url
+        }
+        let small = try file("IMG_1.JPG", 900), large = try file("IMG_1-2.JPG", 15_000), raw = try file("IMG_1.CR3", 40_000), copy = try file("IMG_1-2.CR3", 40_000), note = try file("IMG_1.xmp", 50), otherNote = try file("IMG_1-2.xmp", 60)
+        // Two of the same size: the one with the name from the camera, together with its notes.
+        #expect(Set(AppModel.once([raw, copy, note, otherNote])) == [raw, note])
+        #expect(AppModel.once([small, large]) == [large] && AppModel.once([raw, small, large, note, otherNote]).count == 3)
+        #expect(Set(AppModel.once([copy, large, otherNote])) == [copy, large, otherNote] && AppModel.once([raw, small, note]) == [raw, small, note] && AppModel.once([]).isEmpty)
+    }
+
+    @Test func aProtectedFolderIsRefusedAtOnce() async throws {
+        let model = try await connected(.studio, TwoCardCamera())
+        try await shoot(model)
+        let target = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-tests/\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.filePath) }
+        model.export(model.deliverable, ExportSettings(), to: target)
+        #expect(model.errorText?.contains("protected") == true && !model.isMerging)
+        #expect(IncompleteDelivery(files: ["A"], reason: "", isEmpty: true).localizedDescription.hasPrefix("None of the photos"))
         await model.shutdown()
     }
 

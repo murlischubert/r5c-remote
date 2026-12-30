@@ -313,6 +313,15 @@ final class SessionStore {
         }
     }
 
+    /// Whether the photos of this folder are on the screen.
+    func shows(_ url: URL) -> Bool { place == .session || shownFolders.contains(Self.path(of: url)) }
+
+    /// Opens a folder below the one where files are saved.
+    func show(_ url: URL) {
+        if browsed != nil { (browsed, folders) = (nil, []) }
+        open(.folder(url))
+    }
+
     func isToday(_ url: URL) -> Bool { Self.path(of: url) == todayPath }
     var todayCount: Int { folders.first { isToday($0.url) }?.count ?? 0 }
 

@@ -34,6 +34,12 @@ struct WindowTests {
         return window
     }
 
+    /// SwiftUI keeps what a window has shown for a while. Its camera would go on and slow all later tests down.
+    private func close(_ window: NSWindow) {
+        window.close()
+        model.select(connection: .none)
+    }
+
     private func connect(_ workflow: Workflow) async throws {
         model.begin(workflow)
         model.select(connection: workflow.mode == .video ? .simulatedVideo : .simulatedPhoto)
@@ -61,15 +67,24 @@ struct WindowTests {
         return flag.isRaised
     }
 
+    /// Whoever chooses no camera any more has a Mac that rests, also with the window still open.
+    @Test func nothingRunsWithoutACamera() async throws {
+        try await connect(.scene)
+        let window = open(ContentView(model: model))
+        #expect(model.keepsAwake)
+        close(window)
+        try await eventually("rest") { !model.isLive && !model.keepsAwake && model.info == nil }
+    }
+
     // MARK: - Typing
 
     @Test func aColorTemperatureCanBeTyped() async throws {
-        #expect(KelvinChoice.value(of: "4300") == 4300 && KelvinChoice.value(of: "4") == 2000 && KelvinChoice.value(of: "99999999999999999999999") == 15000 && KelvinChoice.value(of: "5600 K") == 5600)
+        #expect(KelvinChoice.value(of: "4300") == 4300 && KelvinChoice.value(of: "4") == 2000 && KelvinChoice.value(of: "99999999999999999999999") == 15000 && KelvinChoice.value(of: "5600 K") == 5600 && KelvinChoice.value(of: "5.600") == 5600)
         #expect(KelvinChoice.value(of: "") == nil && KelvinChoice.value(of: "warm") == nil)
         model.begin(.scene)
         model.openStep = .plan
         let window = open(ContentView(model: model))
-        defer { window.close() }
+        defer { close(window) }
         func field() -> NSTextField? { window.contentView.flatMap { views($0).compactMap { $0 as? NSTextField }.first { $0.isEditable && $0.stringValue == "5600" } } }
         try await eventually("field") { field() != nil }
         let kelvin = try #require(field())
@@ -91,7 +106,7 @@ struct WindowTests {
         model.begin(.review)
         model.showsFilmstrip = false
         let window = open(ContentView(model: model))
-        defer { window.close() }
+        defer { close(window) }
         try await Task.sleep(for: .milliseconds(300))
         let shots = model.session.visibleShots
         model.open(shots[1])
@@ -106,10 +121,46 @@ struct WindowTests {
         #expect(model.session.visibleShots.map(\.rating) == [0, 4, 0])
     }
 
+    /// Real arrow keys come with the function key, which stars and letters do not have.
+    @Test func arrowsStepThroughThePhotos() async throws {
+        try await connect(.studio)
+        for index in 0..<3 {
+            model.capture()
+            try await eventually("photo") { model.isIdle && model.waitingCopies == 0 && model.session.items.count == index + 1 }
+        }
+        model.begin(.review)
+        model.showsFilmstrip = false
+        let window = open(ContentView(model: model))
+        defer { close(window) }
+        try await Task.sleep(for: .milliseconds(300))
+        let shots = model.session.visibleShots
+        model.open(shots[0])
+        try await eventually("open") { model.viewing == .item(shots[0].lead.id) }
+        try await Task.sleep(for: .milliseconds(300))
+        func press(_ key: Int, _ code: UInt16) throws {
+            let text = String(try #require(UnicodeScalar(key)))
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                window.sendEvent(try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.numericPad, .function], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                                               characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)))
+            }
+        }
+        try press(NSRightArrowFunctionKey, 124)
+        try await eventually("next") { model.viewing == .item(shots[1].lead.id) }
+        try press(NSLeftArrowFunctionKey, 123)
+        try await eventually("back") { model.viewing == .item(shots[0].lead.id) }
+        // A photo that is only on the card can be marked, but not seen. X must not reject it by accident.
+        _ = model.session.add(.photo, name: "CARD.CR3", detail: "", state: .onCard)
+        model.selection = model.session.items.first { $0.name == "CARD.CR3" }?.shot
+        try await Task.sleep(for: .milliseconds(200))
+        try await type("x", in: window)
+        #expect(model.session.items.allSatisfy { $0.rating == 0 })
+    }
+
     // MARK: - Room
 
     /// The bar calculates what fits instead of building every version, so the calculation has to be right.
     @Test func theBarFitsEveryWindow() async throws {
+        defer { model.select(connection: .none) }
         func check(_ place: String) {
             let bar = TransportBar(model: model)
             for fit in TransportBar.Fit.allCases {
@@ -158,7 +209,7 @@ struct WindowTests {
         try await connect(.everything)
         (model.showsFilmstrip, model.showsScopes, model.bottomHeight) = (true, true, 460)
         let window = open(ContentView(model: model), width: 1180, height: 700)
-        defer { window.close() }
+        defer { close(window) }
         func picture() -> NSView? { window.contentView.flatMap { views($0).first { $0 is MonitorMTKView } } }
         try await eventually("picture") { (picture()?.bounds.height ?? 0) >= 150 }
         let content = try #require(window.contentView), frame = try #require(picture().map { $0.convert($0.bounds, to: content) })
@@ -170,6 +221,7 @@ struct WindowTests {
     // MARK: - Numbers that run
 
     @Test func theTimecodeRunsAlone() async throws {
+        defer { model.select(connection: .none) }
         try await connect(.scene)
         model.toggleRecording()
         try await eventually("recording") { model.isRecording }
@@ -201,6 +253,7 @@ struct WindowTests {
     }
 
     @Test func aMovieIsNotMeasured() async throws {
+        defer { model.select(connection: .none) }
         try await connect(.liveMovie)
         model.toggleMacRecording()
         try await Task.sleep(for: .milliseconds(1200))
@@ -272,6 +325,7 @@ struct WindowTests {
     }
 
     @Test func theSearchKnowsTheMenus() async throws {
+        defer { model.select(connection: .none) }
         try await connect(.studio)
         let items = model.paletteItems { _ in }
         for word in ["delete", "rotate", "disconnect", "reload", "suggested", "develop as film", "save positive", "updates", "stop series", "compare", "tools"] { #expect(items.contains { $0.rank(word) != nil }, "\(word)") }
@@ -290,6 +344,7 @@ struct WindowTests {
     }
 
     @Test func theLastFrameIsReadyWithoutTheOverlay() async throws {
+        defer { model.select(connection: .none) }
         try await connect(.stopMotion)
         model.capture()
         try await eventually("photo") { model.isIdle && model.waitingCopies == 0 && model.hasOverlay }

@@ -31,6 +31,12 @@ struct ReleaseButtonTests {
         }
     }
 
+    /// SwiftUI keeps what a window has shown for a while. Its camera would go on and slow all later tests down.
+    private func close() {
+        window.close()
+        model.select(connection: .none)
+    }
+
     private func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double = 26) throws {
         pointer.isDown = type != .leftMouseUp
         window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -41,7 +47,7 @@ struct ReleaseButtonTests {
     private func position(burst: Bool) -> Double { burst ? 490 : 448 }
 
     @Test func clickTakesOnePhoto() async throws {
-        defer { window.close() }
+        defer { close() }
         let pressed = ContinuousClock.now
         try mouse(.leftMouseDown, position(burst: false))
         try await Task.sleep(for: .milliseconds(80))
@@ -61,7 +67,7 @@ struct ReleaseButtonTests {
 
     /// Down and up can reach a busy app at the same time. That is a click all the same.
     @Test func aVeryShortClickIsNotLost() async throws {
-        defer { window.close() }
+        defer { close() }
         try mouse(.leftMouseDown, position(burst: false))
         try mouse(.leftMouseUp, position(burst: false))
         try await eventually("photo") { model.session.items.count == 1 && model.isIdle }
@@ -72,7 +78,7 @@ struct ReleaseButtonTests {
     /// A busy app may see the end of a click only after the 450 ms that make a press a hold.
     /// It stays one photo, because the button itself was up by then.
     @Test func clickLetGoWhileTheAppWasBusyStaysOnePhoto() async throws {
-        defer { window.close() }
+        defer { close() }
         try mouse(.leftMouseDown, position(burst: false))
         try await Task.sleep(for: .milliseconds(30))
         // The finger is up, but the app is busy and has not seen that yet.
@@ -88,7 +94,7 @@ struct ReleaseButtonTests {
     }
 
     @Test func holdingTheReleaseShootsUntilItIsLetGo() async throws {
-        defer { window.close() }
+        defer { close() }
         try mouse(.leftMouseDown, position(burst: false))
         try await eventually("burst") { model.isBursting }
         try await eventually("photos") { model.burstCount >= 2 }
@@ -98,7 +104,7 @@ struct ReleaseButtonTests {
     }
 
     @Test func burstButtonStartsAtOnceAndEndsOutside() async throws {
-        defer { window.close() }
+        defer { close() }
         try mouse(.leftMouseDown, position(burst: true))
         try await eventually("burst") { model.isBursting }
         // The pointer may leave the button while it is held.

@@ -86,6 +86,9 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         redraw(.monitor)
     }
 
+    /// Somebody types in the window of the main viewer, also while another app is in front.
+    var isTyping: Bool { views.allObjects.contains { $0.look.output == .monitor && $0.window?.firstResponder is NSText } }
+
     private func redraw(_ output: ViewLook.Output) {
         for view in views.allObjects where view.look.output == output { view.needsDisplay = true }
     }

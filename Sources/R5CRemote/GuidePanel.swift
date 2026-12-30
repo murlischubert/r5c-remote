@@ -740,7 +740,7 @@ private struct ShootStep: View {
     private var isPossible: Bool {
         switch model.primary {
         case .none: false
-        case .clip: !model.isSwitchingRecording
+        case .clip: model.canToggleClip
         case .macRecording: model.isLive
         case .photo, .burst: model.isIdle
         default: model.isIdle && model.primaryProblem == nil

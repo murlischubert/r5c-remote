@@ -30,7 +30,11 @@ extension AppModel {
         let last = workflow, old = hasBegun ? workflow : nil
         hasBegun = true
         // What was set before there were workflows belongs to the page with all tools, and is the starting point for the others.
-        if last == nil, workflowSettings.plans[Workflow.everything.rawValue] == nil { workflowSettings.plans[Workflow.everything.rawValue] = plan }
+        // Version 0.8.0 did not keep it, but gave it to jobs that change nothing in it.
+        if workflowSettings.plans[Workflow.everything.rawValue] == nil {
+            let unchanged: [Workflow] = [.studio, .action, .film, .liveMovie, .scene, .interview, .slowMotion, .event, .monitor, .review]
+            workflowSettings.plans[Workflow.everything.rawValue] = unchanged.compactMap { workflowSettings.plans[$0.rawValue] }.first ?? plan
+        }
         workflow = new
         store(new, "workflow")
         showsHome = false
@@ -42,8 +46,10 @@ extension AppModel {
         }
         apply(workflowSettings.layouts[new.rawValue] ?? new.layout)
         let isFirst = workflowSettings.plans[new.rawValue] == nil
-        plan = workflowSettings.plans[new.rawValue] ?? workflowSettings.plans[Workflow.everything.rawValue] ?? ShootingPlan()
+        plan = workflowSettings.plans[new.rawValue] ?? workflowSettings.plans[Workflow.everything.rawValue] ?? plan
         if isFirst { prepare(new) }
+        // Macro of version 0.8.0 without a camera: the number was never worked out, and nobody has typed one since.
+        if new == .macro, workflowSettings.plannedFrames == nil { workflowSettings.plannedFrames = plan.focusFrames }
         keepSpeed(of: last, for: new)
         enter(new, from: old)
         if isIdle, !isRecording, !isRecordingOnMac, isSimulated, let side = new.mode, side != mode { select(connection: side == .photo ? .simulatedPhoto : .simulatedVideo) }
@@ -59,7 +65,8 @@ extension AppModel {
         guard new != last else { return }
         if let last, last.mode != .photo { workflowSettings.captureRates[last.rawValue] = project.captureRate ?? 0 }
         guard new.mode != .photo else { return }
-        let rate = workflowSettings.captureRates[new.rawValue]
+        // Version 0.8.0 left the speed of Slow Motion in the project, if a job for photos came after it.
+        let rate = workflowSettings.captureRates[new.rawValue] ?? (new == .slowMotion && last?.mode == .photo ? project.captureRate : nil)
         project.captureRate = rate.flatMap { $0 == 0 ? nil : $0 }
         guard new == .slowMotion else { return project.fitCaptureRate() }
         project.fitCaptureRate()

@@ -86,7 +86,7 @@ struct KelvinChoice: View {
     private static let common = [(5600, "Daylight, flash"), (4300, "Mixed light"), (4000, "Neutral LED"), (3200, "Tungsten lamps"), (2800, "Warm LED")]
 
     /// The number in a text within what the camera has, `nil` if there is none.
-    static func value(of text: String) -> Int? { Double(text.filter { $0.isNumber || $0 == "." }).map { Int(min(15000, max(2000, $0))) } }
+    static func value(of text: String) -> Int? { Double(text.filter(\.isWholeNumber)).map { Int(min(15000, max(2000, $0))) } }
 
     var body: some View {
         Row(label: "White balance", info: "Color temperature of the light in kelvin (K), from 2000 to 15000: 5600 K for daylight, 3200 K for tungsten lamps. LED lamps have it printed on them.") {

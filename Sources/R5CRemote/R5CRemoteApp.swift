@@ -153,7 +153,7 @@ private struct CameraItems: View {
 
     var body: some View {
         Button("Take Photo") { model.capture() }.keyboardShortcut(.return).disabled(!model.has(.stillCapture) || !model.isIdle)
-        Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording))
+        Button(model.isRecording ? "Stop Clip in Camera" : "Record Clip in Camera") { model.toggleRecording() }.keyboardShortcut("r").disabled(!model.has(.movieRecording) || !model.canToggleClip)
         Button(model.isRecordingOnMac ? "Stop Recording on This Mac" : "Record on This Mac") { model.toggleMacRecording() }.keyboardShortcut("r", modifiers: [.command, .option]).disabled(!model.isLive)
         Divider()
         Group {

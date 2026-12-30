@@ -25,8 +25,11 @@ struct ExportRequest: Identifiable, Equatable {
 struct IncompleteDelivery: LocalizedError {
     let files: [String]
     let reason: String
+    /// Not a single file has arrived.
+    var isEmpty = false
 
     var errorDescription: String? {
+        if isEmpty { return "None of the photos could be delivered. \(reason)" }
         let names = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? " and \(files.count - 5) more" : "")
         return "Not everything could be delivered. Missing: \(names). All other photos are in the folder. \(reason)"
     }
@@ -46,6 +49,20 @@ extension AppModel {
 
     /// Whoever gives stars has chosen already.
     var deliversStars: Bool { session.filter == .all && session.groups.contains { $0.shots.contains { $0.rating > 0 } } }
+
+    /// A camera with two cards can deliver a photo twice. One of them is enough: the larger one, because the cards can be set to different sizes. Its XMP file comes along.
+    static func once(_ files: [URL]) -> [URL] {
+        let types = Dictionary(grouping: files) { $0.pathExtension.lowercased() }
+        guard types.values.contains(where: { $0.count > 1 }) else { return files }
+        func size(_ url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+        let best = types.filter { $0.key != "xmp" }.mapValues { group in group.max { (size($0), -$0.lastPathComponent.count) < (size($1), -$1.lastPathComponent.count) }! }
+        let stems = Set(best.values.map { $0.deletingPathExtension().lastPathComponent })
+        let notes = types["xmp"].flatMap { group in group.first { stems.contains($0.deletingPathExtension().lastPathComponent) } ?? group.first }
+        return files.filter { best.values.contains($0) || $0 == notes }
+    }
+
+    /// The name from the camera, and not the one with a number that the second card got.
+    private static func shortest(_ urls: [URL], _ lead: URL) -> String { urls.map(\.lastPathComponent).min { ($0 as NSString).deletingPathExtension.count < ($1 as NSString).deletingPathExtension.count } ?? lead.lastPathComponent }
 
     func askForExport() {
         let shots = deliverable
@@ -72,15 +89,14 @@ extension AppModel {
             let urls = shot.items.compactMap(\.url)
             guard let lead = shot.lead.url ?? urls.first else { return nil }
             if settings.kind == .originals {
-                // A camera with two cards can deliver the same file twice, and one of them is enough.
-                var types: Set<String> = []
-                return Part(files: session.files(of: shot).filter { types.insert($0.pathExtension.lowercased()).inserted }, turns: 0, film: nil, name: lead.lastPathComponent)
+                return Part(files: Self.once(session.files(of: shot)), turns: 0, film: nil, name: Self.shortest(urls, lead))
             }
             let source = filmSource(of: shot)
-            return Part(files: [source?.url ?? lead], turns: shot.lead.turns, film: source?.recipe, name: lead.lastPathComponent)
+            return Part(files: [source?.url ?? lead], turns: shot.lead.turns, film: source?.recipe, name: Self.shortest(urls, lead))
         }
         guard !parts.isEmpty else { return }
         guard !PhotoLibrary.isCard(folder, own: session.folder) else { return report(CameraError.deviceFailure("This folder is on a camera's card, and the app never writes there. Choose another one.")) }
+        guard FileManager.default.isWritableFile(atPath: folder.filePath) else { return report(CameraError.deviceFailure("Nothing can be saved in this folder, because it is protected. Choose another one.")) }
         if let free = freeSpace(folder) {
             let needed = settings.kind == .originals ? parts.flatMap(\.files).reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
                 : Int64(parts.count) * Int64(settings.pixels == 0 ? 30_000_000 : settings.pixels * settings.pixels)
@@ -91,7 +107,7 @@ extension AppModel {
         let developer = developer, count = parts.count, title = "Delivering \(count) photo\(count == 1 ? "" : "s")"
         merges.add(.init(title: title, photos: parts.flatMap(\.files)) { progress in
             let exporter = PhotoExporter(), manager = FileManager.default
-            var failed: [String] = [], reason = ""
+            var failed: [String] = [], reason = "", delivered = 0
             for (index, part) in parts.enumerated() {
                 try Task.checkCancellation()
                 let base = (part.name as NSString).deletingPathExtension, types = (settings.kind == .jpeg ? ["jpg"] : part.files.map(\.pathExtension)) + SessionStore.pairedTypes
@@ -113,24 +129,26 @@ extension AppModel {
                             try exporter.write(file, turns: part.turns, to: partial, .init(maxPixelSize: settings.pixels == 0 ? nil : settings.pixels, quality: settings.quality / 100, isPrivate: settings.isPrivate))
                         }
                         try manager.moveItem(at: partial, to: target)
+                        delivered += 1
                     } catch {
                         try? manager.removeItem(at: partial)
                         // Without room or without the folder, all the others would fail too. One damaged photo is no reason to leave the rest out.
-                        if error is CancellationError || (error as? CocoaError)?.code == .fileWriteOutOfSpace || !manager.fileExists(atPath: folder.filePath) { throw error }
+                        let ends: [CocoaError.Code] = [.fileWriteOutOfSpace, .fileWriteNoPermission, .fileWriteVolumeReadOnly]
+                        if error is CancellationError || (error as? CocoaError).map({ ends.contains($0.code) }) == true || !manager.isWritableFile(atPath: folder.filePath) { throw error }
                         failed.append(file.lastPathComponent)
                         reason = error.localizedDescription
                     }
                 }
                 progress(Double(index + 1) / Double(count))
             }
-            if !failed.isEmpty { throw IncompleteDelivery(files: failed, reason: reason) }
+            if !failed.isEmpty { throw IncompleteDelivery(files: failed, reason: reason, isEmpty: delivered == 0) }
         } finish: { [weak self] result in
             guard let self else { return }
             defer { updateActivity() }
             switch result {
             case .success: status = "Copied \(count) photo\(count == 1 ? "" : "s") to “\(folder.lastPathComponent)”"
             case .failure(let error as IncompleteDelivery):
-                status = "Copied the photos to “\(folder.lastPathComponent)”, except for \(error.files.count) file\(error.files.count == 1 ? "" : "s")"
+                status = error.isEmpty ? "Nothing was copied to “\(folder.lastPathComponent)”" : "Copied the photos to “\(folder.lastPathComponent)”, except for \(error.files.count) file\(error.files.count == 1 ? "" : "s")"
                 report(error)
             case .failure(is CancellationError): status = "Stopped. The photos copied so far are in “\(folder.lastPathComponent)”."
             case .failure(let error):

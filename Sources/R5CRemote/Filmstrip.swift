@@ -463,16 +463,22 @@ struct PhotoKeys: ViewModifier {
     let model: AppModel
     /// In the viewer, the keys only count for the photo that can be seen, and not for one that was marked before while the live picture is shown.
     var isViewer = false
+    /// macOS adds the function key to every arrow key, and SwiftUI has no name for it any more.
+    private static let ofArrows: EventModifiers = [.shift, .numericPad, EventModifiers(rawValue: 64)]
 
     private var counts: Bool {
         guard isViewer else { return true }
-        return if case .item = model.viewing { true } else { model.isShowingMovie }
+        // A photo that is only on the card can be marked, while the viewer still shows the one before.
+        return switch model.viewing {
+        case .item(let id), .movie(let id): model.selectedShot?.items.contains { $0.id == id } == true
+        default: false
+        }
     }
 
     func body(content: Content) -> some View {
         content.focusable().focusEffectDisabled()
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
-                guard counts, press.modifiers.subtracting([.shift, .numericPad]).isEmpty else { return .ignored }
+                guard counts, press.modifiers.subtracting(Self.ofArrows).isEmpty else { return .ignored }
                 model.selectNeighbor(press.key == .leftArrow ? -1 : 1, extends: press.modifiers.contains(.shift))
                 return .handled
             }

@@ -213,7 +213,7 @@ final class AppModel {
     let session: SessionStore
     private(set) var isCapturing = false { didSet { noteWork() } }
     /// Several settings are being sent, by a preset or by Apply All.
-    private(set) var isApplying = false
+    private(set) var isApplying = false { didSet { noteWork() } }
     /// The release is held down for continuous shooting.
     private(set) var isBursting = false { didSet { noteWork() } }
     /// Photos of the last burst that have arrived.
@@ -509,11 +509,10 @@ final class AppModel {
         let fitting = LUTFile.viewing(picture.curve, picture.space)
         if activeLUT?.isBuiltIn == true {
             if activeLUT != fitting {
-                hidLUT = fitting == nil
                 apply(lut: fitting)
+                hidLUT = fitting == nil
             }
         } else if activeLUT == nil, connection == .simulatedVideo || hidLUT, let fitting {
-            hidLUT = false
             apply(lut: fitting)
         }
     }
@@ -580,13 +579,14 @@ final class AppModel {
         if let saved = defaults.string(forKey: Self.connectionKey).flatMap(ConnectionChoice.init), saved != .none, !saved.isHardware {
             select(connection: saved)
         }
-        await refreshDevices()
         await withTaskGroup(of: Void.self) { group in
             for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
                 group.addTask {
                     for await _ in NotificationCenter.default.notifications(named: name).map({ _ in () }) { await self.refreshDevices() }
                 }
             }
+            // Listening has begun, so nothing that is plugged in meanwhile is missed.
+            group.addTask { await self.refreshDevices() }
             group.addTask {
                 while (try? await Task.sleep(for: Self.pollInterval)) != nil { await self.poll() }
             }
@@ -1189,6 +1189,13 @@ final class AppModel {
     /// Whoever opens a folder wants to see what is in it.
     func showPhotos() {
         if showsHome { begin(.review) } else if workspace == .viewer, !showsFilmstrip { workspace = .grid }
+    }
+
+    /// The folder that a movie of an earlier day goes on in, if another one is open.
+    private func show(_ folder: URL) {
+        guard !session.shows(folder) else { return }
+        selection = nil
+        session.show(folder)
     }
 
     /// Photos about to be taken have to be on the screen.
@@ -1958,7 +1965,7 @@ final class AppModel {
         // Everything as it is at the click, because somebody may choose another job while the shutter is open.
         let exposure = photoExposure, job = workflow, series = animationForNewPhotos, isFilm = film.settings.isOn
         // A movie of an earlier day goes on in its own folder.
-        if animation.map({ session.shots(of: $0).isEmpty }) ?? true { showNewPhotos() }
+        if let folder = animation.flatMap({ session.shots(of: $0).last?.lead.url?.deletingLastPathComponent() }) { show(folder) } else { showNewPhotos() }
         perform { camera in
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
             await self.restoreDriveMode(camera)
@@ -2074,8 +2081,11 @@ final class AppModel {
         _ = await Task { await restoreDriveMode(camera) }.finishes(within: .seconds(5))
     }
 
+    /// A clip does not begin while settings are still being sent. Stopping is always possible.
+    var canToggleClip: Bool { !isSwitchingRecording && (isRecording || !isApplying) }
+
     func toggleRecording() {
-        guard !isSwitchingRecording, !isApplying, camera != nil else { return }
+        guard canToggleClip, camera != nil else { return }
         isSwitchingRecording = true
         let target = !isRecording
         perform { camera in
@@ -2102,8 +2112,17 @@ final class AppModel {
         isApplying = true
         perform { camera in
             defer { self.isApplying = false }
-            try await action(camera)
+            do { try await action(camera) } catch {
+                await self.restoreAfterBurst(camera)
+                throw error
+            }
+            await self.restoreAfterBurst(camera)
         }
+    }
+
+    /// The last photos of a burst may have come in the meantime. Then nobody else puts the drive mode back.
+    private func restoreAfterBurst(_ camera: any CameraBackend) async {
+        if isCurrent(camera), lateSeries == nil, originalDriveMode != nil { await restoreDriveMode(camera) }
     }
 
     /// Sets everything a list suggests, one after another, because a new mode brings a new list of values. A value that the camera refuses does not hold up the others.
@@ -2657,7 +2676,11 @@ final class AppModel {
     }
 
     /// `nil` switches the LUT off.
-    func apply(lut file: LUTFile?) { Task { await load(lut: file) } }
+    func apply(lut file: LUTFile?) {
+        // Whatever somebody chooses counts from now on.
+        hidLUT = false
+        Task { await load(lut: file) }
+    }
 
     /// Large files take a moment to read, so that happens in the background. The last choice wins.
     @discardableResult

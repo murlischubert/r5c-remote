@@ -59,7 +59,7 @@ struct ViewerPane: View {
             .modifier(PhotoKeys(model: model, isViewer: true))
             .focused($hasKeys)
             // Arrows and stars work at once for a photo that was opened, but nobody is interrupted while typing.
-            .onChange(of: model.viewing) { _, new in if case .item = new, !(NSApp.keyWindow?.firstResponder is NSText) { hasKeys = true } }
+            .onChange(of: model.viewing) { _, new in if case .item = new, !model.renderer.isTyping { hasKeys = true } }
     }
 
     private func badge(_ text: String, _ color: Color) -> some View {
@@ -486,7 +486,7 @@ private struct MainButtons: View {
     var body: some View {
         if model.isSequenceRunning { SequenceButton(model: model) } else {
             switch model.primary {
-            case .clip: record(isRunning: model.isRecording, isEnabled: !model.isSwitchingRecording, name: model.isRecording ? "Stop the clip in the camera" : "Record a clip in the camera", shortcut: "⌘R") { model.toggleRecording() }
+            case .clip: record(isRunning: model.isRecording, isEnabled: model.canToggleClip, name: model.isRecording ? "Stop the clip in the camera" : "Record a clip in the camera", shortcut: "⌘R") { model.toggleRecording() }
                 caption
             case .macRecording: record(isRunning: model.isRecordingOnMac, isEnabled: model.isLive, name: model.isRecordingOnMac ? "Stop recording on this Mac" : "Record on this Mac", shortcut: "⌥⌘R") { model.toggleMacRecording() }
                 if model.has(.stillCapture) { testPhoto }
