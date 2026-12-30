@@ -47,7 +47,7 @@ final class SecondCopies {
         var errorDescription: String? {
             switch self {
             case .card: "This is the card of a camera, and the app never writes to one. Choose another disk."
-            case .inside: "This folder is where the photos are saved already, or inside of it. Choose another one, best on another disk."
+            case .inside: "This is the folder where the photos are saved, or it is inside of it. Choose another one for the second copies, best on another disk."
             case .protected: "Nothing can be saved in this folder, because it is protected. Choose another one."
             }
         }
@@ -101,9 +101,12 @@ final class SecondCopies {
         var failed: Set<String> = [], reason: String?
         while let path = waiting.first(where: { !failed.contains($0) }), let folder {
             let source = URL(filePath: path, directoryHint: .notDirectory), root = root(), freeSpace = freeSpace
-            // Somebody has deleted or moved the photo in the meantime.
             guard FileManager.default.fileExists(atPath: path) else {
-                waiting.removeAll { $0 == path }
+                // Somebody has deleted or moved the photo in the meantime, or its whole disk is not there.
+                if FileManager.default.fileExists(atPath: source.deletingLastPathComponent().filePath) { waiting.removeAll { $0 == path } } else {
+                    failed.insert(path)
+                    reason = "The disk with the photos is not there. Their second copies wait until it is connected again."
+                }
                 continue
             }
             let result = await Task.detached(priority: .utility) { () -> Result<Void, any Error> in
@@ -141,6 +144,8 @@ final class SecondCopies {
         let inside = all.starts(with: own) ? Array(all.dropFirst(own.count).dropLast()) : [source.deletingLastPathComponent().lastPathComponent]
         let place = inside.reduce(folder) { $0.appending(path: $1, directoryHint: .isDirectory) }
         try manager.createDirectory(at: place, withIntermediateDirectories: true)
+        // The folder for the photos can have been changed to this one later. Then the photo would be taken for its own copy.
+        if place.appending(path: source.lastPathComponent).resolvingSymlinksInPath().filePath == source.resolvingSymlinksInPath().filePath { throw Refusal.inside }
         let digest = try digest(of: source), base = source.deletingPathExtension().lastPathComponent, type = source.pathExtension
         var target = place.appending(path: source.lastPathComponent, directoryHint: .notDirectory), number = 2
         while manager.fileExists(atPath: target.filePath) {

@@ -23,7 +23,10 @@ struct FileNaming: Codable, Equatable {
         let kept = name.unicodeScalars.map { scalar in CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines).contains(scalar) ? "-" : Character(scalar) }
         var text = String(kept).trimmingCharacters(in: .whitespaces)
         while text.first == "." { text.removeFirst() }
-        return String(text.prefix(Self.longest)).trimmingCharacters(in: .whitespaces)
+        text = String(text.prefix(Self.longest))
+        // A file name can have 255 bytes, and one character can take many of them.
+        while text.utf8.count > 180 { text.removeLast() }
+        return text.trimmingCharacters(in: .whitespaces)
     }
 
     /// Everything before the running number, or the whole name if there is none.

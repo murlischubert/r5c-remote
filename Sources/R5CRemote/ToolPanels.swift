@@ -380,7 +380,11 @@ private struct SessionPanel: View {
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
         panel.directoryURL = model.session.folder
-        if panel.runModal() == .OK, let url = panel.url { model.session.folder = url }
+        if panel.runModal() == .OK, let url = panel.url {
+            model.session.folder = url
+            // The second copies may be in the way of the new folder.
+            if let second = model.secondCopies.folder { model.useSecondFolder(second) }
+        }
     }
 
     var body: some View {
@@ -399,7 +403,7 @@ private struct SessionPanel: View {
             SwitchRow("Ask before deleting a single photo", info: "For several photos the app always asks. Everything goes to the Trash and comes back with ⌘Z.", isOn: Binding(get: { !model.deletesWithoutAsking }, set: { model.deletesWithoutAsking = !$0 }))
             Note("The original always stays on the camera's card. RAW files are copied unchanged. Photos taken with the button on the camera are copied too.")
         }
-        ToolSection(title: "Second Copy", info: "A backup while you shoot: everything that is saved on this Mac is copied to a second folder too, into the same folders of the day. The app never changes or deletes these copies, also when you delete the photo here. If the drive is missing, the photos wait for it, also over a restart.") { SecondCopyControls(model: model) }
+        ToolSection(title: "Second Copy", info: "A backup while you shoot: every photo that arrives, every still and every recording is copied to a second folder too, into the same folders of the day. Merged pictures and movies are not, because they can be made again. The app never changes or deletes these copies, also when you delete the photo here. If the drive is missing, the photos wait for it, also over a restart.") { SecondCopyControls(model: model) }
         ToolSection(title: "Recording on This Mac") {
             Row(label: "Format", info: "Format of recordings on this Mac. HEVC makes small files. ProRes 422 LT is easier to edit, but takes about ten times the space.") {
                 Picker("Format", selection: $session.codec) { ForEach(MovieRecorder.Codec.allCases) { Text($0.rawValue).tag($0) } }

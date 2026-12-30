@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import R5CRemote
 
+extension WindowEvents {
 /// Sends real mouse events to the bar with the release, because the difference between clicking and holding decides how many photos are taken.
 @MainActor
 @Suite(.serialized)
@@ -114,4 +115,5 @@ struct ReleaseButtonTests {
         try mouse(.leftMouseUp, 700)
         try await eventually("ended") { !model.isBursting }
     }
+}
 }

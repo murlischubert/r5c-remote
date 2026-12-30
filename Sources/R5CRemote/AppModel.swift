@@ -192,6 +192,8 @@ final class AppModel {
     var notice: (title: String, text: String)?
     /// Section of the help that explains `errorText`.
     private(set) var errorTopic: HelpTopic?
+    /// Counts errors, so that a shortcut knows whether there was one since it began.
+    @ObservationIgnored private(set) var reports = 0
 
     // Updates. Checking is the user's choice; nothing is sent to GitHub otherwise.
     /// The question about a newer version. Only shown when the user asks: by the menu, or by clicking the note in the top bar.
@@ -423,6 +425,8 @@ final class AppModel {
     @ObservationIgnored private var lateSeries: PhotoSeries.ID?
     /// Drive mode to put back after a burst.
     @ObservationIgnored var originalDriveMode: String?
+    /// Focus bracketing was on at the camera before a series of the app, and has to be on again afterwards.
+    @ObservationIgnored private var pausedStack = false
     /// Photos of this connection by name, so that files arriving later find their photo.
     @ObservationIgnored private var recentShots: [String: (shot: UUID, series: PhotoSeries.ID?, date: Date)] = [:]
     /// Files that have been listed, with the time. The camera may announce a file twice.
@@ -798,6 +802,7 @@ final class AppModel {
             for job in preparing.values { job.task.cancel() }
             await merges.cancelAll()
         }
+        if leftStackOn, let camera { _ = await Task { _ = try? await camera.set(.focusBracketing, to: "Off") }.finishes(within: .seconds(5)) }
         await camera?.disconnect()
         await releasing?.value
         session.close()
@@ -893,6 +898,7 @@ final class AppModel {
         isBursting = false
         lateSeries = nil
         originalDriveMode = nil
+        pausedStack = false
         (hasFocused, focusesNext) = (false, false)
         recentShots = [:]
         knownFiles = [:]
@@ -918,7 +924,10 @@ final class AppModel {
             if connected.mode == .video {
                 configureSimulator()
                 watch(backend)
-            } else { await putFilmInSimulator() }
+            } else {
+                await putFilmInSimulator()
+                await switchOffForgottenStack(backend)
+            }
             // USB live view is unconfirmed for the R5 C, so there it only starts on request.
             if connected.capabilities.contains(.liveView) && video == .none && !choice.isHardware {
                 video = .backend
@@ -2006,8 +2015,8 @@ final class AppModel {
 
     func capture() {
         guard isIdle, camera != nil else { return }
-        // Focus bracketing was switched on at the camera, so one release becomes a whole series.
-        if isStackSetOnCamera, !settings.isBulb { return startCameraStack(isSetOnCamera: true) }
+        // Focus bracketing was switched on at the camera, so one release becomes a whole series. Animations and film need single frames.
+        if isStackSetOnCamera, !leftStackOn, !settings.isBulb, workflow != .stopMotion, workflow != .film { return startCameraStack(isSetOnCamera: true) }
         isCapturing = true
         if case .flipbook = viewing { showLive() }
         // Everything as it is at the click, because somebody may choose another job while the shutter is open.
@@ -2018,7 +2027,7 @@ final class AppModel {
             defer { if self.isCurrent(camera) { self.isCapturing = false } }
             await self.restoreDriveMode(camera)
             // The release is only pressed for a moment then, and in a continuous mode that could make several photos.
-            if exposure == .keepingFocus { await self.prepareSingleShots(camera) }
+            if exposure == .keepingFocus || self.isStackSetOnCamera { await self.prepareSingleShots(camera) }
             await self.collectEarlierFiles(camera, in: self.lateSeries ?? series)
             let result: CaptureResult
             do { result = try await camera.capture(exposure) } catch {
@@ -2097,7 +2106,7 @@ final class AppModel {
 
     /// Single shooting would only take one photo, however long the release is held.
     private func prepareDriveMode(_ camera: any CameraBackend) async throws {
-        if isStackSetOnCamera, let bracketing = setting(.focusBracketing) { update(bracketing.with(value: try await camera.set(.focusBracketing, to: "Off").value)) }
+        await pauseCameraStack(camera)
         guard let drive = setting(.driveMode), !drive.isReadOnly else { return }
         let modes = DriveMode.burstModes(drive.choices)
         guard let wanted = modes.first(where: { $0 == plan.burstMode }) ?? (modes.contains(drive.value) ? drive.value : modes.first { $0 == "Continuous high speed" } ?? modes.first), wanted != drive.value else { return }
@@ -2107,13 +2116,25 @@ final class AppModel {
 
     /// In a continuous mode, or with focus bracketing by the camera, every step of a bracket could become several photos.
     private func prepareSingleShots(_ camera: any CameraBackend) async {
-        if isStackSetOnCamera, let bracketing = setting(.focusBracketing), let updated = try? await camera.set(.focusBracketing, to: "Off"), isCurrent(camera) { update(bracketing.with(value: updated.value)) }
+        await pauseCameraStack(camera)
         guard let drive = setting(.driveMode), !drive.isReadOnly, DriveMode.burstModes(drive.choices).contains(drive.value), drive.choices.contains("Single") else { return }
         if originalDriveMode == nil { originalDriveMode = drive.value }
         if let updated = try? await camera.set(.driveMode, to: "Single"), isCurrent(camera) { update(drive.with(value: updated.value)) }
     }
 
+    /// Somebody has switched focus bracketing on at the camera, but this series needs one photo for each release. Afterwards it is on again.
+    private func pauseCameraStack(_ camera: any CameraBackend) async {
+        guard isStackSetOnCamera, let bracketing = setting(.focusBracketing), let updated = try? await camera.set(.focusBracketing, to: "Off"), isCurrent(camera) else { return }
+        // Left over from a series of the app, it does not come back.
+        if leftStackOn { leftStackOn = updated.value == "On" } else { pausedStack = true }
+        update(bracketing.with(value: updated.value))
+    }
+
     private func restoreDriveMode(_ camera: any CameraBackend) async {
+        if pausedStack, let updated = try? await camera.set(.focusBracketing, to: "On"), isCurrent(camera) {
+            if updated.value == "On" { pausedStack = false }
+            if let bracketing = setting(.focusBracketing) { update(bracketing.with(value: updated.value)) }
+        }
         guard let mode = originalDriveMode, let updated = try? await camera.set(.driveMode, to: mode), isCurrent(camera) else { return }
         if updated.value == mode { originalDriveMode = nil }
         if let drive = setting(.driveMode) { update(drive.with(value: updated.value)) }
@@ -2127,7 +2148,7 @@ final class AppModel {
             endBurst()
             _ = await burst.finishes(within: .seconds(5), or: { !self.isBursting })
         }
-        guard originalDriveMode != nil, let camera else { return }
+        guard originalDriveMode != nil || pausedStack, let camera else { return }
         _ = await Task { await restoreDriveMode(camera) }.finishes(within: .seconds(5))
     }
 
@@ -2172,7 +2193,7 @@ final class AppModel {
 
     /// The last photos of a burst may have come in the meantime. Then nobody else puts the drive mode back.
     private func restoreAfterBurst(_ camera: any CameraBackend) async {
-        if isCurrent(camera), lateSeries == nil, originalDriveMode != nil { await restoreDriveMode(camera) }
+        if isCurrent(camera), lateSeries == nil, originalDriveMode != nil || pausedStack { await restoreDriveMode(camera) }
     }
 
     /// Sets everything a list suggests, one after another, because a new mode brings a new list of values. A value that the camera refuses does not hold up the others.
@@ -2265,7 +2286,8 @@ final class AppModel {
         }
     }
 
-    var canFocusByClick: Bool { has(.touchFocus) && viewing == .live && isLive }
+    /// Only in the live view of the camera itself. The picture of a capture card has another shape than the sensor.
+    var canFocusByClick: Bool { has(.touchFocus) && viewing == .live && video == .backend && isLive }
 
     /// Moves the focus point of the camera to a place in the live view and focuses there.
     func focus(at place: CGPoint) {
@@ -2276,17 +2298,21 @@ final class AppModel {
             defer { self.focusTarget = nil }
             try await camera.focus(at: place)
             guard self.isCurrent(camera) else { return }
+            // Frames from before the click say nothing about the new place.
+            self.focusFrames = []
+            // From here on, photos wait for nobody.
+            self.focusTarget = nil
             // Positions are counted in moves, and nobody knows how far the camera has moved now.
             let hadRange = self.focusMarks.near != nil || self.focusMarks.far != nil
             self.focusMarks = FocusMarks()
-            // The next frame of an animation or of a roll of film keeps this focus.
-            (self.hasFocused, self.focusesNext) = (true, false)
             // The camera reports with its next live pictures whether it has found something.
             let end = ContinuousClock.now + .seconds(2)
             while ContinuousClock.now < end, !self.focusFrames.contains(where: { $0.state != .area }) { try await Task.sleep(for: .milliseconds(100)) }
             guard self.isCurrent(camera) else { return }
             let isSharp = self.focusFrames.contains { $0.state != .area }
-            self.status = (isSharp ? "In focus" : "The focus point was moved") + (hadRange ? ". The focus range was cleared, mark it again" : "")
+            // The next frame of an animation or of a roll of film keeps this focus, but only one that is right. A camera without frames has to be believed.
+            if isSharp || !self.has(.focusFrames) { (self.hasFocused, self.focusesNext) = (true, false) }
+            self.status = (isSharp ? "In focus" : self.has(.focusFrames) ? "The camera found nothing to focus on there. Click a place with more contrast" : "The focus point was moved") + (hadRange ? ". The focus range was cleared, mark it again" : "")
         }
     }
 
@@ -2408,8 +2434,26 @@ final class AppModel {
         return nil
     }
 
-    /// One release, and the camera takes all photos from where the focus is towards infinity.
+    /// The app has switched focus bracketing on in the camera, and nobody has seen yet that it is off again. Kept over a restart, because the camera keeps it too.
+    private var leftStackOn: Bool {
+        get { defaults.bool(forKey: "leftStackOn") }
+        set { defaults.set(newValue ? true : nil, forKey: "leftStackOn") }
+    }
+
+    /// Quitting, a pulled cable or sleep can end a series before the camera is as it was. Then the next press of its release would begin another one.
+    private func switchOffForgottenStack(_ camera: any CameraBackend) async {
+        guard leftStackOn else { return }
+        guard isStackSetOnCamera else { return leftStackOn = false }
+        guard let updated = try? await camera.set(.focusBracketing, to: "Off"), isCurrent(camera), let bracketing = setting(.focusBracketing) else { return }
+        update(bracketing.with(value: updated.value))
+        guard updated.value == "Off" else { return }
+        leftStackOn = false
+        status = "Focus bracketing was still on in the camera after the last series. It is off now"
+    }
+
+    /// One release, and the camera takes all photos from its focus point towards infinity.
     func startCameraStack(isSetOnCamera: Bool = false) {
+        if !isSetOnCamera { leftStackOn = true }
         // A long exposure keeps the camera silent for as long as it takes, and the noise reduction doubles it.
         let exposure = setting(.shutterSpeed).flatMap { ShutterSpeed.seconds($0.value) } ?? 1
         let shots = isSetOnCamera ? setting(.focusBracketingShots).flatMap { Int($0.value) } : nil, increment = isSetOnCamera ? setting(.focusBracketingIncrement).flatMap { Int($0.value) } : nil
@@ -2417,10 +2461,24 @@ final class AppModel {
         let recipes: [MergeRecipe] = (plan.mergesFocus ? [.focus] : []) + (plan.focusMovie ? [.movie(plan.movie, .focus)] : [])
         startSequence(named: "Focus bracket by the camera", kind: .focus, recipes: recipes, keepsCameraStack: isSetOnCamera) { camera, progress, _ in
             try await SequenceRunner.run(stack, on: camera, progress: progress)
-        } ended: { _, _ in
+        } ended: { _, isCleanedUp in
             // The camera leaves the focus wherever it wants.
             self.focusMarks = FocusMarks()
+            guard !isSetOnCamera else { return }
+            // The camera may still be busy with writing for a while.
+            Task {
+                for attempt in 0..<20 where self.leftStackOn {
+                    if attempt > 0 || !isCleanedUp { try? await Task.sleep(for: .seconds(3)) }
+                    if self.isIdle || attempt == 0 { await self.confirmStackIsOff() }
+                }
+            }
         }
+    }
+
+    private func confirmStackIsOff() async {
+        guard let camera, let current = try? await camera.settings(), isCurrent(camera) else { return }
+        update(current)
+        await switchOffForgottenStack(camera)
     }
 
     func startFocusStack() {
@@ -2543,7 +2601,7 @@ final class AppModel {
                 if let files = try? await camera.newFiles(within: .zero), token == sequenceToken { record(files, series: series, shutter: shutter) }
                 guard token == sequenceToken else { return }
                 let missed = (progress?.total ?? shots.count) - shots.count
-                status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed <= 0 ? "" : name.hasSuffix("by the camera") ? ", the camera ended \(missed) earlier" : ", \(missed) failed")
+                status = kind == nil ? "\(name) finished" : "\(name) finished: \(shots.count) frames" + (missed <= 0 ? "" : name.hasSuffix("by the camera") ? " of \(shots.count + missed) planned" : ", \(missed) failed")
                 merges = true
                 ended(true, unfinished == nil)
                 if let unfinished {
@@ -2840,6 +2898,7 @@ final class AppModel {
 
     /// `choice` is the connection the error belongs to, if it is not the current one any more.
     func report(_ error: any Error, during choice: ConnectionChoice? = nil) {
+        reports += 1
         errorText = error.localizedDescription
         errorTopic = HelpTopic(error)
         if errorTopic == .stopped || errorTopic == nil, (choice ?? connection) == .networkVideo { errorTopic = .network }

@@ -467,6 +467,29 @@ private let eosEntries = [
     #expect(modes("Canon EOS R6m2").count == 15)
 }
 
+/// Only a shutter that is certainly closed may be asked again. The texts are those of libgphoto2.
+@Test func errorsSayWhetherTheShutterHasOpened() {
+    func shutter(_ code: Int32, _ messages: String...) -> GPhotoSession.Shutter { GPhotoSession.shutter(after: code, messages: messages) }
+    #expect(shutter(GP_ERROR_CAMERA_BUSY) == .closed)
+    #expect(shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Half-Press failed (0x2019: PTP Device Busy)") == .closed && shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Full-Press failed (0x2019: PTP Device Busy)") == .closed)
+    #expect(shutter(GP_ERROR, "Canon EOS Auto-Focus failed, could not capture.") == .unfocused)
+    // Letting go comes after the full press. Busy or not, the photo may have been taken.
+    for text in ["Canon EOS Full-Release failed (0x2019: PTP Device Busy)", "Canon EOS Half-Release failed (0x2019: PTP Device Busy)", "Canon EOS Get Changes failed (0x2019: PTP Device Busy)"] {
+        #expect(shutter(GP_ERROR_CAMERA_BUSY, text) == .unknown && shutter(GP_ERROR_CAMERA_BUSY, "Canon EOS Full-Press failed (0x2019: PTP Device Busy)", text) == .unknown, "\(text)")
+    }
+    // No photo after 90 seconds, or something nobody has thought of.
+    #expect(shutter(GP_ERROR) == .unknown && shutter(GP_ERROR_IO) == .unknown && shutter(GP_ERROR_CAMERA_BUSY, "Something else") == .unknown)
+}
+
+/// The driver the app is built with still says what the app listens for. Looks at its source if that is there, see scripts/build-libs.sh.
+@Test func theDriverStillSaysTheseWords() throws {
+    let builds = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: ".build/libs/build")
+    guard let folder = try? FileManager.default.contentsOfDirectory(at: builds, includingPropertiesForKeys: nil).first(where: { $0.lastPathComponent.hasPrefix("libgphoto2-") }) else { return }
+    let library = try String(contentsOf: folder.appending(path: "camlibs/ptp2/library.c"), encoding: .utf8), config = try String(contentsOf: folder.appending(path: "camlibs/ptp2/config.c"), encoding: .utf8)
+    for text in ["Canon EOS Half-Press failed", "Canon EOS Full-Press failed", "Canon EOS Full-Release failed", "Canon EOS Half-Release failed", "Canon EOS Get Changes failed", "Canon EOS Auto-Focus failed, could not capture."] { #expect(library.contains("_(\"\(text)\")"), "\(text)") }
+    for name in ["autofocus", "eosafframes", "eostouchafposition", "eosremoterelease", "subjectdetection", "eyedetection", "shuttertype", "focusbracketing", "focusbracketingshots", "focusbracketingincrement"] { #expect(config.contains("\"\(name)\""), "\(name)") }
+}
+
 /// A picture in the shape of a whole photo, or of a crop.
 private func jpeg(_ width: Int, _ height: Int) throws -> Data {
     let url = FileManager.default.temporaryDirectory.appending(path: "r5c-remote-tests-\(UUID().uuidString).jpg")
@@ -478,11 +501,12 @@ private func jpeg(_ width: Int, _ height: Int) throws -> Data {
 /// The driver gives sensor pixels, the app draws parts of the picture, and a click goes the same way back.
 @Test func focusFramesAndClicksFitThePicture() async throws {
     let whole = try jpeg(960, 640), cropped = try jpeg(640, 640), shape = OSAllocatedUnfairLock(initialState: whole), text = OSAllocatedUnfairLock<String?>(initialState: "2048,1366,1024,683,17,3;4096,2732,819,546,20,1")
+    let crop = OSAllocatedUnfairLock(initialState: "3:2")
     func helper(_ model: String, _ features: Set<HelperFeature>) -> FakeHelper {
         FakeHelper { request in
             switch request {
             case .detect: (.cameras([HelperCamera(model: model, port: "usb:")]), Data())
-            case .settings: (.settings([], features: features), Data())
+            case .settings: (.settings([HelperSetting(name: "aspectratio", label: "", value: crop.withLock { $0 }, choices: ["3:2", "1.6x"], isReadOnly: false)], features: features), Data())
             case .preview: (.picture(focus: text.withLock { $0 }), shape.withLock { $0 })
             default: (.done, Data())
             }
@@ -507,9 +531,22 @@ private func jpeg(_ width: Int, _ height: Int) throws -> Data {
     shape.withLock { $0 = cropped }
     _ = try await camera.liveViewFrame()
     #expect(await camera.focusFrames().isEmpty)
+    // So a click would land in the wrong place too.
+    await #expect(throws: CameraError.self) { try await camera.focus(at: CGPoint(x: 0.5, y: 0.25)) }
+    shape.withLock { $0 = whole }
+    _ = try await camera.liveViewFrame()
+    #expect(await camera.focusFrames().count == 1)
     try await camera.focus(at: CGPoint(x: 0.5, y: 0.25))
+    // What was sharp before says nothing about the new place.
+    #expect(await camera.focusFrames().isEmpty)
     try await camera.focus(at: CGPoint(x: 1.2, y: -1))
     #expect(one.requests.suffix(2) == [.touchFocus(x: 4096, y: 1366), .touchFocus(x: 8191, y: 0)])
+    // A crop of 1.6 has the shape of the whole.
+    crop.withLock { $0 = "1.6x" }
+    _ = try await camera.settings()
+    _ = try await camera.liveViewFrame()
+    #expect(await camera.focusFrames().isEmpty)
+    await #expect(throws: CameraError.self) { try await camera.focus(at: .zero) }
     await camera.disconnect()
     #expect(await camera.focusFrames().isEmpty)
     // A camera whose sensor nobody has looked up gets no frames rather than wrong ones, and its name as it is written on the body.
@@ -560,6 +597,10 @@ private func jpeg(_ width: Int, _ height: Int) throws -> Data {
                                                    button: { ways.append("button"); return .refused }, usual: { ways.append("usual"); return file })
             #expect(ways == ["without"] && (photo != nil) == works)
         }
+        // The driver stopped before the shutter could open, so the button may try, once, and still nothing focuses.
+        var known: Bool?, ways: [String] = []
+        let photo = try GPhotoSession.release(focus, keepsFocus: &known, withoutFocusing: { ways.append("without"); return nil }, button: { ways.append("button"); return .photo(file) }, usual: { ways.append("usual"); return file })
+        #expect(photo == file && ways == ["without", "button"])
     }
     var untouched: Bool?
     #expect(try GPhotoSession.release(.usual, keepsFocus: &untouched, withoutFocusing: { throw CameraError.busy }, button: { .refused }, usual: { file }) == file)

@@ -13,8 +13,10 @@ public final class GPhotoSession {
     var held: (hold: HelperHold, usesButton: Bool, deadline: ContinuousClock.Instant)?
     /// Files the camera has announced, but that no reply has contained yet.
     private var unreported: [CapturedFile] = []
-    /// Names of the latest photos that replies have contained.
-    private var reported: [String] = []
+    /// Names of the latest photos that replies have contained, and when.
+    private var reported: [(stem: String, time: ContinuousClock.Instant)] = []
+    /// What libgphoto2 has said about errors since the last photo was begun.
+    private var messages: [String] = []
     /// Announcements whose details the camera was too busy to give.
     private var missed = 0
     /// How many files one photo had with each image format, and how often in a row there were fewer.
@@ -28,7 +30,15 @@ public final class GPhotoSession {
     private var hasFocusFrames = false
     private var focusFramesRead: ContinuousClock.Instant?
 
-    public init() {}
+    public init() {
+        // The number of an error does not tell whether the shutter has opened. The text does.
+        gp_context_set_error_func(context, { _, text, data in
+            guard let text, let data else { return }
+            Unmanaged<GPhotoSession>.fromOpaque(data).takeUnretainedValue().messages.append(String(cString: text))
+        }, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    deinit { gp_context_unref(context) }
 
     /// When the release has to be let go, `nil` if it is not held down.
     public var releaseDeadline: ContinuousClock.Instant? { held?.deadline }
@@ -71,7 +81,7 @@ public final class GPhotoSession {
 
     private func files(_ files: [CapturedFile]) -> HelperReply {
         defer { missed = 0 }
-        reported = Array((reported + files.map(\.stem)).suffix(400))
+        reported = Array((reported + files.map { ($0.stem, .now) }).suffix(400))
         return .files(files, missed: missed)
     }
 
@@ -181,7 +191,6 @@ public final class GPhotoSession {
     private func capture(_ focus: HelperFocus) throws -> [CapturedFile] {
         try release()
         try saveToCard()
-        // libgphoto2 forgets all announcements before it takes a photo, and with them files of the photo before.
         try keepAnnounced()
         // A copy, because the camera is asked many things while it is decided, and all of that belongs to this object too.
         var known = canKeepFocus
@@ -191,30 +200,105 @@ public final class GPhotoSession {
                 try write(Self.focusSwitch, "On")
                 isFocusOff = false
             }
-            var path = CameraFilePath()
-            try whileBusy { try check(gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)) }
-            return Self.file(path)
+            do { return try takePhoto() } catch is Unfocused {
+                throw CameraError.deviceFailure("The camera could not focus, so it took no photo. Aim at something with more contrast, or switch the lens to MF.")
+            }
         }
-        func withoutFocusing() throws -> CapturedFile {
+        func withoutFocusing() throws -> CapturedFile? {
             try write(Self.focusSwitch, "Off")
             isFocusOff = true
             defer { if (try? write(Self.focusSwitch, "On")) != nil { isFocusOff = false } }
-            return try usual()
+            do { return try takePhoto() } catch is Unfocused {
+                // This body reports on its focus although it was told not to focus, and libgphoto2 stops then. The button does not ask.
+                hasFocusSwitch = false
+                return nil
+            }
         }
         let first = try Self.release(focus, keepsFocus: &known, withoutFocusing: hasFocusSwitch ? withoutFocusing : nil, button: captureWithButton, usual: usual)
         return try [first] + companions(of: first)
     }
 
+    /// libgphoto2 has not found the focus, and has not pressed the release for that reason.
+    private struct Unfocused: Error {}
+
+    /// What an error means for the shutter.
+    enum Shutter: Equatable {
+        /// Certainly closed. The camera did not take the release, so asking again cannot make a second photo.
+        case closed
+        /// Certainly closed, because the camera has not found the focus.
+        case unfocused
+        /// It may have opened.
+        case unknown
+    }
+
+    /// Reads the messages of `camera_trigger_canon_eos_capture` in libgphoto2, which presses half, then fully, and then lets go in two steps.
+    static func shutter(after code: Int32, messages: [String]) -> Shutter {
+        // Letting go comes after the full press, and events are read before and after it.
+        if messages.contains(where: { $0.contains("Release failed") || $0.contains("Get Changes failed") }) { return .unknown }
+        if messages.contains(where: { $0.contains("Auto-Focus failed") }) { return .unfocused }
+        if messages.contains(where: { $0.contains("Half-Press failed") || $0.contains("Full-Press failed") }) { return .closed }
+        // Without a message, the camera was busy before anything was pressed. Every other error can also come at the end.
+        return code == GP_ERROR_CAMERA_BUSY && messages.isEmpty ? .closed : .unknown
+    }
+
+    /// Releases once and returns the first file of the new photo. Only tries again while the shutter is certainly closed.
+    private func takePhoto() throws -> CapturedFile {
+        let end = ContinuousClock.now + .seconds(5)
+        while true {
+            // libgphoto2 forgets all announcements before it takes a photo, also those that came while it was busy.
+            try keepAnnounced()
+            messages = []
+            var path = CameraFilePath()
+            let code = gp_camera_capture(try opened(), GP_CAPTURE_IMAGE, &path, context)
+            if code >= 0 {
+                let file = Self.file(path)
+                guard isLate(file) else { return file }
+                unreported.append(file)
+                return try announcedPhoto()
+            }
+            if Self.reply(for: code) == .lost { throw GPhotoError(code: code) }
+            switch Self.shutter(after: code, messages: messages) {
+            case .unfocused: throw Unfocused()
+            case .closed:
+                guard code == GP_ERROR_CAMERA_BUSY, .now < end else { throw GPhotoError(code: code) }
+                usleep(50_000)
+            case .unknown:
+                // Whatever is still pressed is let go, now or as soon as the camera reacts again.
+                held = (.burst, true, .now)
+                try? release()
+                // libgphoto2 has waited for the photo itself already, for 90 seconds.
+                if code == GP_ERROR, messages.isEmpty { throw Self.silence }
+                return try announcedPhoto()
+            }
+        }
+    }
+
+    private static let silence = CameraError.deviceFailure("The camera did not announce a photo. It may be on the card. The app did not release a second time.")
+
+    /// A second file of an earlier photo, or one the camera has announced late. After a while, the same name can be another photo, because cards get formatted.
+    private func isLate(_ file: CapturedFile) -> Bool { unreported.contains { $0.stem == file.stem } || reported.contains { $0.stem == file.stem && .now - $0.time < .seconds(60) } }
+
+    /// How long the camera may need until it announces a photo. Removing the noise of a long exposure takes as long as the exposure itself.
+    /// In automatic modes, the camera does not name the speed.
+    private var patience: Duration { .seconds(2 * ((try? read("shutterspeed")).flatMap { ShutterSpeed.seconds($0.value) } ?? 30) + 15) }
+
+    private func announcedPhoto() throws -> CapturedFile {
+        let deadline = ContinuousClock.now + patience
+        while let file = try nextFile(until: deadline) { if isLate(file) { unreported.append(file) } else { return file } }
+        throw Self.silence
+    }
+
     /// Takes one photo with one of the ways to release, and never with two. That is all this function decides, so that a test can count.
-    static func release(_ focus: HelperFocus, keepsFocus: inout Bool?, withoutFocusing: (() throws -> CapturedFile)?, button: () throws -> ButtonResult, usual: () throws -> CapturedFile) throws -> CapturedFile {
-        if focus != .usual, let withoutFocusing { return try withoutFocusing() }
+    /// `withoutFocusing` returns `nil` if the shutter has certainly not opened.
+    static func release(_ focus: HelperFocus, keepsFocus: inout Bool?, withoutFocusing: (() throws -> CapturedFile?)?, button: () throws -> ButtonResult, usual: () throws -> CapturedFile) throws -> CapturedFile {
+        if focus != .usual, let withoutFocusing, let file = try withoutFocusing() { return file }
         if focus != .usual, keepsFocus != false {
             let result = try button()
             keepsFocus = Self.keepsFocus(after: result, before: keepsFocus)
             switch result {
             case .photo(let file): return file
             // The shutter may have opened, so releasing again could make two photos out of one.
-            case .silence: throw CameraError.deviceFailure("The camera did not announce a photo. It may be on the card. The app did not release a second time.")
+            case .silence: throw silence
             // The camera did not take the button, so the shutter is certainly closed.
             case .refused: break
             }
@@ -249,13 +333,8 @@ public final class GPhotoSession {
         let missedBefore = missed
         do { try press(.burst, choices: ["Press Full MF"], limit: .seconds(10)) } catch let error as GPhotoError where error.code == GP_ERROR_NOT_SUPPORTED || error.code == GP_ERROR_BAD_PARAMETERS { return .refused }
         try release()
-        // Removing the noise of a long exposure takes as long as the exposure itself. In automatic modes, the camera does not name the speed.
-        let exposure = (try? read("shutterspeed")).flatMap { ShutterSpeed.seconds($0.value) } ?? 30
-        let deadline = ContinuousClock.now + .seconds(2 * exposure + 15)
-        while let file = try nextFile(until: deadline) {
-            // A second file of an earlier photo, or one the camera has announced late.
-            if reported.contains(file.stem) || unreported.contains(where: { $0.stem == file.stem }) { unreported.append(file) } else { return .photo(file) }
-        }
+        let deadline = ContinuousClock.now + patience
+        while let file = try nextFile(until: deadline) { if isLate(file) { unreported.append(file) } else { return .photo(file) } }
         return .silence(isGarbled: missed > missedBefore)
     }
 

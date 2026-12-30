@@ -639,7 +639,7 @@ struct StackChoice: View {
 
     var body: some View {
         if model.canStackInCamera {
-            Row(label: "Focus moved by", info: "The app: moves the focus over USB between two ends that you mark, with a pause for vibrations. The camera: takes the whole series after one release, much faster, from where the focus is towards infinity. It cannot be stopped from the Mac, and flash does not fire.") {
+            Row(label: "Focus moved by", info: "The app: moves the focus over USB between two ends that you mark, with a pause for vibrations. The camera: takes the whole series after one release, much faster. It focuses first, at its focus point, and goes from there towards infinity. It cannot be stopped from the Mac, and flash does not fire.") {
                 Picker("Focus moved by", selection: $model.plan.stacksInCamera) {
                     Text("App").tag(false)
                     Text("Camera").tag(true)
@@ -665,7 +665,7 @@ struct CameraStackControls: View {
         SwitchRow("Merge for full sharpness", info: "Merges the photos on the Mac to one picture that is sharp everywhere.", isOn: $model.plan.mergesFocus)
         MovieSwitch(isOn: $model.plan.focusMovie, kind: .focus)
         if let problem = model.cameraStackProblem { WarningNote(problem) }
-        TipNote("Focus on the nearest part first, for example with a click in the picture. The camera goes from there towards infinity. Canon recommends f/5.6 to f/11 and a tripod.")
+        TipNote("Put the focus point on the nearest part, for example with a click in the picture. The camera focuses there and goes on towards infinity. Canon recommends f/5.6 to f/11 and a tripod.")
     }
 }
 

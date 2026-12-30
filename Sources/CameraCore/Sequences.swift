@@ -299,8 +299,10 @@ public enum SequenceRunner {
 
     private static func collect(_ plan: CameraStackPlan, _ camera: any CameraBackend, _ progress: ProgressHandler) async throws -> [CaptureResult] {
         var results = [try await camera.capture(.standard)], last = ContinuousClock.now
-        await progress(SequenceProgress(completed: 1, total: plan.frameCount, last: results[0]))
-        while results.count <= plan.frameCount, ContinuousClock.now - last < (results.count == plan.frameCount ? .milliseconds(300) : plan.silence) {
+        // The number may have been changed at the camera a moment ago. Whatever it takes is kept, also if that is more than planned.
+        func report(_ file: CaptureResult) async { await progress(SequenceProgress(completed: results.count, total: max(plan.frameCount, results.count), last: file)) }
+        await report(results[0])
+        while ContinuousClock.now - last < (results.count >= plan.frameCount ? min(plan.silence, .milliseconds(1500)) : plan.silence) {
             let files = try await camera.newFiles(within: .milliseconds(250))
             guard !files.isEmpty else { continue }
             last = .now
@@ -308,10 +310,10 @@ public enum SequenceRunner {
                 // RAW and JPEG of one photo have the same name.
                 if let index = results.firstIndex(where: { $0.files.first?.stem == file.stem }) {
                     results[index] = CaptureResult(files: results[index].files + [file], date: results[index].date)
-                    await progress(SequenceProgress(completed: results.count, total: plan.frameCount, last: CaptureResult(files: [file], date: results[index].date)))
-                } else if results.count < plan.frameCount {
+                    await report(CaptureResult(files: [file], date: results[index].date))
+                } else {
                     results.append(CaptureResult(files: [file], date: Date()))
-                    await progress(SequenceProgress(completed: results.count, total: plan.frameCount, last: results[results.count - 1]))
+                    await report(results[results.count - 1])
                 }
             }
         }

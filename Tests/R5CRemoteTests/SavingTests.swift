@@ -25,6 +25,8 @@ private func names(in folder: URL) -> [String] { ((try? FileManager.default.subp
     // Nobody leaves the folder with a name, hides a file or breaks a path.
     #expect(FileNaming(name: "../../Müller & Co: Winter/Summer\n").cleanName == "-..-Müller & Co- Winter-Summer-")
     #expect(FileNaming(name: "...secret").cleanName == "secret" && FileNaming(name: String(repeating: "a", count: 300)).cleanName.count == 60)
+    // Some characters take many bytes, and a file name has only 255.
+    #expect(FileNaming(name: String(repeating: "👩‍🚀", count: 60)).cleanName.utf8.count <= 180)
     #expect(FileNaming.highest(of: "Smith", in: ["Smith_0007.CR3", "Smith_0007.JPG", "smith_0012-2.CR3", "Smith_IMG_0099.CR3", "Smithers_0100.CR3", "Smith_12.CR3", "notes.txt"]) == 12)
     #expect(FileNaming.numbered("Smith", 7) == "Smith_0007" && FileNaming.numbered("Smith", 12345) == "Smith_12345" && FileNaming(template: .nameNumber, name: "Smith").example() == "Smith_0001.CR3")
 }
@@ -144,6 +146,37 @@ struct SavingTests {
         await later.shutdown()
     }
 
+    /// Photos on one drive, copies on another, and the first one is not there yet when the app starts.
+    @Test func copiesWaitForTheDiskWithThePhotosToo() async throws {
+        let base = try scratch(), photos = base.appending(path: "A/Photos", directoryHint: .isDirectory), day = photos.appending(path: "2026-12-30", directoryHint: .isDirectory), second = base.appending(path: "B", directoryHint: .isDirectory)
+        for folder in [day, second] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let files = (1...3).map { day.appending(path: "IMG_\($0).CR3") }, defaults = try temporaryDefaults()
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        defaults.set(second.filePath, forKey: "secondFolder")
+        defaults.set(files.map(\.filePath), forKey: "secondCopiesWaiting")
+        try FileManager.default.moveItem(at: base.appending(path: "A"), to: base.appending(path: "away"))
+        let copies = SecondCopies(defaults: defaults, freeSpace: { _ in nil }) { photos }
+        copies.retry()
+        await copies.finish()
+        #expect(copies.waiting.count == 3 && copies.problem?.contains("disk with the photos") == true)
+        try FileManager.default.moveItem(at: base.appending(path: "away"), to: base.appending(path: "A"))
+        // Somebody has deleted one of them. That one does not wait forever.
+        try FileManager.default.removeItem(at: files[1])
+        copies.retry()
+        await copies.finish()
+        #expect(copies.waiting.isEmpty && copies.problem == nil && names(in: second).map { ($0 as NSString).lastPathComponent } == ["IMG_1.CR3", "IMG_3.CR3"])
+        // The folder for the photos is moved to the second one. A photo is no copy of itself.
+        copies.add(second.appending(path: names(in: second)[0]))
+        try copies.use(base)
+        copies.add(files[0])
+        await copies.finish()
+        let own = SecondCopies(defaults: try temporaryDefaults(), freeSpace: { _ in nil }) { URL(filePath: "/tmp/r5c-elsewhere") }
+        try own.use(photos)
+        own.add(files[0])
+        await own.finish()
+        #expect(own.done == 0 && own.waiting.count == 1 && own.problem != nil)
+    }
+
     @Test func secondCopiesHaveTheirLimits() async throws {
         let space = OSAllocatedUnfairLock(initialState: Int64(100_000_000_000)), model = try await connected(PairCamera(types: ["CR3"]), temporaryDefaults(), freeSpace: { _ in space.withLock { $0 } }), second = try scratch()
         // Not inside the folder with the photos, and not where nothing can be written.
@@ -261,6 +294,12 @@ struct SavingTests {
         #expect(model.setting(.iso)?.value == "800")
         #expect(await refuses(.preset("Studio")))
         #expect(await refuses(.clip(starts: true)))
+        // A photo that fails is a failure for the shortcut too, and an old one is none.
+        await camera.disconnect()
+        #expect(await refuses(.photo))
+        model.errorText = nil
+        _ = try await camera.connect()
+        #expect(try await model.perform(.photo).contains("SIM_"))
         // A time-lapse, begun and ended.
         model.begin(.timeLapse)
         (model.plan.seriesFrames, model.plan.intervalSeconds, model.plan.delaySeconds, model.plan.intervalMovie) = (50, 0.05, 0, false)

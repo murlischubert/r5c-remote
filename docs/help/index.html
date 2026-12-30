@@ -247,7 +247,8 @@
   <p>Switch on <strong>Focus</strong> below the picture (⌥⌘K) and click where it has to be sharp. The camera moves its focus point there and focuses, as with a finger on its own screen. The dashed ring shows the place until the camera answers. In an enlarged picture, drag to move it and click to focus.</p>
   <ul>
     <li>The switch on the lens has to be on AF.</li>
-    <li>In Stop Motion and Scan Film, the next photos keep this focus.</li>
+    <li>In Stop Motion and Scan Film, the next photos keep this focus. If the camera finds nothing to focus on, the status bar says so, and the next photo focuses as usual.</li>
+    <li>The live view has to show the whole sensor: with another aspect ratio than 3:2 or a crop of 1.6, a click is refused, because the camera does not say which part it shows. It also needs the live view of the camera, not the picture of a capture card.</li>
     <li>Marks for a focus bracket are cleared, because the app counts moves and nobody knows how far the camera has moved now.</li>
     <li>The spot meter uses clicks too, so switching one on switches the other off.</li>
   </ul>
@@ -540,15 +541,15 @@
   <p>Settle time is the pause before each photo so vibrations can die down. At the end, focus returns to where it was; choose Skip to leave it where it is. The return is close but not exact, because lenses have some play.</p>
   <p>How far one step moves depends on the lens. If the merged picture has soft stripes, use more photos or a smaller aperture such as f/5.6 to f/11. If focus moves over USB do not work with your lens, let the camera do it.</p>
   <h3>Focus moved by the camera</h3>
-  <p>The R5 C and other EOS R cameras can take a focus series by themselves. Choose <strong>Focus moved by: Camera</strong> in the workflow Macro &amp; Product or in the tool, enter the number of photos and the increment, and start. After one release, the camera takes all photos, from where the focus is towards infinity, much faster than the app could.</p>
+  <p>The R5 C and other EOS R cameras can take a focus series by themselves. Choose <strong>Focus moved by: Camera</strong> in the workflow Macro &amp; Product or in the tool, enter the number of photos and the increment, and start. After one release, the camera focuses at its focus point and takes all photos from there towards infinity, much faster than the app could.</p>
   <ul>
-    <li>Focus on the nearest part first, for example with a <a href="#focus">click in the picture</a>. There are no marks for both ends.</li>
+    <li>Put the focus point on the nearest part, for example with a <a href="#focus">click in the picture</a>. There are no marks for both ends, and moving the focus with the buttons does not help, because the camera focuses again.</li>
     <li>The increment goes from 1 (narrow) to 10 (wide), and the camera adjusts it to the aperture. Canon does not say how far that is, so make a short test first.</li>
     <li>Canon recommends f/5.6 to f/11 and a tripod. Flash does not fire, and BULB is not possible.</li>
     <li>The camera ends early when it reaches the far end of the focus. The app keeps what is there and can merge it.</li>
     <li>It cannot be stopped from the Mac. Press the release on the camera to end it.</li>
   </ul>
-  <p>The app switches focus bracketing in the camera off again afterwards. If you have switched it on in the menus of the camera, every release becomes such a series, and the app keeps its photos together. This is new in version 0.9.0 and has not been tried with a real camera yet.</p>
+  <p>The app switches focus bracketing in the camera off again afterwards. If that is not possible, for example because the cable was pulled, it does so when it is connected the next time, and says it. If you have switched it on in the menus of the camera yourself, every release becomes such a series, and the app keeps its photos together. For its own series, for bursts, stop motion and film, the app switches it off for the moment and then on again. This is new in version 0.9.0 and has not been tried with a real camera yet.</p>
 </section>
 <section id="long">
   <h2>Long exposure</h2>

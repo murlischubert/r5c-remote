@@ -7,12 +7,16 @@ import SwiftUI
 import Testing
 @testable import R5CRemote
 
+/// Everything that clicks and types in windows. There is only one mouse and one keyboard, so these suites never run at the same time.
+@Suite(.serialized) enum WindowEvents {}
+
 /// Takes the keyboard although the test program is not in front.
 private final class KeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { true }
 }
 
+extension WindowEvents {
 /// The real window, with typed keys and measured views.
 @MainActor
 @Suite(.serialized)
@@ -361,4 +365,5 @@ struct WindowTests {
         // The only frame was rejected, so there is no last one, although nobody sees the overlay.
         try await eventually("gone") { !model.hasOverlay }
     }
+}
 }

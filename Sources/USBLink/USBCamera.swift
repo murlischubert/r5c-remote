@@ -20,6 +20,8 @@ public actor USBCamera: CameraBackend {
     private var late: [CapturedFile] = []
     private var sensor: CGSize?
     private var focusList: [FocusFrame] = []
+    /// The live view shows all of the sensor, so its places are those of the sensor.
+    private var showsAll = false
 
     /// macOS opens every new camera itself for a moment, so the first attempts may find it taken.
     private static let claimAttempts = 6
@@ -81,7 +83,7 @@ public actor USBCamera: CameraBackend {
     public func disconnect() async {
         setHold(.none)
         late = []
-        focusList = []
+        (focusList, showsAll) = ([], false)
         guard let transport else { return }
         self.transport = nil
         await transport.finish()
@@ -188,22 +190,24 @@ public actor USBCamera: CameraBackend {
         await untilReleased()
         let (reply, jpeg) = try await send(.preview, timeout: .seconds(10))
         guard case .picture(let focus) = reply, let frame = PixelFrame(imageData: jpeg) else { throw CameraError.deviceFailure("Live view returned no picture.") }
-        if let focus, let sensor { focusList = Self.showsWholeSensor(frame, sensor) ? FocusFrame.list(focus, sensor: sensor) : [] }
+        if let sensor { showsAll = !isCropped && abs(Double(frame.width) / Double(max(1, frame.height)) / (sensor.width / sensor.height) - 1) < 0.02 }
+        if !showsAll { focusList = [] } else if let focus, let sensor { focusList = FocusFrame.list(focus, sensor: sensor) }
         return frame
     }
 
-    /// With another aspect ratio, the live view shows only a part of the sensor, and nobody knows which.
-    private static func showsWholeSensor(_ frame: PixelFrame, _ sensor: CGSize) -> Bool {
-        abs(Double(frame.width) / Double(max(1, frame.height)) / (sensor.width / sensor.height) - 1) < 0.02
-    }
+    /// Set to the crop of 1.6, the camera shows a part of the sensor in the same shape as the whole.
+    private var isCropped = false
 
     public func focusFrames() async -> [FocusFrame] { focusList }
 
     public func focus(at place: CGPoint) async throws {
         guard let sensor else { throw CameraError.unsupported("focusing by a click") }
+        guard showsAll else { throw CameraError.deviceFailure("The live view shows only a part of the sensor, and the camera does not say which. Set the aspect ratio to 3:2 without a crop to focus by a click.") }
         await untilReleased()
         let x = min(1, max(0, place.x)) * (sensor.width - 1), y = min(1, max(0, place.y)) * (sensor.height - 1)
         try await expectDone(.touchFocus(x: Int(x.rounded()), y: Int(y.rounded())), timeout: .seconds(20))
+        // What was sharp before says nothing about the new place.
+        focusList = []
     }
 
     // MARK: - Internals
@@ -247,6 +251,7 @@ public actor USBCamera: CameraBackend {
 
     private func readSettings() async throws -> (settings: [HelperSetting], features: Set<HelperFeature>) {
         guard case .settings(let items, let features) = try await send(.settings, timeout: .seconds(30)).reply else { throw Self.unexpected }
+        isCropped = items.contains { $0.name == "aspectratio" && $0.value.contains("1.6") }
         return (items, features)
     }
 

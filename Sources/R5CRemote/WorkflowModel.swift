@@ -168,7 +168,7 @@ extension AppModel {
             // In VIDEO (Cinema) the suggestions follow the project, so they only count once that is right.
             return workflow?.mode == .video && !finishedSteps.contains(.plan) ? .open : .done
         case .body: return bodySteps.allSatisfy(project.done.contains) ? .done : .open
-        case .plan where workflow == .macro: return focusMarks.range != nil ? .done : .open
+        case .plan where workflow == .macro: return (stacksInCamera ? cameraStackProblem == nil : focusMarks.range != nil) ? .done : .open
         case .shoot: return !isSequenceRunning && !isRecording && (finishedSteps.contains(step) || hasWorked) ? .done : .open
         default: return finishedSteps.contains(step) ? .done : .open
         }
@@ -602,9 +602,11 @@ extension AppModel {
         case .photo:
             try require(has(.stillCapture), "Connect the camera with its switch on PHOTO first.")
             try require(isIdle, "The camera is still busy.")
+            let before = reports
             capture()
             try await wait { isIdle }
-            return isIdle ? errorText ?? status : "The release was pressed."
+            if reports != before { throw ShortcutProblem.message(errorText ?? "The photo was not taken.") }
+            return isIdle ? status : "The release was pressed."
         case .main:
             try require(primary != .none, "Connect the camera first.")
             // A burst needs a finger on the button, so the shortcut takes one photo.
@@ -618,7 +620,7 @@ extension AppModel {
         case .stop:
             try require(isSequenceRunning, "No series is running.")
             cancelSequence()
-            return "The series ends after this photo."
+            return status.contains("by the camera") ? "The camera finishes its series by itself." : "The series ends after this photo."
         case .clip(let starts):
             try require(has(.movieRecording), "Connect the camera with its switch on VIDEO (Cinema) first.")
             if isRecording == starts { return starts ? "A clip is running already." : "No clip is running." }
